@@ -58,6 +58,28 @@ def test_dates_and_contacts_are_found_only_while_not_editing(qapp):
     assert edit.smart_hits() == []
 
 
+def test_smart_hits_read_with_the_app_language(qapp, monkeypatch):
+    """본문 인식에 앱 언어를 넘긴다. 스페인어는 '05/12' 를 일/월로, 일본어는 일본 전화번호를
+    전화번호로 읽는다. 后天 같은 새 날짜 말은 어느 언어에서나 읽는다."""
+    edit = edit_with("reunión 05/12\nTel. 090-1234-5678\n后天 15:00")
+
+    def found():
+        edit.refresh_smart(NOW)
+        return [(h.kind, h.value) for h in edit.smart_hits()]
+
+    got = found()
+    assert ("date", datetime(2027, 5, 12, 9, 0)) in got            # ko: 5월 12일
+    assert ("contact", "09012345678") in got                       # ko: 지금처럼 계좌
+    assert ("date", datetime(2026, 11, 27, 15, 0)) in got          # 오늘 15:00 이 아니다
+    monkeypatch.setattr(i18n, "_current", "es")
+    assert ("date", datetime(2026, 12, 5, 9, 0)) in found()        # es: 12월 5일
+    monkeypatch.setattr(i18n, "_current", "ja")
+    got = found()
+    assert ("contact", "090-1234-5678") in got
+    assert ("date", datetime(2026, 11, 27, 15, 0)) in got
+    edit.close()
+
+
 def test_a_calculation_line_shows_and_takes_its_result(qapp):
     edit = edit_with("점심 12,000 + 8,500 =", read_only=False)
     cursor = edit.textCursor()

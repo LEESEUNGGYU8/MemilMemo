@@ -60,7 +60,7 @@ from PySide6.QtGui import (
 )
 
 from .. import config, html_guard, i18n
-from . import font_colors
+from . import font_colors, theme
 from .note_card import note_title_and_lines
 from .rich_text import (
     CHECK_CODES,
@@ -309,13 +309,7 @@ def _mix(ink: QColor, ground: QColor, amount: float) -> QColor:
 def _default_font() -> QFont:
     """앱 글꼴. 화면의 글(theme.font_stack)처럼 한글과 일본어 글꼴을 뒤에 둔다."""
     font = QFont(QGuiApplication.font())
-    primary = font.family() or "Segoe UI"
-    families = [primary]
-    for name in ("Pretendard Variable", "Pretendard JP Variable", "Malgun Gothic",
-                 "Meiryo", "Segoe UI"):
-        if name not in families:
-            families.append(name)
-    font.setFamilies(families)
+    font.setFamilies(theme.fallback_families(font.family()))
     font.setPointSizeF(BODY_PT)
     return font
 

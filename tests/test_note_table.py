@@ -159,10 +159,10 @@ def test_the_picker_chooses_by_mouse_and_keys(qapp):
     picker = TableSizePicker()
     got: list = []
     picker.picked.connect(lambda r, c: got.append((r, c)))
-    assert picker.size_text() == "1줄 1칸"
+    assert picker.size_text() == "1행 1열"
     picker.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Right, Qt.NoModifier))
     picker.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Down, Qt.NoModifier))
-    assert picker.size_text() == "2줄 2칸"
+    assert picker.size_text() == "2행 2열"
     picker.keyPressEvent(QKeyEvent(QKeyEvent.KeyPress, Qt.Key_Return, Qt.NoModifier))
     assert got == [(2, 2)]
     assert picker._cell_at(QPoint(8 + 2 * 21 + 3, 8 + 3)) == (1, 3)

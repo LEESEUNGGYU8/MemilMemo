@@ -32,6 +32,18 @@ def hide_border(hwnd: int) -> None:
     _set(hwnd, _BORDER_COLOR, _COLOR_NONE)
 
 
+_CORNER_ROUND = 2            # DWMWCP_ROUND
+
+
+def set_popup(hwnd: int, border: str = "#EAEAEA") -> None:
+    """떠 있는 판(찾기 창)을 둥근 모서리, Windows 의 그림자, ``border`` 색 한 줄
+    테두리로 그리게 한다."""
+    _set(hwnd, _CORNER_PREFERENCE, _CORNER_ROUND)
+    hexed = border.lstrip("#")
+    r, g, b = int(hexed[0:2], 16), int(hexed[2:4], 16), int(hexed[4:6], 16)
+    _set(hwnd, _BORDER_COLOR, r | (g << 8) | (b << 16))
+
+
 def set_bare(hwnd: int, bare: bool = True) -> None:
     """``bare`` 면 Windows 가 창에 두르는 그림자와 테두리를 모두 없앤다(모서리를
     둥글리지 않게 하면 함께 사라진다). 아니면 기본으로 되돌린다."""

@@ -6,10 +6,18 @@ from __future__ import annotations
 
 from datetime import date
 
+import pytest
+
 from app.widgets import calendar as cal
 from app.widgets import holidays as h
 
 ME = "지우"
+
+
+@pytest.fixture(autouse=True)
+def _korea_region(monkeypatch):
+    """새 달력의 나라가 이 PC 의 지역 설정에 따라 바뀌지 않게 한국으로 둔다."""
+    monkeypatch.setattr(h, "system_region", lambda: "KR")
 
 
 def D(y, m, d):
@@ -70,14 +78,19 @@ def test_korea_later_years_follow_the_same_rules():
     assert D(2033, 3, 1) in h.holidays("KR", 2033)
 
 
-def test_holiday_names_in_three_languages():
+def test_holiday_names_in_every_language():
     assert h.holidays("KR", 2026, "en")[D(2026, 9, 25)] == "Chuseok"
     assert h.holidays("KR", 2026, "ja")[D(2026, 10, 9)] == "ハングルの日"
+    assert h.holidays("KR", 2026, "zh-Hans")[D(2026, 10, 9)] == "韩文日"
+    assert h.holidays("KR", 2026, "es")[D(2026, 12, 25)] == "Navidad"
     assert h.holidays("JP", 2026, "ko")[D(2026, 5, 5)] == "어린이날"
     assert h.holidays("US", 2026, "ja")[D(2026, 7, 3)] == "独立記念日 振替休日"
     assert h.holidays("US", 2026, "ko")[D(2026, 7, 3)] == "독립기념일 대체 휴일"
-    for key in h._NAMES:
-        assert all(h._NAMES[key]), key
+    assert h.holidays("US", 2026, "zh-Hant")[D(2026, 7, 3)] == "獨立紀念日補假"
+    for key, row in h.NAMES.items():
+        assert len(row) == len(h.LANGS) and all(t.strip() for t in row), key
+    for tag, row in h.TAGS.items():
+        assert len(row) == len(h.LANGS) and all("{name}" in t for t in row), tag
 
 
 # ── 일본 ──
@@ -189,8 +202,160 @@ def test_calendar_month_events_in_order():
     assert all(kind_ != cal.HOLIDAY for _d, kind_, _n in cal.month_events(off, D(2026, 5, 1)))
     assert cal.first_cell(D(2026, 11, 1)) == D(2026, 11, 1)          # 일요일
     assert cal.first_cell(D(2026, 12, 1)) == D(2026, 11, 29)
+    assert cal.first_cell(D(2026, 12, 1), monday=True) == D(2026, 11, 30)
+    assert cal.first_cell(D(2026, 6, 1), monday=True) == D(2026, 6, 1)        # 월요일
+    assert [h.week_starts_monday(c) for c in h.COUNTRIES] == [
+        False, False, False, True, False, False, True, False]
     assert cal.shift_month(D(2026, 12, 1), 1) == D(2027, 1, 1)
     assert cal.shift_month(D(2026, 1, 1), -1) == D(2025, 12, 1)
+
+
+def test_new_calendar_follows_the_windows_region_then_the_app_language(monkeypatch):
+    assert h.default_country("ko", region="JP") == "JP"
+    assert h.default_country("ja", region="us") == "US"
+    # 표가 없는 지역이거나 지역을 모르면 앱 언어의 나라.
+    assert h.default_country("ja", region="FR") == "JP"
+    assert h.default_country("en", region="") == "US"
+    assert h.default_country("ko", region="") == "KR"
+    assert h.default_country("xx", region="") == "KR"
+    assert [h.default_country(code, region="") for code in ("zh-Hans", "zh-Hant", "es")] == [
+        "CN", "TW", "ES"]
+    assert h.default_country("es", region="MX") == "MX"
+    assert h.default_country("zh-Hant", region="hk") == "HK"
+    monkeypatch.setattr(h, "system_region", lambda: "JP")
+    assert cal.CALENDAR.new_data(ME)["country"] == "JP"
+    monkeypatch.setattr(h, "system_region", lambda: "")
+    monkeypatch.setattr(cal, "lang", lambda: "en")
+    assert cal.CALENDAR.new_data(ME)["country"] == "US"
+    # 나라를 정해 만들면 그대로.
+    assert cal.CALENDAR.new_data(ME, country="KR")["country"] == "KR"
+
+
+def test_every_name_key_has_every_language():
+    keys = set()
+    for country in h.COUNTRIES:
+        for year in (2026, 2027, 2028, 2030):
+            for table in (h.holiday_keys(country, year), h.observance_keys(country, year),
+                          h.tax_date_keys(country, year), h.workday_keys(country, year)):
+                for names in table.values():
+                    keys.update(names)
+    for key in keys:
+        assert key.partition("@")[0] in h.NAMES, key
+        assert key.partition("@")[2] in ("", *h.TAGS), key
+        for lang in h.LANGS:
+            assert h.name(key, lang) != key and h.name(key, lang).strip(), (key, lang)
+    # 표에 없는 이름이 남아 있지 않다.
+    used = {k.partition("@")[0] for k in keys}
+    assert set(h.NAMES) - used == set()
+
+
+# ── 중국 본토 ──
+
+def test_china_follows_the_state_council_notices_for_2026_and_2027():
+    """国办发明电〔2025〕7号, 〔2026〕10号: 쉬는 날과 주말에 일하는 날(调休)."""
+    off26 = h.holidays("CN", 2026, "zh-Hans")
+    assert len(off26) == 33
+    assert off26[D(2026, 2, 16)] == "除夕" and off26[D(2026, 2, 17)] == "春节"
+    assert off26[D(2026, 2, 23)] == "春节假期" and D(2026, 2, 24) not in off26
+    assert off26[D(2026, 10, 1)] == "国庆节" and off26[D(2026, 10, 7)] == "国庆节假期"
+    assert list(h.workdays("CN", 2026, "zh-Hans")) == [
+        D(2026, 1, 4), D(2026, 2, 14), D(2026, 2, 28), D(2026, 5, 9), D(2026, 9, 20),
+        D(2026, 10, 10)]
+    off27 = h.holidays("CN", 2027, "zh-Hans")
+    assert len(off27) == 29
+    assert off27[D(2027, 2, 5)] == "除夕" and off27[D(2027, 2, 6)] == "春节"
+    assert off27[D(2027, 6, 9)] == "端午节" and D(2027, 6, 10) not in off27
+    assert list(h.workdays("CN", 2027)) == [D(2027, 1, 31), D(2027, 2, 14), D(2027, 5, 8),
+                                            D(2027, 9, 26), D(2027, 10, 9)]
+    # 통지가 나오지 않은 해는 표가 없다.
+    assert not h.covered("CN", 2028) and h.holidays("CN", 2028) == {}
+    assert h.workdays("KR", 2026) == {}
+
+
+def test_china_make_up_workdays_are_business_days():
+    assert h.is_business_day(D(2026, 2, 14), "CN")          # 토요일 출근
+    assert not h.is_business_day(D(2026, 2, 20), "CN")      # 春节假期(금)
+    assert not h.is_business_day(D(2026, 2, 14), "KR")
+
+
+def test_china_observances_use_the_lunar_table():
+    got = h.observances("CN", 2026, "zh-Hans")
+    assert got[D(2026, 3, 3)] == "元宵节" and got[D(2026, 8, 19)] == "七夕节"
+    assert got[D(2026, 9, 10)] == "教师节" and got[D(2026, 1, 26)] == "腊八节"
+    later = h.observances("CN", 2033, "zh-Hans")
+    assert D(2033, 3, 8) in later and all("元宵" not in n for n in later.values())
+
+
+# ── 대만 ──
+
+def _weekday_days_off(country, year):
+    return sum(1 for d in h.holiday_keys(country, year) if d.weekday() < 5)
+
+
+def test_taiwan_matches_the_dgpa_totals():
+    """DGPA 가 낸 쉬는 날 수(주말 포함): 2026 120일, 2027 121일."""
+    weekends = {2026: 104, 2027: 104}
+    for year, total in ((2026, 120), (2027, 121)):
+        assert weekends[year] + _weekday_days_off("TW", year) == total
+    got = h.holidays("TW", 2026, "zh-Hant")
+    assert got[D(2026, 2, 15)] == "小年夜" and got[D(2026, 2, 20)] == "小年夜補假"
+    assert got[D(2026, 4, 3)] == "兒童節補假" and got[D(2026, 4, 6)] == "清明節補假"
+    assert got[D(2026, 9, 28)] == "教師節" and got[D(2026, 10, 26)] == "光復節補假"
+    later = h.holidays("TW", 2027, "zh-Hant")
+    assert later[D(2027, 2, 9)] == "春節補假" and later[D(2027, 12, 31)] == "開國紀念日補假"
+    assert h.workdays("TW", 2026) == {} and not h.covered("TW", 2028)
+
+
+# ── 홍콩 ──
+
+def test_hong_kong_matches_the_gazetted_general_holidays():
+    got = h.holidays("HK", 2026, "zh-Hant")
+    assert len(got) == 17
+    assert got[D(2026, 4, 6)] == "清明節翌日" and got[D(2026, 4, 7)] == "復活節星期一翌日"
+    assert got[D(2026, 12, 26)] == "聖誕節後第一個周日"
+    en = h.holidays("HK", 2027, "en")
+    assert len(en) == 17
+    assert en[D(2027, 2, 9)] == "The fourth day of Lunar New Year"
+    assert en[D(2027, 9, 16)] == "The day following Chinese Mid-Autumn Festival"
+    # 간체에서 周日은 일요일로 읽혀 工作日로 쓴다.
+    assert h.holidays("HK", 2026, "zh-Hans")[D(2026, 12, 26)] == "圣诞节后第一个工作日"
+    assert h.observances("HK", 2026, "en")[D(2026, 9, 25)] == "Chinese Mid-Autumn Festival"
+
+
+# ── 스페인, 멕시코 ──
+
+def test_spain_lists_only_days_off_in_every_region():
+    got = h.holidays("ES", 2026, "es")
+    assert list(got) == [D(2026, 1, 1), D(2026, 1, 6), D(2026, 4, 3), D(2026, 5, 1),
+                         D(2026, 8, 15), D(2026, 10, 12), D(2026, 11, 1), D(2026, 12, 6),
+                         D(2026, 12, 8), D(2026, 12, 25)]
+    assert got[D(2026, 4, 3)] == "Viernes Santo"
+    assert h.holidays("ES", 2027, "es")[D(2027, 3, 26)] == "Viernes Santo"
+    # 지방에 따라 쉬는 성목요일은 기념일로만.
+    assert D(2026, 4, 2) not in got
+    assert h.observances("ES", 2026, "es")[D(2026, 4, 2)] == "Jueves Santo"
+    assert not h.covered("ES", 2028)
+
+
+def test_mexico_follows_the_federal_labor_law():
+    got = h.holidays("MX", 2026, "es")
+    assert list(got) == [D(2026, 1, 1), D(2026, 2, 2), D(2026, 3, 16), D(2026, 5, 1),
+                         D(2026, 9, 16), D(2026, 11, 16), D(2026, 12, 25)]
+    assert got[D(2026, 3, 16)] == "Natalicio de Benito Juárez"
+    assert h.holidays("MX", 2030, "es")[D(2030, 10, 1)] == "Transmisión del Poder Ejecutivo Federal"
+    assert D(2029, 10, 1) not in h.holidays("MX", 2029)
+    assert h.covered("MX", 2040) and not h.covered("MX", 2024)
+    assert h.observances("MX", 2026, "es")[D(2026, 11, 2)] == "Día de Muertos"
+
+
+def test_lunar_and_easter_tables_agree_with_known_dates():
+    # 한국 표와 날짜가 같은 명절(부처님오신날, 추석)은 같아야 한다.
+    for year, (_seollal, buddha, chuseok) in h._KR_LUNAR.items():
+        moon = h.lunar(year)
+        assert moon["buddha"] == buddha and moon["mid_autumn"] == chuseok, year
+        assert (moon["spring"] - moon["eve"]).days == 1
+    assert [h.easter(y) for y in (2026, 2027, 2028, 2032)] == [
+        D(2026, 4, 5), D(2027, 3, 28), D(2028, 4, 16), D(2032, 3, 28)]
 
 
 def test_calendar_validate_cleans_hostile_data():

@@ -41,8 +41,9 @@ from .folder_window import FolderWindow
 from .icons import svg_icon
 from .menu_item import add_centered_menu_action
 from .note_card import NoteCard, note_title_and_lines
+from .pick_list import PREVIEW_QSS
 from .rich_text import html_to_plain
-from .theme import refresh_style
+from .theme import RoundedScrollBar, refresh_style
 
 _DAY_MS = 24 * 60 * 60 * 1000
 
@@ -79,9 +80,9 @@ class _Preview(QDialog):
         self._text = QPlainTextEdit()
         self._text.setReadOnly(True)
         self._text.setAccessibleName(i18n.t("copies.preview_name"))
-        self._text.setStyleSheet(
-            "QPlainTextEdit { background: #FAFBFD; border: 1px solid #ECECEC; "
-            "border-radius: 10px; padding: 8px; color: #1F1F1F; }")
+        # 미리 보기 판(DESIGN.md): 둥근 막대를 글과 띄워 단다.
+        self._text.setVerticalScrollBar(RoundedScrollBar())
+        self._text.setStyleSheet(PREVIEW_QSS)
         root.addWidget(self._text, 1)
         line = QFrame()
         line.setFixedHeight(1)
@@ -172,13 +173,14 @@ class TrashDialog(FolderWindow):
         self._empty_btn.clicked.connect(self._empty_all)
         bottom.addWidget(self._empty_btn)
         bottom.addStretch(1)
-        self._purge_btn = _button("trash.btn_purge", secondary=True)
-        self._purge_btn.clicked.connect(self._purge)
-        bottom.addWidget(self._purge_btn)
+        # 권하는 단추(먹색)가 먼저(DESIGN.md '단추 줄'). '휴지통 비우기'는 왼쪽 끝.
         self._restore_btn = _button("trash.btn_restore")
         self._restore_btn.setMinimumWidth(110)
         self._restore_btn.clicked.connect(self._restore)
         bottom.addWidget(self._restore_btn)
+        self._purge_btn = _button("trash.btn_purge", secondary=True)
+        self._purge_btn.clicked.connect(self._purge)
+        bottom.addWidget(self._purge_btn)
         self.layout().addLayout(bottom)
 
         self._icons.setAccessibleName(i18n.t("trash.list_name"))

@@ -67,6 +67,13 @@ GRID_SHRINK = 0.82
 # 그리드에서 타일 한 장이 가져야 하는 최소 폭. 창을 넓히면 열이 늘어난다.
 GRID_MIN_COLUMN = 148
 
+# 고른 표시(체크 동그라미, 격자 테두리)는 먹색, 어두운 카드에서는 흰색. 고른 줄의 바탕은
+# 옅은 회색(DESIGN.md: 고른 것은 먹색, 운영체제의 파랑을 쓰지 않는다).
+MARK_COLOR = "#1F1F1F"
+MARK_ON_DARK = "#FFFFFF"
+ROW_SELECTED = "#F0F0F0"
+ROW_SELECTED_PRESSED = "#E9E9E9"
+
 _IMG_SRC_RE = re.compile(r'<img[^>]*src=["\']([^"\']+)["\']', re.IGNORECASE)
 _LINE_SEP = " "
 
@@ -440,9 +447,10 @@ class _CheckMark(QWidget):
         center = QPointF(self.SIDE / 2, self.SIDE / 2)
         if self._checked:
             p.setPen(Qt.NoPen)
-            p.setBrush(QColor("#93C5FD" if self._dark else "#1D4ED8"))
+            # 고른 표시는 먹색(어두운 카드에서는 흰색). 운영체제의 파랑을 쓰지 않는다.
+            p.setBrush(QColor(MARK_ON_DARK if self._dark else MARK_COLOR))
             p.drawEllipse(center, 8.5, 8.5)
-            p.setPen(QPen(QColor("#1F2937" if self._dark else "#FFFFFF"), 2.0,
+            p.setPen(QPen(QColor(MARK_COLOR if self._dark else MARK_ON_DARK), 2.0,
                           Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
             cx, cy = center.x(), center.y()
             p.drawLine(QPointF(cx - 4.0, cy + 0.2), QPointF(cx - 1.2, cy + 3.0))
@@ -1199,6 +1207,10 @@ class NoteCard(QFrame):
             self.doubleClicked.emit(self._note_id)
         super().mouseDoubleClickEvent(ev)
 
+    def grid_badge_shown(self) -> bool:
+        """격자에서 고른 칸의 체크 표식을 그리는가(흐림이 묻는다)."""
+        return self._layout_mode == VIEW_GRID and self._selected and not self._plain
+
     def set_selected(self, selected: bool) -> None:
         if self._selected == selected:
             return
@@ -1341,7 +1353,7 @@ class NoteCard(QFrame):
         grid = self._layout_mode == VIEW_GRID
         rect = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         dark_card = QColor(self._color).lightness() < 110
-        mark = QColor("#93C5FD" if (grid and dark_card) else "#1D4ED8")
+        mark = QColor(MARK_ON_DARK if (grid and dark_card) else MARK_COLOR)
         if grid:
             radius = self._PAPER_RADIUS
             path = QPainterPath()
@@ -1367,7 +1379,7 @@ class NoteCard(QFrame):
             radius = self._ROW_RADIUS
             fill = None
             if self._selected:
-                fill = QColor("#DCE5FB" if self._pressed else "#E8EEFD")
+                fill = QColor(ROW_SELECTED_PRESSED if self._pressed else ROW_SELECTED)
             elif self._pressed:
                 fill = QColor("#E9E9E9")
             elif self._hover or self._kb_focus:
@@ -1402,16 +1414,9 @@ class NoteCard(QFrame):
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(rect.adjusted(1, 1, -1, -1), radius - 1, radius - 1)
             if not self._plain:
-                # 색에만 기대지 않도록 오른쪽 아래에 체크 표식을 둔다.
-                d = 18
-                cx, cy = rect.right() - 8 - d / 2, rect.bottom() - 8 - d / 2
-                p.setPen(Qt.NoPen)
-                p.setBrush(mark)
-                p.drawEllipse(QPointF(cx, cy), d / 2, d / 2)
-                p.setPen(QPen(QColor("#1F2937" if dark_card else "#FFFFFF"), 2.0,
-                              Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
-                p.drawLine(QPointF(cx - 4.2, cy + 0.2), QPointF(cx - 1.2, cy + 3.2))
-                p.drawLine(QPointF(cx - 1.2, cy + 3.2), QPointF(cx + 4.4, cy - 3.0))
+                # 색에만 기대지 않도록 오른쪽 아래에 체크 표식을 둔다. 흐림(_Fade)이 그
+                # 아래쪽을 덮으므로 흐림도 같은 자리에 한 번 더 그린다.
+                paint_grid_badge(p, rect, dark_card)
         if self._kb_focus:
             ring = QColor("#FFFFFF" if (grid and dark_card) else "#111827")
             p.setPen(QPen(ring, 2.0))
@@ -1442,8 +1447,28 @@ def _mix(fg: QColor, bg: QColor, amount: float) -> QColor:
                   round(fg.blue() * a + bg.blue() * (1 - a)))
 
 
+def paint_grid_badge(p: QPainter, card_rect: QRectF, dark_card: bool,
+                     offset: QPointF = QPointF()) -> None:
+    """격자에서 고른 칸의 오른쪽 아래 체크 표식. 색에만 기대지 않도록 둔다.
+    ``offset`` 은 그리는 위젯이 카드 안에서 놓인 자리를 빼는 값이다."""
+    d = 18
+    cx = card_rect.right() - 8 - d / 2 + offset.x()
+    cy = card_rect.bottom() - 8 - d / 2 + offset.y()
+    p.save()
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor(MARK_ON_DARK if dark_card else MARK_COLOR))
+    p.drawEllipse(QPointF(cx, cy), d / 2, d / 2)
+    p.setPen(QPen(QColor(MARK_COLOR if dark_card else MARK_ON_DARK), 2.0,
+                  Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    p.drawLine(QPointF(cx - 4.2, cy + 0.2), QPointF(cx - 1.2, cy + 3.2))
+    p.drawLine(QPointF(cx - 1.2, cy + 3.2), QPointF(cx + 4.4, cy - 3.0))
+    p.restore()
+
+
 class _Fade(QWidget):
-    """격자 칸 아래에서 넘친 글이 메모 색으로 흐려진다."""
+    """격자 칸 아래에서 넘친 글이 메모 색으로 흐려진다. 고른 칸의 체크 표식은 이 위에
+    그린다."""
 
     def __init__(self, parent: QWidget) -> None:
         super().__init__(parent)
@@ -1469,6 +1494,12 @@ class _Fade(QWidget):
         path.addRoundedRect(QRectF(0.5, -r, self.width() - 1, self.height() + r - 0.5), r, r)
         p.setRenderHint(QPainter.Antialiasing)
         p.fillPath(path, grad)
+        card = self.parentWidget()
+        badge = getattr(card, "grid_badge_shown", None)
+        if badge is not None and badge():
+            rect = QRectF(card.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
+            dark = QColor(card._color).lightness() < 110
+            paint_grid_badge(p, rect, dark, QPointF(-self.x(), -self.y()))
 
 
 class _Veil(QWidget):

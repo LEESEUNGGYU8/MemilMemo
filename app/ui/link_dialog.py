@@ -71,7 +71,7 @@ class LinkDialog(QDialog):
         root.setContentsMargins(18, 16, 18, 14)
         root.setSpacing(8)
 
-        label_css = "font-size: 12.5px; color: #4B5563;"
+        label_css = "font-size: 12px; color: #6B6B6B;"
         lbl_text = QLabel(i18n.t("link.label_text"))
         lbl_text.setStyleSheet(label_css)
         root.addWidget(lbl_text)
@@ -111,7 +111,8 @@ class LinkDialog(QDialog):
         info = QWidget()
         info.setObjectName("LinkInfo")
         info.setStyleSheet(
-            "#LinkInfo { background: #F5F6F8; border-radius: 8px; }")
+            "#LinkInfo { background: #FAFBFD; border: 1px solid #ECECEC;"
+            " border-radius: 10px; }")
         info_row = QHBoxLayout(info)
         info_row.setContentsMargins(12, 10, 12, 10)
         info_row.setSpacing(10)
@@ -123,12 +124,12 @@ class LinkDialog(QDialog):
         info_col.setSpacing(2)
         self._info_kind = QLabel()
         self._info_kind.setStyleSheet(
-            "font-size: 12.5px; font-weight: 600; color: #1F2937; "
+            "font-size: 13px; font-weight: 600; color: #1F1F1F; "
             "background: transparent;")
         self._info_note = QLabel()
         self._info_note.setWordWrap(True)
         self._info_note.setStyleSheet(
-            "font-size: 12px; color: #4B5563; background: transparent;")
+            "font-size: 12px; color: #6B6B6B; background: transparent;")
         info_col.addWidget(self._info_kind)
         info_col.addWidget(self._info_note)
         self._network_btn = QPushButton(i18n.t("link.btn_use_network"))
@@ -161,12 +162,14 @@ class LinkDialog(QDialog):
         cancel.setProperty("secondary", True)
         cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
+        cancel.setMinimumWidth(96)
         self._ok = QPushButton(i18n.t("link.btn_save") if editing
                                else i18n.t("link.btn_insert"))
         self._ok.setDefault(True)
         self._ok.clicked.connect(self._on_accept)
-        buttons.addWidget(cancel)
+        # 권하는 단추(먹색)가 먼저, 취소가 맨 끝(DESIGN.md '단추 줄').
         buttons.addWidget(self._ok)
+        buttons.addWidget(cancel)
         root.addLayout(buttons)
 
         self._network_path: str | None = None

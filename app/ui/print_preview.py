@@ -85,7 +85,9 @@ class PrintPreviewDialog(QDialog):
         refresh_style(cancel)
         self._print = QPushButton(i18n.t("print.menu_print"), self)
         self._print.setDefault(True)
-        for b in (cancel, self._print):
+        cancel.setMinimumWidth(96)
+        # 권하는 단추(먹색)가 먼저, 취소가 맨 끝(DESIGN.md '단추 줄').
+        for b in (self._print, cancel):
             b.setCursor(Qt.PointingHandCursor)
             row.addWidget(b)
         cancel.clicked.connect(self.reject)

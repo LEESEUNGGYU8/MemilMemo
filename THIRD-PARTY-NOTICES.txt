@@ -73,7 +73,27 @@ Source: https://github.com/orioncactus/pretendard
 
 
 --------------------------------------------------------------------------------
-4. Python
+4. Noto Sans SC, Noto Sans TC (Font)
+--------------------------------------------------------------------------------
+
+Copyright 2014-2021 Adobe (http://www.adobe.com/),
+with Reserved Font Name "Source".
+
+License: SIL Open Font License, Version 1.1.
+
+Full license text:
+  licenses/OFL-1.1-Noto-Sans-CJK.txt
+
+Source: https://github.com/google/fonts/tree/main/ofl/notosanssc
+        https://github.com/google/fonts/tree/main/ofl/notosanstc
+
+Modified: the fonts are subset to the GB 2312 (SC) and Big5 (TC) character
+sets plus Latin, punctuation and kana, and the named instances are reduced
+to the weights 400, 500, 600, 700 and 800. The family names are unchanged.
+
+
+--------------------------------------------------------------------------------
+5. Python
 --------------------------------------------------------------------------------
 
 Copyright (c) 2001-present, Python Software Foundation.
@@ -87,7 +107,7 @@ Full license text:
 
 
 --------------------------------------------------------------------------------
-5. PyInstaller
+6. PyInstaller
 --------------------------------------------------------------------------------
 
 Copyright (c) 2005-present, PyInstaller Development Team.
@@ -103,7 +123,7 @@ Project: https://github.com/pyinstaller/pyinstaller
 
 
 --------------------------------------------------------------------------------
-6. Inno Setup (Installer compiler)
+7. Inno Setup (Installer compiler)
 --------------------------------------------------------------------------------
 
 Copyright (c) 1997-present, Jordan Russell. Portions Copyright (c)

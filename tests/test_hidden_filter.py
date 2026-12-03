@@ -211,7 +211,7 @@ def test_a_narrow_window_folds_the_rail_into_one_menu(qapp, window):
 
 def test_labels_exist_in_every_language(window):
     try:
-        for lang in ("en", "ja", "ko"):
+        for lang in ("en", "ja", "zh-Hans", "zh-Hant", "es", "ko"):
             i18n.set_language(lang)
             window._refresh_count()
             assert "5" in window._place_count.text()

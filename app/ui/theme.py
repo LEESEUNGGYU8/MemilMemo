@@ -7,6 +7,7 @@ from PySide6.QtGui import QColor, QFont, QFontDatabase, QPainter, QPalette
 from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
+    QComboBox,
     QScrollBar,
     QStyle,
     QStyleOptionSlider,
@@ -126,6 +127,40 @@ ALIGNED_MENU_QSS = LIGHT_MENU_QSS + (
     "QMenu::right-arrow { right: 12px; }")
 
 
+def check_qss() -> str:
+    """대화상자의 체크 상자와 고르기 단추(라디오) 모양(DESIGN.md '체크 상자, 고르기 단추, 스위치').
+    흰 상자에 회색 테두리, 켜면 먹색 칠에 흰 체크. 고르기 단추는 같은 색의 동그라미에
+    흰 점. 운영체제의 강조색으로 칠하지 않는다. 목록 줄의 체크도 같고, 먹색으로 칠한
+    고른 줄에서는 흰 칠에 먹색 체크로 뒤집는다. 창에 입힌다."""
+    image = config.RESOURCE_DIR / "Image"
+    white = (image / "check-white.svg").as_posix()
+    dark = (image / "check.svg").as_posix()
+    dot = (image / "radio-dot-white.svg").as_posix()
+    circle = ("width: 16px; height: 16px; border: 1px solid #8A8A8A; border-radius: 9px;"
+              " background: #FFFFFF;")
+    box = ("width: 16px; height: 16px; border: 1px solid #8A8A8A; border-radius: 4px;"
+           " background: #FFFFFF;")
+    on = f'background: #1F1F1F; border-color: #1F1F1F; image: url("{white}");'
+    return (
+        f"QCheckBox {{ spacing: 8px; }}"
+        f"QCheckBox::indicator, QListWidget::indicator {{ {box} }}"
+        "QCheckBox::indicator:hover { border-color: #6B6B6B; }"
+        f"QCheckBox::indicator:checked, QListWidget::indicator:checked {{ {on} }}"
+        "QListWidget::indicator:checked:selected { background: #FFFFFF; border-color: #FFFFFF;"
+        f' image: url("{dark}"); }}'
+        "QCheckBox::indicator:disabled { background: #FAFAFA; border-color: #D5D5D5; }"
+        "QCheckBox::indicator:checked:disabled { background: #C9CDD3; border-color: #C9CDD3; }"
+        "QCheckBox:disabled { color: #9CA3AF; }"
+        f"QRadioButton {{ spacing: 8px; }}"
+        f"QRadioButton::indicator {{ {circle} }}"
+        "QRadioButton::indicator:hover { border-color: #6B6B6B; }"
+        "QRadioButton::indicator:checked { background: #1F1F1F; border-color: #1F1F1F;"
+        f' image: url("{dot}"); }}'
+        "QRadioButton::indicator:disabled { background: #FAFAFA; border-color: #D5D5D5; }"
+        "QRadioButton::indicator:checked:disabled { background: #C9CDD3; border-color: #C9CDD3; }"
+        "QRadioButton:disabled { color: #9CA3AF; }")
+
+
 # 메모 색의 이름. 색 견본의 말풍선과 화면 낭독기가 헥스 코드 대신 이 이름을 읽는다.
 _COLOR_NAMES = {
     "#FFE066": lambda: i18n.t("color.yellow"),
@@ -175,14 +210,34 @@ def load_application_font(font_path: Path) -> str:
     return families[0] if families else ""
 
 
+# 중국어 화면의 글꼴: (앱에 넣은 글꼴 파일, 그 이름, 같은 글자체의 시스템 글꼴). 앱 글꼴은
+# 줄인 것이라 없는 한자가 있다. 그 글자는 시스템 글꼴로 그리는데, 한국 한자 자형인
+# 맑은 고딕보다 앞에 둬야 한다.
+_HAN_FONTS = {
+    "zh-Hans": (config.FONT_PATH_SC, "Noto Sans SC", "Microsoft YaHei UI"),
+    "zh-Hant": (config.FONT_PATH_TC, "Noto Sans TC", "Microsoft JhengHei UI"),
+}
+# 지금 화면 언어의 (앱 글꼴 이름, 시스템 글꼴 이름). 중국어가 아니면 비어 있다.
+_han_families: tuple[str, ...] = ()
+
+
 def load_application_fonts(language: str) -> str:
     """언어별 기본 family 를 반환한다.
 
-    글꼴 하나를 등록하면 메모리가 크게 든다(가변 글꼴이라 Windows 가 여러 굵기를 따로 읽는다.
-    Pretendard 70MB, Pretendard JP 130MB 쯤). 그래서 화면 언어에 맞는 하나만 등록한다.
-    Pretendard JP 는 한글, 가나, 한자를 모두 담고, Pretendard 는 한글과 가나를 담는다.
-    한국어, 영어 화면의 한자는 폴백 체인의 시스템 글꼴(맑은 고딕 등)로 그린다.
+    글꼴 하나를 등록하면 메모리가 크게 든다(가변 글꼴이라 Windows 가 이름 붙은 굵기마다
+    따로 읽는다. Pretendard 70MB, Pretendard JP 130MB 쯤). 그래서 화면 언어에 맞는 하나만
+    등록한다. Pretendard JP 는 한글, 가나, 한자를 모두 담고, Pretendard 는 한글과 가나를
+    담는다. 한국어, 영어 화면의 한자는 폴백 체인의 시스템 글꼴(맑은 고딕 등)로 그린다.
+    중국어 화면은 줄인 Noto Sans SC, TC(30MB, 60MB 쯤)만 등록한다. Pretendard 의 전각
+    구두점은 한국식 자리라 중국어 화면에서는 앞에 두지 않는다.
     언어는 다시 켜야 바뀌므로 켤 때 한 번 정하면 된다."""
+    global _han_families
+    han = _HAN_FONTS.get(language)
+    if han is not None:
+        path, family, system = han
+        _han_families = (family, system)
+        return load_application_font(path) or system
+    _han_families = ()
     if language == "ja":
         jp_family = load_application_font(config.FONT_PATH_JP)
         if jp_family:
@@ -190,17 +245,24 @@ def load_application_fonts(language: str) -> str:
     return load_application_font(config.FONT_PATH) or load_application_font(config.FONT_PATH_JP)
 
 
-# 본문용 폰트 스택. 등록한 Pretendard(화면 언어에 따라 둘 중 하나)를 먼저 두고
-# 시스템 폰트로 폴백한다(등록하지 않은 이름은 건너뛴다).
-CONTENT_FONT_STACK = ("'Pretendard Variable', 'Pretendard JP Variable', "
-                      "'Malgun Gothic', 'Meiryo', sans-serif")
+def fallback_families(primary: str = "") -> list[str]:
+    """글꼴 폴백 차례. 앞의 글꼴에 없는 글자는 다음 글꼴로 그린다(등록하지 않은 이름은
+    건너뛴다)."""
+    names = [primary or "Segoe UI", *_han_families, "Pretendard Variable",
+             "Pretendard JP Variable", "Malgun Gothic", "Meiryo", "Segoe UI"]
+    return list(dict.fromkeys(names))
 
 
 def font_stack(primary: str) -> str:
-    """두 Pretendard variant 를 모두 포함해 한·일 혼용을 처리하는 폴백 체인."""
-    primary = primary or "Segoe UI"
-    return (f'"{primary}", "Pretendard Variable", "Pretendard JP Variable", '
-            f'"Malgun Gothic", "Meiryo", "Segoe UI", sans-serif')
+    """QSS 의 font-family 값. 두 Pretendard 를 모두 넣어 한일 혼용도 그린다."""
+    return ", ".join(f'"{name}"' for name in fallback_families(primary)) + ", sans-serif"
+
+
+def content_font_stack() -> str:
+    """본문(HTML)용 폰트 스택. 화면 언어의 글꼴을 먼저 두고 시스템 폰트로 폴백한다."""
+    names = [*_han_families, "Pretendard Variable", "Pretendard JP Variable",
+             "Malgun Gothic", "Meiryo"]
+    return ", ".join(f"'{name}'" for name in dict.fromkeys(names)) + ", sans-serif"
 
 
 _QSS_TEMPLATE = """
@@ -602,6 +664,23 @@ def build_stylesheet(font_family: str) -> str:
     )
 
 
+# 판 안의 둥근 막대를 줄이나 글과 띄운다. QSS 의 width 는 margin 을 포함한 폭이라 손잡이는
+# 16 - 5 - 3 = 8px 이다(DESIGN.md '스크롤 막대', pick_list.BAR_QSS 가 이것을 쓴다).
+BAR_GAP_QSS = "QScrollBar:vertical { width: 16px; margin: 6px 3px 6px 5px; }"
+
+
+class ComboPopupBars(QObject):
+    """펼침 목록을 열었을 때의 목록에도 둥근 막대를 달고 줄과 띄운다. 앱 전체에 건다."""
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Polish and isinstance(obj, QComboBox):
+            view = obj.view()
+            if view is not None and not isinstance(view.verticalScrollBar(), RoundedScrollBar):
+                view.setVerticalScrollBar(RoundedScrollBar())
+                view.setStyleSheet(view.styleSheet() + BAR_GAP_QSS)
+        return False
+
+
 class KeyboardFocusMarker(QObject):
     """글쇠로 초점이 옮겨 온 단추에만 ``kbFocus`` 속성을 붙인다.
 
@@ -644,6 +723,9 @@ def apply_theme(app: QApplication, font_family: str) -> None:
     pal.setColor(QPalette.ToolTipBase, QColor("#1F1F1F"))
     pal.setColor(QPalette.ToolTipText, QColor("#FFFFFF"))
     pal.setColor(QPalette.Highlight, QColor("#1F1F1F"))
+    # Windows 11 스타일은 미끄럼 막대와 펼침 목록의 고른 줄 표시를 강조색으로 칠한다.
+    # 운영체제의 강조색(파랑)이 아니라 먹색으로(DESIGN.md).
+    pal.setColor(QPalette.Accent, QColor(COLOR_ACCENT))
     pal.setColor(QPalette.HighlightedText, QColor("#FFFFFF"))
     pal.setColor(QPalette.PlaceholderText, QColor(COLOR_PLACEHOLDER))
     app.setPalette(pal)
@@ -651,6 +733,9 @@ def apply_theme(app: QApplication, font_family: str) -> None:
     if getattr(app, "_kb_focus_marker", None) is None:
         app._kb_focus_marker = KeyboardFocusMarker(app)
         app.installEventFilter(app._kb_focus_marker)
+    if getattr(app, "_combo_popup_bars", None) is None:
+        app._combo_popup_bars = ComboPopupBars(app)
+        app.installEventFilter(app._combo_popup_bars)
     if getattr(app, "_plain_label_guard", None) is None:
         # 닉네임이나 메모 제목이 HTML 처럼 생겼어도 글자 그대로 그린다.
         from .safe_text import PlainLabelGuard
@@ -662,6 +747,10 @@ def apply_theme(app: QApplication, font_family: str) -> None:
         app._edit_menu_filter = EditMenuFilter(app)
         app.installEventFilter(app._edit_menu_filter)
     default = QFont(font_family or "Segoe UI", 10)
+    if _han_families:
+        # 줄인 중국어 글꼴에 없는 한자를 Windows 가 맑은 고딕(한국 자형)으로 그리지 않게
+        # 같은 글자체의 시스템 글꼴을 다음 차례로 둔다. 다른 언어는 손대지 않는다.
+        default.setFamilies(fallback_families(font_family))
     app.setFont(smooth_font(default))
 
 

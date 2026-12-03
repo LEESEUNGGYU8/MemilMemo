@@ -20,6 +20,7 @@ from app.local_state import LocalStateStore  # noqa: E402
 from app.network.client_base import ClientBase  # noqa: E402
 from app.settings import AppSettings  # noqa: E402
 from app.ui import reminder_dialog, theme  # noqa: E402
+from app.widgets import holidays  # noqa: E402
 from app.ui import toast as toast_mod  # noqa: E402
 from app.ui.main_window import MainWindow  # noqa: E402
 from app.ui.rich_text import MARKER_CHECK1, MARKER_PROP  # noqa: E402
@@ -201,7 +202,19 @@ def _key(widget, key):
     QApplication.sendEvent(widget, QKeyEvent(QEvent.KeyPress, key, Qt.NoModifier))
 
 
-def test_the_month_panel_picks_by_mouse_and_keys(qapp):
+def test_the_month_panel_starts_on_monday_in_china_and_spain(qapp, monkeypatch):
+    today = date(2026, 11, 25)
+    for country, first in (("ES", date(2026, 10, 26)), ("CN", date(2026, 10, 26)),
+                           ("KR", date(2026, 11, 1))):
+        monkeypatch.setattr(holidays, "default_country", lambda *_a, c=country, **_k: c)
+        grid = reminder_dialog.MonthPanel(date(2026, 11, 26), today, today).grid
+        assert grid.first_cell() == first, country
+        assert grid.day_at(1, grid.HEAD + 1) == first
+
+
+def test_the_month_panel_picks_by_mouse_and_keys(qapp, monkeypatch):
+    # 일요일부터 놓는 지역으로 고정한다(이 PC 의 Windows 지역과 상관없이).
+    monkeypatch.setattr(holidays, "default_country", lambda *_a, **_k: "KR")
     today = date(2026, 11, 25)
     panel = reminder_dialog.MonthPanel(date(2026, 11, 26), today, today)
     got = []
@@ -626,6 +639,43 @@ def test_folded_shapes_draw_a_bell_for_reminded_notes(qapp):
     p.end()
 
 
+def test_icon_badges_stay_inside_the_icon_window(qapp):
+    """아이콘 창은 칸 크기다. 종, 진행률, 폴더의 메모 수 배지가 칸 밖으로 나가면
+    잘려 보인다(종의 위쪽이 잘렸다). 큰 아이콘의 좁은 칸에서도 칸 안에 든다."""
+    from PySide6.QtCore import QRectF
+    from PySide6.QtGui import QImage, QPainter
+    from app.ui import note_fold as nf
+
+    class Spy(QPainter):
+        def __init__(self, device):
+            super().__init__(device)
+            self.badges = []
+
+        def drawEllipse(self, *args):  # noqa: N802
+            self.badges.append(QRectF(args[0]))
+            return super().drawEllipse(*args)
+
+        def drawRoundedRect(self, *args):  # noqa: N802
+            self.badges.append(QRectF(args[0]))
+            return super().drawRoundedRect(*args)
+
+    for icon, w, h in ((48, 76, 100), (32, 64, 80), (96, 112, 140)):
+        cell = QRectF(0, 0, w, h)
+        img = QImage(w, h, QImage.Format_ARGB32)
+        for draw in (lambda p: nf.paint_icon(p, cell, "#FFE066", "주간 회의", icon=icon,
+                                             bell=True, progress="10/12"),
+                     lambda p: nf.paint_folder_icon(p, cell, "#FFE066", "업무", icon=icon,
+                                                    count=120)):
+            p = Spy(img)
+            draw(p)
+            p.end()
+            badges = [r for r in p.badges if r != cell]      # 칸 전체는 누르는 자리다
+            assert badges
+            for r in badges:
+                assert (r.left() >= 0.5 and r.top() >= 0.5 and r.right() <= w - 0.5
+                        and r.bottom() <= h - 0.5), (icon, r.getCoords())
+
+
 def test_shaking_moves_a_folded_note_and_puts_it_back(qapp, window, monkeypatch):
     from app.ui import note_fold as nf
     monkeypatch.setattr(nf, "system_animations_enabled", lambda: True)
@@ -811,7 +861,7 @@ def test_the_dialog_keeps_to_this_pc_when_sharing_is_not_possible(qapp):
     d = _dialog(targets=[OTHER], share=reminder_dialog.SHARE_OFFLINE,
                 rule=R(kind=rm.DAILY, time="09:00"))
     assert not d._save.isEnabled() and not d._clear.isEnabled() and not d._to.isEnabled()
-    assert d._to_hint.text() == "연결되면 바꿀 수 있습니다"
+    assert d._to_hint.text() == "연결되면 수정할 수 있습니다"
     d.deleteLater()
     for kw in ({"share": None, "targets": []},
                {"share": reminder_dialog.SHARE_OK, "targets": [], "mode": reminder_dialog.RESET}):

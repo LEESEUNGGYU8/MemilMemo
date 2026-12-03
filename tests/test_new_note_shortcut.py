@@ -410,14 +410,14 @@ def test_settings_dialog_toggles_the_menu(qapp, test_key, monkeypatch):
     dlg = SettingsDialog(AppSettings(), role="host")
     dlg._desktop_menu.setChecked(True)
     dlg._on_accept()
-    assert calls == [(True, "새 메모 추가", "새 메모에 링크로 넣기",
+    assert calls == [(True, "새 메모 추가", "새 메모에 링크로 추가",
                       "새 메모 폴더 추가", "클립보드로 새 메모")]
     assert shell_menu.is_registered()
     assert shell_menu._read()[0] == "새 메모 추가"
     # 켜면 '새 메모 폴더 추가'와 파일, 폴더의 항목도 함께 들어간다.
     assert shell_menu._read_entry(shell_menu.FOLDER_KEY_PATH)[0] == "새 메모 폴더 추가"
     for path in shell_menu.LINK_KEY_PATHS:
-        assert shell_menu._read_entry(path)[0] == "새 메모에 링크로 넣기"
+        assert shell_menu._read_entry(path)[0] == "새 메모에 링크로 추가"
     # '클립보드로 새 메모' 는 바탕 화면과 파일에 들어간다.
     for path in shell_menu.CLIP_KEY_PATHS:
         label, _icon, command = shell_menu._read_entry(path)
@@ -471,14 +471,14 @@ def test_refresh_adds_the_new_folder_entry_for_an_older_install(test_key, monkey
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", r"C:\Apps\Memo\Memo.exe")
     monkeypatch.setattr(config, "isolated_run", lambda: False)
-    shell_menu.refresh("새 메모 추가", "새 메모에 링크로 넣기", "새 메모 폴더 추가")
+    shell_menu.refresh("새 메모 추가", "새 메모에 링크로 추가", "새 메모 폴더 추가")
     assert shell_menu._read()[0] == "새 메모 추가"
     assert shell_menu._read_entry(shell_menu.FOLDER_KEY_PATH) == (
         "새 메모 폴더 추가", r"C:\Apps\Memo\Memo.exe,0",
         r'"C:\Apps\Memo\Memo.exe" --new-folder --at-cursor')
 
 
-# ── 파일·폴더 우클릭 메뉴: 새 메모에 링크로 넣기 ─────────────────────────
+# ── 파일·폴더 우클릭 메뉴: 새 메모에 링크로 추가 ─────────────────────────
 
 def test_link_note_paths_from_argv():
     assert ipc.link_note_paths(["app.exe"]) == []
@@ -495,10 +495,10 @@ def test_link_note_paths_from_argv():
 
 
 def test_register_adds_file_and_folder_entries(test_key):
-    assert shell_menu.register("새 메모", "새 메모에 링크로 넣기")
+    assert shell_menu.register("새 메모", "새 메모에 링크로 추가")
     for path in shell_menu.LINK_KEY_PATHS:
         label, icon, command = shell_menu._read_entry(path)
-        assert label == "새 메모에 링크로 넣기"
+        assert label == "새 메모에 링크로 추가"
         assert icon == shell_menu.icon_location()
         assert command == shell_menu.link_command_line()
         assert command.endswith('--link-note "%1"')
@@ -515,17 +515,17 @@ def test_refresh_adds_link_entries_for_an_older_install(test_key, monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(sys, "executable", r"C:\Apps\Memo\Memo.exe")
     monkeypatch.setattr(config, "isolated_run", lambda: False)
-    shell_menu.refresh("새 메모", "새 메모에 링크로 넣기")
+    shell_menu.refresh("새 메모", "새 메모에 링크로 추가")
     for path in shell_menu.LINK_KEY_PATHS:
         assert shell_menu._read_entry(path) == (
-            "새 메모에 링크로 넣기", r"C:\Apps\Memo\Memo.exe,0",
+            "새 메모에 링크로 추가", r"C:\Apps\Memo\Memo.exe,0",
             r'"C:\Apps\Memo\Memo.exe" --link-note "%1"')
 
 
 def test_refresh_leaves_link_entries_alone_when_the_menu_is_off(test_key, monkeypatch):
     monkeypatch.setattr(sys, "frozen", True, raising=False)
     monkeypatch.setattr(config, "isolated_run", lambda: False)
-    shell_menu.refresh("새 메모", "새 메모에 링크로 넣기")
+    shell_menu.refresh("새 메모", "새 메모에 링크로 추가")
     for path in shell_menu.LINK_KEY_PATHS:
         assert shell_menu._read_entry(path) == ("", "", "")
 

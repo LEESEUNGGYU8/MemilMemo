@@ -156,6 +156,9 @@ class LocalState:
     wrap_notes: dict = field(default_factory=dict)
     # 프로그램 창에 붙인 메모(메모 id → {"exe", "title", "corner", "dx", "dy", "label"}).
     attachments: dict = field(default_factory=dict)
+    # 스티커 메모에서 가져온 메모(열쇠 "plum:<Id>", "snt:<Id>" → 가져온 때 ms). 가져오기
+    # 창에서 따로 묶어, 같은 메모를 두 번 가져오지 않게 한다.
+    sticky_imported: dict = field(default_factory=dict)
 
     def keep_trashed(self, note_id: str) -> None:
         """사라진 메모의 자리를 따로 적어 두고 메모 목록에서는 뺀다."""
@@ -432,6 +435,9 @@ class LocalStateStore:
                 attachments={k: v for k, v in (raw.get("attachments") or {}).items()
                              if isinstance(k, str) and isinstance(v, dict) and k in known}
                 if isinstance(raw.get("attachments"), dict) else {},
+                sticky_imported={k: v for k, v in (raw.get("sticky_imported") or {}).items()
+                                 if isinstance(k, str) and isinstance(v, int)}
+                if isinstance(raw.get("sticky_imported"), dict) else {},
             )
         except (json.JSONDecodeError, TypeError, ValueError):
             return LocalState()
@@ -478,6 +484,8 @@ class LocalStateStore:
             data["wrap_notes"] = dict(self.state.wrap_notes)
         if self.state.attachments:
             data["attachments"] = dict(self.state.attachments)
+        if self.state.sticky_imported:
+            data["sticky_imported"] = dict(self.state.sticky_imported)
         if self.state.trashed:
             data["trashed_notes"] = {
                 nid: {"at": at, **{k: getattr(v, k)

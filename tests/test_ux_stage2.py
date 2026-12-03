@@ -119,9 +119,9 @@ def test_note_shows_offline_and_cannot_edit_with_nowhere_to_keep_it(guest):
 def test_unreachable_host_is_explained(guest):
     client = guest._client
     badge = guest._conn_badge
-    assert badge._state.text() == "접속 중"
+    assert badge._state.text() == "연결 중"
     client.connectionChanged.emit(False)              # 첫 실패는 조금 더 기다린다
-    assert badge._state.text() == "접속 중"
+    assert badge._state.text() == "연결 중"
     client.connectionChanged.emit(False)
     assert badge._state.text() == "응답 없음"
     assert guest._empty_kind == "unreachable"
@@ -175,7 +175,7 @@ def test_offline_text_is_kept_as_a_new_note_when_someone_else_edited(guest):
 
     client.noteCreated.emit(_note(id="n2", version=1, content="", created_by=ME))
     assert client.of("lock") == [("lock", "n2")]
-    assert "새 메모로 남겼습니다" in guest._status.currentMessage()
+    assert "새 메모로 저장했습니다" in guest._status.currentMessage()
     client.lockGranted.emit("n2")
     assert client.of("update") == [("update", "n2", typed, 1)]
     assert guest._orphan_texts == [] and guest._pending_resend == {}

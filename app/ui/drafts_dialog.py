@@ -80,7 +80,7 @@ class DraftsDialog(QDialog):
 
         self._question = QLabel()
         self._question.setTextFormat(Qt.PlainText)
-        self._question.setStyleSheet("font-size: 13.5px; font-weight: 600;")
+        self._question.setStyleSheet("font-size: 14px; font-weight: 700;")
         self._question.ensurePolished()
         self._question.setText(confirm.break_lines(
             question(rows), self._question.font(), inner))
@@ -148,7 +148,7 @@ class DraftsDialog(QDialog):
             tag.setStyleSheet(f"color: {COLOR_TEXT_SUBTLE};")
             sentence = QLabel()
             sentence.setTextFormat(Qt.PlainText)        # 메모의 글 그대로다
-            sentence.setStyleSheet("font-size: 12.5px; color: #1F1F1F;")
+            sentence.setStyleSheet("font-size: 13px; color: #1F1F1F;")
             sentence.ensurePolished()
             sentence.setText(sentence.fontMetrics().elidedText(
                 text, Qt.ElideRight, text_width))
@@ -172,7 +172,7 @@ class DraftsDialog(QDialog):
         for button, choice in ((self._keep, KEEP), (self._discard, DISCARD),
                                (self._later, LATER)):
             button.setCursor(Qt.PointingHandCursor)
-            button.setMinimumWidth(92)
+            button.setMinimumWidth(96)
             if button is not self._keep:
                 # 권하는 단추 하나만 짙게 그린다.
                 button.setProperty("secondary", True)

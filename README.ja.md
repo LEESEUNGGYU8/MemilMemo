@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="README.md">한국어</a> | <a href="README.en.md">English</a> | <b>日本語</b>
+  <a href="README.md">한국어</a> | <a href="README.en.md">English</a> | <b>日本語</b> | <a href="README.zh-Hans.md">简体中文</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.es.md">Español</a>
 </p>
 
 <p align="center">
@@ -116,7 +116,7 @@
 - 計算行の結果の入力、選んだ数字の合計と平均
 - 印刷とPDF
 - メモをプログラムのウィンドウに付ける（試験機能）
-- 韓国語、英語、日本語
+- 韓国語、英語、日本語、簡体字中国語、繁体字中国語、スペイン語
 
 ## インストール
 

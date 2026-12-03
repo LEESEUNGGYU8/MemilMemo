@@ -65,6 +65,11 @@ STRINGS = {
     "ko-KR": ("메밀메모", "사무실 PC끼리 같이 쓰는 바탕화면 메모"),
     "en-US": ("MemilMemo", "Desktop sticky notes shared across office PCs"),
     "ja-JP": ("メミメモ", "オフィスの PC で一緒に使うデスクトップ付箋メモ"),
+    # 1.2.0 부터. 지역 없는 코드라 스토어 등록정보의 '중국어(간체)', '중국어(번체)', '스페인어'와
+    # 맞는다. 중국어 이름은 파트너 센터에 예약한 것과 글자가 같아야 한다.
+    "zh-Hans": ("荞麦便签", "办公室电脑之间共享的桌面便签"),
+    "zh-Hant": ("蕎麥便利貼", "辦公室電腦之間共用的桌面便利貼"),
+    "es": ("MemilMemo", "Notas de escritorio compartidas entre los PC de la oficina"),
 }
 
 MANIFEST = """<?xml version="1.0" encoding="utf-8"?>

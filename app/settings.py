@@ -130,6 +130,12 @@ class AppSettings:
     hotkeys: dict = field(default_factory=lambda: _hotkeys.clean_bindings(None))
     # 새 메모를 '나만 보기'로 만든다. 꺼져 있으면 모두에게 공개한다.
     new_note_private: bool = False
+    # 스티커 메모에서 인계할 때(설정의 '인계'): 지운 메모도 찾기(베타), 나만 보기,
+    # 새 폴더에 넣기, 스티커 메모에서 띄워 두던 자리에 띄우기.
+    sticky_recover: bool = False
+    sticky_private: bool = True
+    sticky_folder: bool = True
+    sticky_place: bool = True
 
     # 글자 색과 메모 색의 '다른 색'에서 고른 색들(방금 고른 것부터, "#RRGGBB").
     recent_font_colors: list = field(default_factory=list)

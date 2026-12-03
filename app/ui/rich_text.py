@@ -900,17 +900,19 @@ class RichTextEdit(QTextEdit):
         """보기 상태의 본문에서 날짜와 연락처를 찾아 둔다(편집 중에는 비운다). 줄마다
         찾으므로 줄을 넘는 것은 없다."""
         from .. import text_detect as td
+        from ..i18n import current_language
         hits: list[SmartHit] = []
         if self.isReadOnly():
+            lang = current_language()       # 언어마다 날짜 차례와 전화번호 꼴이 다르다
             block = self.document().begin()
             while block.isValid():
                 text = block.text()
                 if text.strip():
                     base = block.position()
-                    for h in td.find_dates(text, now):
+                    for h in td.find_dates(text, now, lang):
                         hits.append(SmartHit("date", base + _utf16(text, h.start),
                                              base + _utf16(text, h.end), h.when, h.has_time))
-                    for h in td.find_contacts(text):
+                    for h in td.find_contacts(text, lang):
                         hits.append(SmartHit("contact", base + _utf16(text, h.start),
                                              base + _utf16(text, h.end), h.value, False))
                 block = block.next()

@@ -43,6 +43,8 @@ def _count_content_images(html_str: str | None) -> int:
                if not is_marker_url(m.group(1)))
 
 
+# 이력 줄의 동작 배지. 알약 배지는 DESIGN.md 의 금지 목록에 있지만 이력은 동작을
+# 한눈에 가르기 위해 사용자가 남기기로 했다(2026-12-02, 규칙의 예외).
 _ACTION_COLOR = {
     "create": ("#E6F5EC", "#15803D"),
     "update": ("#E6EEFB", "#1D4ED8"),
@@ -77,10 +79,10 @@ def _render_inline_diff(before: str | None, after: str | None) -> str:
         img_note = i18n.t("history.image_removed", n=-img_delta)
     note_html = ""
     if img_note:
+        # 색 바탕의 띠가 아니라 회색 글 한 줄(DESIGN.md).
         note_html = (
-            '<div style="margin-bottom:8px; padding:4px 10px; '
-            'background:#EAF6EE; color:#0E5E2B; border-radius:6px; '
-            'font-weight:600;">' + html.escape(img_note) + '</div>')
+            '<div style="margin-bottom:8px; color:#6B6B6B; font-weight:600;">'
+            + html.escape(img_note) + '</div>')
     if a == b:
         if note_html:
             return note_html
@@ -129,7 +131,7 @@ def _render_inline_diff(before: str | None, after: str | None) -> str:
                 f'<span style="background:#DFF5E1; color:#0E5E2B; '
                 f'border-radius:3px; padding:0 2px;">{ins_seg}</span>')
     return note_html + (
-        f'<div style="font-family: {theme.CONTENT_FONT_STACK}; '
+        f'<div style="font-family: {theme.content_font_stack()}; '
         'font-size: 13px; line-height: 1.7; color:#1F1F1F; '
         'white-space: pre-wrap;">' + "".join(parts) + "</div>")
 
@@ -141,16 +143,14 @@ def _render_plain(content: str | None) -> str:
     note_html = ""
     if images:
         note_html = (
-            '<div style="margin-bottom:8px; padding:4px 10px; '
-            'background:#F1F1F1; color:#555555; border-radius:6px; '
-            'font-weight:600;">'
+            '<div style="margin-bottom:8px; color:#6B6B6B; font-weight:600;">'
             + html.escape(i18n.t("history.image_count", n=images)) + '</div>')
     if not text.strip():
         return note_html or (
             '<div style="color:#8A8A8A; font-style:italic;">'
             + i18n.t("history.empty_note") + '</div>')
     return note_html + (
-        f'<div style="font-family: {theme.CONTENT_FONT_STACK}; '
+        f'<div style="font-family: {theme.content_font_stack()}; '
         'font-size: 13px; line-height: 1.7; color:#1F1F1F; '
         'white-space: pre-wrap;">'
         + html.escape(text).replace("\n", "<br/>") + "</div>")
@@ -219,7 +219,7 @@ class _HistoryItemDelegate(QStyledItemDelegate):
 
         font_badge = QFont(option.font)
         font_badge.setBold(True)
-        font_badge.setPointSizeF(9.0)
+        font_badge.setPixelSize(12)
         painter.setFont(font_badge)
         # 글자 폭에 맞춘다. 고정 42px 에는 영어 낱말이 들어가지 않았다.
         badge_w = max(42, painter.fontMetrics().horizontalAdvance(label) + 16)
@@ -238,7 +238,7 @@ class _HistoryItemDelegate(QStyledItemDelegate):
 
         font_user = QFont(option.font)
         font_user.setBold(True)
-        font_user.setPointSizeF(10.5)
+        font_user.setPixelSize(14)
         painter.setFont(font_user)
         painter.setPen(QColor("#FFFFFF" if is_selected else "#1F1F1F"))
         user_x = badge_rect.right() + 10
@@ -250,7 +250,7 @@ class _HistoryItemDelegate(QStyledItemDelegate):
                                              user_rect.width()))
 
         font_ts = QFont(option.font)
-        font_ts.setPointSizeF(9.5)
+        font_ts.setPixelSize(12)
         painter.setFont(font_ts)
         painter.setPen(QColor("#B4B4B4" if is_selected else "#6B6B6B"))
         ts_rect = QRect(rect.x() + 12, rect.y() + 34, rect.width() - 20, 18)
@@ -360,8 +360,9 @@ class HistoryViewer(QDialog):
         self._header = QLabel(i18n.t("history.select_prompt"))
         # 고친 사람의 닉네임이 들어간다. 글자 그대로 보인다.
         self._header.setTextFormat(Qt.PlainText)
+        # 판의 제목은 쪽 제목과 같은 17px 700(DESIGN.md '단계').
         self._header.setStyleSheet(
-            "font-size: 16px; font-weight: 700; color: #1F1F1F;")
+            "font-size: 17px; font-weight: 700; color: #1F1F1F;")
         right_v.addWidget(self._header)
 
         self._meta = QLabel("")
@@ -377,9 +378,9 @@ class HistoryViewer(QDialog):
         right_v.addWidget(self._color_row)
 
         self._section = QLabel(i18n.t("history.section_body"))
+        # 구역 제목은 앱의 모양 그대로(12px 600 #6B6B6B).
         self._section.setProperty("role", "sectionHeader")
-        self._section.setStyleSheet(
-            "font-size: 12px; font-weight: 700; color:#1F1F1F; margin-top: 4px;")
+        self._section.setStyleSheet("margin-top: 4px;")
         right_v.addWidget(self._section)
 
         self._detail = QTextBrowser()
@@ -388,8 +389,11 @@ class HistoryViewer(QDialog):
         self._detail.setStyleSheet(
             "QTextBrowser { background:#FAFAFA; border:1px solid #EAEAEA; "
             "border-radius: 10px; padding: 12px; font-size: 13px; "
-            f"font-family: {theme.CONTENT_FONT_STACK}; }}"
+            f"font-family: {theme.content_font_stack()}; }}"
+            + theme.BAR_GAP_QSS
         )
+        # 긴 메모는 굴러간다. 둥근 막대를 글과 띄워 단다(DESIGN.md '스크롤 막대').
+        self._detail.setVerticalScrollBar(theme.RoundedScrollBar())
         right_v.addWidget(self._detail, 1)
 
         restore_row = QHBoxLayout()

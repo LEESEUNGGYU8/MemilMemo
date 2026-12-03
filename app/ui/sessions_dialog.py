@@ -11,7 +11,7 @@ from __future__ import annotations
 from typing import Mapping
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor, QGuiApplication, QPainter, QPixmap
+from PySide6.QtGui import QColor, QFontMetrics, QGuiApplication, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -26,9 +26,10 @@ from PySide6.QtWidgets import (
 
 from .. import config, i18n
 from ..local_state import UserRecord
+from ..sort_key import sort_key
 from . import window_frame
 from .icons import svg_icon
-from .theme import RoundedScrollBar
+from .theme import RoundedScrollBar, refresh_style
 
 # 사람 표시에 쓰는 색. 어두운 메모 색과 흰색은 글자가 묻혀 뺀다.
 # 참가자의 색은 처음 여섯 색에서 고른다(색이 늘어도 사람마다의 색은 그대로다).
@@ -68,14 +69,27 @@ def _avatar_pixmap(nick: str, *, online: bool, size: int = 32) -> QPixmap:
     return pix
 
 
-class _Chip(QLabel):
-    def __init__(self, text: str, *, fg: str, bg: str, parent: QWidget | None = None):
+# 이름 옆의 '호스트', '본인'과 묶음의 사람 수. 알약 배지가 아니라 회색 글(DESIGN.md).
+_TAG_QSS = "background: transparent; color: #6B6B6B; font-size: 12px; font-weight: 600;"
+
+
+class _Tag(QLabel):
+    def __init__(self, text: str, parent: QWidget | None = None):
         super().__init__(text, parent)
-        self.setStyleSheet(
-            f"background:{bg}; color:{fg}; "
-            "border-radius: 7px; padding: 2px 8px; "
-            "font-size: 10.5px; font-weight: 700;"
-        )
+        self.setStyleSheet(_TAG_QSS)
+
+
+def _match_baseline(lead: QLabel, tail: QLabel) -> None:
+    """한 줄에 세로 가운데로 놓인 두 글에서 ``tail`` 의 글 바닥선을 ``lead`` 에 맞춘다.
+    글자 크기가 다르면 가운데를 맞춰도 바닥선이 1~2px 어긋난다."""
+    lead.ensurePolished()
+    tail.ensurePolished()
+    a, b = QFontMetrics(lead.font()), QFontMetrics(tail.font())
+    shift = round(2 * ((a.ascent() - a.height() / 2) - (b.ascent() - b.height() / 2)))
+    if shift > 0:
+        tail.setContentsMargins(0, shift, 0, 0)
+    elif shift < 0:
+        tail.setContentsMargins(0, 0, 0, -shift)
 
 
 class _SectionLabel(QWidget):
@@ -85,14 +99,9 @@ class _SectionLabel(QWidget):
         row.setContentsMargins(4, 8, 4, 4)
         row.setSpacing(8)
         lbl = QLabel(title)
-        lbl.setStyleSheet("font-size: 12px; font-weight: 700; color: #4B5563;")
+        lbl.setStyleSheet(_TAG_QSS)
         row.addWidget(lbl, 0, Qt.AlignVCenter)
-        chip = QLabel(str(count))
-        chip.setStyleSheet(
-            "background: rgba(17, 24, 39, 0.07); color: #4B5563; "
-            "border-radius: 9px; padding: 1px 8px; "
-            "font-size: 10.5px; font-weight: 700;")
-        row.addWidget(chip, 0, Qt.AlignVCenter)
+        row.addWidget(_Tag(str(count)), 0, Qt.AlignVCenter)
         row.addStretch(1)
 
 
@@ -131,15 +140,14 @@ class _UserCard(QFrame):
         name_lbl.setTextFormat(Qt.PlainText)
         name_lbl.setText(nickname)
         name_lbl.setStyleSheet(
-            "font-size: 13.5px; font-weight: 700; "
+            "font-size: 14px; font-weight: 700; "
             f"color: {'#1F1F1F' if online else '#707070'};")
         row.addWidget(name_lbl, 0, Qt.AlignVCenter)
-        if is_host:
-            row.addWidget(_Chip(i18n.t("sessions.chip_host"),
-                                fg="#FFFFFF", bg="#1F1F1F"), 0, Qt.AlignVCenter)
-        if is_self:
-            row.addWidget(_Chip(i18n.t("sessions.chip_self"),
-                                fg="#374151", bg="#E5E7EB"), 0, Qt.AlignVCenter)
+        for on, key in ((is_host, "sessions.chip_host"), (is_self, "sessions.chip_self")):
+            if on:
+                tag = _Tag(i18n.t(key))
+                _match_baseline(name_lbl, tag)
+                row.addWidget(tag, 0, Qt.AlignVCenter)
         row.addStretch(1)
         state = (i18n.t("sessions.status_online") if online
                  else i18n.t("sessions.status_offline"))
@@ -156,7 +164,7 @@ class _SessionHeader(QFrame):
             "QFrame#SessionHeader {"
             f"  background: {_SURFACE};"
             f"  border: 1px solid {_LINE};"
-            "  border-radius: 14px;"
+            "  border-radius: 10px;"
             "}"
         )
         outer = QVBoxLayout(self)
@@ -167,8 +175,7 @@ class _SessionHeader(QFrame):
         top.setContentsMargins(0, 0, 0, 0)
         top.setSpacing(8)
         caption = QLabel(i18n.t("sessions.caption_host"))
-        caption.setStyleSheet(
-            "color: #6B7280; font-size: 11px; font-weight: 700;")
+        caption.setStyleSheet(_TAG_QSS)
         top.addWidget(caption, 0, Qt.AlignVCenter)
         # 비밀번호가 걸린 공유면 자물쇠를 보인다(공유 PC 가 걸려 있는지 확인하는 곳).
         self._lock = QLabel()
@@ -178,18 +185,14 @@ class _SessionHeader(QFrame):
         self._lock.hide()
         top.addWidget(self._lock, 0, Qt.AlignVCenter)
         top.addStretch(1)
-        self._count_pill = QLabel("")
-        self._count_pill.setStyleSheet(
-            "background: rgba(17, 24, 39, 0.07); color: #1F2937; "
-            "border-radius: 10px; padding: 3px 10px; "
-            "font-size: 11.5px; font-weight: 700;")
+        self._count_pill = _Tag("")
         top.addWidget(self._count_pill, 0, Qt.AlignVCenter)
         outer.addLayout(top)
 
         self._host_name = QLabel("")
         self._host_name.setTextFormat(Qt.PlainText)
         self._host_name.setStyleSheet(
-            "color: #1F1F1F; font-size: 17px; font-weight: 800;")
+            "color: #1F1F1F; font-size: 17px; font-weight: 700;")
         self._host_name.setTextInteractionFlags(Qt.TextSelectableByMouse)
         outer.addWidget(self._host_name)
 
@@ -208,8 +211,8 @@ class _SessionHeader(QFrame):
         self._copy_btn.setCursor(Qt.PointingHandCursor)
         self._copy_btn.setStyleSheet(
             "QToolButton { border: 1px solid #D5D5D5; border-radius: 8px; "
-            "background: #FFFFFF; color: #1F1F1F; font-size: 11.5px; "
-            "font-weight: 700; padding: 5px 12px; }"
+            "background: #FFFFFF; color: #1F1F1F; font-size: 12px; "
+            "font-weight: 600; padding: 5px 12px; }"
             "QToolButton:hover { background: #F3F4F6; }"
             "QToolButton:pressed { background: #E5E7EB; }")
         self._copy_btn.clicked.connect(self._copy_address)
@@ -261,7 +264,7 @@ class SessionsDialog(QDialog):
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         scroll.setStyleSheet(
             f"QScrollArea {{ background: {_SURFACE}; "
-            f"border: 1px solid {_LINE}; border-radius: 14px; }}"
+            f"border: 1px solid {_LINE}; border-radius: 10px; }}"
         )
         scroll.viewport().setStyleSheet("background: transparent;")
         scroll.viewport().setAutoFillBackground(False)
@@ -285,6 +288,9 @@ class SessionsDialog(QDialog):
         buttons = QDialogButtonBox(QDialogButtonBox.Close, parent=self)
         close_btn = buttons.button(QDialogButtonBox.Close)
         close_btn.setText(i18n.t("sessions.btn_close"))
+        # 닫기는 흰 단추(DESIGN.md '단추 줄'). 폭은 다시 그린 뒤에 정한다.
+        close_btn.setProperty("secondary", True)
+        refresh_style(close_btn)
         close_btn.setMinimumWidth(96)
         close_btn.setCursor(Qt.PointingHandCursor)
         buttons.rejected.connect(self.reject)
@@ -322,14 +328,14 @@ class SessionsDialog(QDialog):
             return (
                 0 if nick == my_nickname else 1,
                 0 if nick == host else 1,
-                nick.lower(),
+                sort_key(nick),
             )
 
         # 오프라인: 최근에 본 사람 우선.
         def offline_sort_key(nick: str):
             rec = records.get(nick)
             seen = rec.last_seen_at if rec is not None else 0
-            return (-seen, nick.lower())
+            return (-seen, sort_key(nick))
 
         online_nicks.sort(key=online_sort_key)
         offline_nicks.sort(key=offline_sort_key)

@@ -22,14 +22,26 @@
 2022~2099 년.
 
 미국(US): 연방 공휴일(5 U.S.C. 6103). 날짜가 정해진 공휴일이 토요일이면 앞 금요일,
-일요일이면 다음 월요일에 쉰다(observed). 2021 년부터(준틴스)."""
+일요일이면 다음 월요일에 쉰다(observed). 2021 년부터(준틴스).
+
+새 달력의 나라는 Windows 의 '국가 또는 지역'을 따르고, 표가 없는 나라면 앱 언어를
+따른다(:func:`default_country`)."""
 from __future__ import annotations
 
 import functools
+import sys
 from datetime import date, timedelta
 
-COUNTRIES = ("KR", "JP", "US")
-LANGS = ("ko", "en", "ja")
+from .holiday_names import LANGS, NAMES, TAGS
+
+# 달력에서 고르는 지역. 홍콩과 대만이 있어 화면에는 '지역'이라고 쓴다.
+COUNTRIES = ("KR", "JP", "US", "CN", "TW", "HK", "ES", "MX")
+# 달력이 월요일부터 시작하는 지역. 나머지는 일요일부터다. CLDR(QLocale) 의 첫 요일을
+# 따랐다(2026-12-02 확인. zh_CN, es_ES 는 월요일, ko, ja, en_US, zh_TW, zh_HK, es_MX 는 일요일).
+MONDAY_FIRST = frozenset({"CN", "ES"})
+# 지역을 모를 때 앱 언어로 고르는 곳.
+_LANGUAGE_COUNTRY = {"ko": "KR", "ja": "JP", "en": "US", "zh-Hans": "CN", "zh-Hant": "TW",
+                     "es": "ES"}
 
 # 한국 음력 명절의 양력 날짜: (설날, 부처님오신날, 추석) 당일.
 # 출처: 한국천문연구원 천문우주지식정보 '월력요항' 자료
@@ -54,99 +66,16 @@ _KR_ELECTIONS = {
 # 노동절과 제헌절이 공휴일이 된 해.
 _KR_2026 = 2026
 
-_NAMES: dict[str, tuple[str, str, str]] = {
-    # 한국 공휴일
-    "kr.new_year": ("신정", "New Year's Day", "新正"),
-    "kr.seollal": ("설날", "Seollal", "ソルラル"),
-    "kr.seollal_holiday": ("설날 연휴", "Seollal holiday", "ソルラル連休"),
-    "kr.independence": ("삼일절", "Independence Movement Day", "三一節"),
-    "kr.labor": ("노동절", "Labor Day", "労働節"),
-    "kr.children": ("어린이날", "Children's Day", "こどもの日"),
-    "kr.buddha": ("부처님오신날", "Buddha's Birthday", "釈迦誕生日"),
-    "kr.memorial": ("현충일", "Memorial Day", "顕忠日"),
-    "kr.constitution": ("제헌절", "Constitution Day", "制憲節"),
-    "kr.liberation": ("광복절", "Liberation Day", "光復節"),
-    "kr.chuseok": ("추석", "Chuseok", "秋夕"),
-    "kr.chuseok_holiday": ("추석 연휴", "Chuseok holiday", "秋夕連休"),
-    "kr.foundation": ("개천절", "National Foundation Day", "開天節"),
-    "kr.hangul": ("한글날", "Hangul Day", "ハングルの日"),
-    "kr.christmas": ("성탄절", "Christmas Day", "クリスマス"),
-    "kr.substitute": ("대체공휴일", "Substitute holiday", "振替休日"),
-    "kr.election_local": ("지방선거일", "Local election day", "地方選挙日"),
-    "kr.election_assembly": ("국회의원선거일", "National Assembly election day",
-                             "国会議員選挙日"),
-    # 한국 기념일(쉬지 않는 날)
-    "kr.arbor": ("식목일", "Arbor Day", "植樹の日"),
-    "kr.parents": ("어버이날", "Parents' Day", "父母の日"),
-    "kr.teachers": ("스승의 날", "Teachers' Day", "先生の日"),
-    "kr.armed_forces": ("국군의 날", "Armed Forces Day", "国軍の日"),
-    # 한국 세무 신고일
-    "kr.tax.withholding": ("원천세 신고", "Withholding tax return", "源泉税申告"),
-    "kr.tax.vat": ("부가세 신고", "VAT return", "付加価値税申告"),
-    "kr.tax.corporate": ("법인세 신고", "Corporate tax return", "法人税申告"),
-    "kr.tax.income": ("종합소득세 신고", "Income tax return", "総合所得税申告"),
-    # 일본 공휴일
-    "jp.new_year": ("원단", "New Year's Day", "元日"),
-    "jp.coming_of_age": ("성인의 날", "Coming of Age Day", "成人の日"),
-    "jp.foundation": ("건국기념일", "National Foundation Day", "建国記念の日"),
-    "jp.emperor": ("천황탄생일", "Emperor's Birthday", "天皇誕生日"),
-    "jp.vernal": ("춘분의 날", "Vernal Equinox Day", "春分の日"),
-    "jp.showa": ("쇼와의 날", "Showa Day", "昭和の日"),
-    "jp.constitution": ("헌법기념일", "Constitution Memorial Day", "憲法記念日"),
-    "jp.greenery": ("녹색의 날", "Greenery Day", "みどりの日"),
-    "jp.children": ("어린이날", "Children's Day", "こどもの日"),
-    "jp.marine": ("바다의 날", "Marine Day", "海の日"),
-    "jp.mountain": ("산의 날", "Mountain Day", "山の日"),
-    "jp.aged": ("경로의 날", "Respect for the Aged Day", "敬老の日"),
-    "jp.autumnal": ("추분의 날", "Autumnal Equinox Day", "秋分の日"),
-    "jp.sports": ("스포츠의 날", "Sports Day", "スポーツの日"),
-    "jp.culture": ("문화의 날", "Culture Day", "文化の日"),
-    "jp.labor_thanks": ("근로감사의 날", "Labor Thanksgiving Day", "勤労感謝の日"),
-    "jp.substitute": ("대체 휴일", "Substitute holiday", "振替休日"),
-    "jp.citizens": ("국민의 휴일", "Citizens' holiday", "国民の休日"),
-    # 일본 기념일
-    "jp.hinamatsuri": ("히나마쓰리", "Hinamatsuri", "ひな祭り"),
-    "jp.mothers": ("어머니의 날", "Mother's Day", "母の日"),
-    "jp.fathers": ("아버지의 날", "Father's Day", "父の日"),
-    "jp.tanabata": ("칠석", "Tanabata", "七夕"),
-    "jp.shichigosan": ("시치고산", "Shichi-Go-San", "七五三"),
-    "jp.christmas": ("크리스마스", "Christmas", "クリスマス"),
-    # 미국 연방 공휴일
-    "us.new_year": ("새해 첫날", "New Year's Day", "元日"),
-    "us.mlk": ("마틴 루서 킹 데이", "Martin Luther King Jr. Day", "キング牧師記念日"),
-    "us.washington": ("대통령의 날", "Washington's Birthday", "大統領の日"),
-    "us.memorial": ("메모리얼 데이", "Memorial Day", "戦没将兵追悼記念日"),
-    "us.juneteenth": ("준틴스", "Juneteenth", "ジューンティーンス"),
-    "us.independence": ("독립기념일", "Independence Day", "独立記念日"),
-    "us.labor": ("노동절", "Labor Day", "レイバー・デー"),
-    "us.columbus": ("콜럼버스 데이", "Columbus Day", "コロンブス・デー"),
-    "us.veterans": ("재향군인의 날", "Veterans Day", "退役軍人の日"),
-    "us.thanksgiving": ("추수감사절", "Thanksgiving Day", "感謝祭"),
-    "us.christmas": ("크리스마스", "Christmas Day", "クリスマス"),
-    # 미국 기념일
-    "us.valentine": ("밸런타인데이", "Valentine's Day", "バレンタインデー"),
-    "us.st_patrick": ("성 패트릭의 날", "St. Patrick's Day", "聖パトリックの日"),
-    "us.mothers": ("어머니의 날", "Mother's Day", "母の日"),
-    "us.fathers": ("아버지의 날", "Father's Day", "父の日"),
-    "us.halloween": ("핼러윈", "Halloween", "ハロウィーン"),
-    "us.christmas_eve": ("크리스마스이브", "Christmas Eve", "クリスマスイブ"),
-    "us.new_years_eve": ("새해 전날", "New Year's Eve", "大晦日"),
-}
-# 미국의 옮겨 쉬는 날 이름: "{name} (observed)".
-_OBSERVED = ("{name} 대체 휴일", "{name} (observed)", "{name} 振替休日")
-
-
 def name(key: str, lang: str = "ko") -> str:
-    """이름 키를 그 언어의 이름으로. ``us.xxx@observed`` 는 옮겨 쉬는 날."""
+    """이름 키를 그 언어의 이름으로. ``key@tag`` 는 꼬리 꼴(옮겨 쉬는 날, 연휴, 다음 날)."""
     i = LANGS.index(lang) if lang in LANGS else 0
     base, _sep, tag = key.partition("@")
-    row = _NAMES.get(base)
+    row = NAMES.get(base)
     if row is None:
         return key
     text = row[i]
-    if tag == "observed":
-        return _OBSERVED[i].format(name=text)
-    return text
+    form = TAGS.get(tag)
+    return form[i].format(name=text) if form else text
 
 
 def _join(keys: list[str], lang: str) -> str:
@@ -174,6 +103,16 @@ def covered(country: str, year: int) -> bool:
         return 2022 <= year <= 2099
     if country == "US":
         return 2021 <= year <= 2200
+    if country == "CN":
+        return year in _CN_OFF
+    if country == "TW":
+        return year in _TW_OFF
+    if country == "HK":
+        return year in _HK_OFF
+    if country == "ES":
+        return year in _ES_YEARS
+    if country == "MX":
+        return _MX_FIRST <= year <= 2200
     return False
 
 
@@ -373,7 +312,332 @@ def _us_observances(year: int) -> dict[date, list[str]]:
             date(year, 12, 31): ["us.new_years_eve"]}
 
 
+# ── 음력(중국, 대만, 홍콩) ──
+
+# 중국 음력 명절의 양력 날짜(UTC+8). 한국 표와 하루 다른 해가 있다(2027, 2028 설).
+# 출처: 홍콩 천문대 양력 음력 대조표
+#   https://www.hko.gov.hk/en/gts/time/calendar/text/files/T2026e.txt (T2027e~T2032e 도 같은 꼴)
+#   (2026-12-02 확인)
+# (除夕, 春节, 元宵, 清明, 佛诞, 端午, 七夕, 中秋, 重阳, 그해 1월의 腊八)
+_LUNAR_FIELDS = ("eve", "spring", "lantern", "qingming", "buddha", "dragon_boat", "qixi",
+                 "mid_autumn", "double_ninth", "laba")
+_LUNAR_ROWS = {
+    2026: ((2, 16), (2, 17), (3, 3), (4, 5), (5, 24), (6, 19), (8, 19), (9, 25), (10, 18), (1, 26)),
+    2027: ((2, 5), (2, 6), (2, 20), (4, 5), (5, 13), (6, 9), (8, 8), (9, 15), (10, 8), (1, 15)),
+    2028: ((1, 25), (1, 26), (2, 9), (4, 4), (5, 2), (5, 28), (8, 26), (10, 3), (10, 26), (1, 4)),
+    2029: ((2, 12), (2, 13), (2, 27), (4, 4), (5, 20), (6, 16), (8, 16), (9, 22), (10, 16), (1, 22)),
+    2030: ((2, 2), (2, 3), (2, 17), (4, 5), (5, 9), (6, 5), (8, 5), (9, 12), (10, 5), (1, 11)),
+    2031: ((1, 22), (1, 23), (2, 6), (4, 5), (5, 28), (6, 24), (8, 24), (10, 1), (10, 24), (1, 1)),
+    2032: ((2, 10), (2, 11), (2, 25), (4, 4), (5, 16), (6, 12), (8, 12), (9, 19), (10, 12), (1, 20)),
+}
+
+
+def lunar(year: int) -> dict[str, date]:
+    """그해의 음력 명절 날짜(표가 없으면 빈 사전). 중원(음력 7월 15일)은 칠석의 8일 뒤."""
+    row = _LUNAR_ROWS.get(year)
+    if row is None:
+        return {}
+    out = {k: date(year, m, d) for k, (m, d) in zip(_LUNAR_FIELDS, row)}
+    out["ghost"] = out["qixi"] + timedelta(days=8)
+    return out
+
+
+def easter(year: int) -> date:
+    """그레고리력 부활절(익명의 그레고리력 계산법)."""
+    a, b, c = year % 19, year // 100, year % 100
+    d, e = b // 4, b % 4
+    f = (b + 8) // 25
+    g = (b - f + 1) // 3
+    h = (19 * a + b - d - g + 15) % 30
+    i, k = c // 4, c % 4
+    w = (32 + 2 * e + 2 * i - h - k) % 7
+    m = (a + 11 * h + 22 * w) // 451
+    month, day = divmod(h + w - 7 * m + 114, 31)
+    return date(year, month, day + 1)
+
+
+def _days(*items: tuple[tuple[int, int, int], str]) -> dict[date, list[str]]:
+    out: dict[date, list[str]] = {}
+    for (y, m, d), key in items:
+        out.setdefault(date(y, m, d), []).append(key)
+    return out
+
+
+def _run(first: tuple[int, int, int], last: tuple[int, int, int], key: str,
+         *named: tuple[tuple[int, int, int], str]) -> dict[date, list[str]]:
+    """first~last 를 모두 쉬는 날로. named 에 든 날은 그 이름, 나머지는 key 의 연휴."""
+    names = {date(*d): k for d, k in named}
+    out: dict[date, list[str]] = {}
+    d, end = date(*first), date(*last)
+    while d <= end:
+        out[d] = [names.get(d, key + "@break")]
+        d += timedelta(days=1)
+    return out
+
+
+def _merge(*tables: dict[date, list[str]]) -> dict[date, list[str]]:
+    out: dict[date, list[str]] = {}
+    for table in tables:
+        for d, keys in table.items():
+            out.setdefault(d, []).extend(keys)
+    return out
+
+
+# ── 중국 본토 ──
+# 법정 휴일은 《全国年节及纪念日放假办法》(国令第795号, 2025-01-01 시행). 해마다 国务院办公厅
+# 통지로 이어 쉬는 날(调休)과 주말에 일하는 날을 정하므로, 통지가 나온 해만 넣는다.
+# 2026: 国办发明电〔2025〕7号 https://www.gov.cn/zhengce/content/202511/content_7047090.htm
+# 2027: 国办发明电〔2026〕10号 https://www.gov.cn/zhengce/content/202611/content_7085101.htm
+# (2026-12-02 확인. 다음 해 통지는 보통 11월 초에 나온다)
+_CN_OFF = {
+    2026: _merge(
+        _run((2026, 1, 1), (2026, 1, 3), "cn.new_year", ((2026, 1, 1), "cn.new_year")),
+        _run((2026, 2, 15), (2026, 2, 23), "cn.spring",
+             ((2026, 2, 16), "cn.eve"), ((2026, 2, 17), "cn.spring")),
+        _run((2026, 4, 4), (2026, 4, 6), "cn.qingming", ((2026, 4, 5), "cn.qingming")),
+        _run((2026, 5, 1), (2026, 5, 5), "cn.labor", ((2026, 5, 1), "cn.labor")),
+        _run((2026, 6, 19), (2026, 6, 21), "cn.dragon_boat", ((2026, 6, 19), "cn.dragon_boat")),
+        _run((2026, 9, 25), (2026, 9, 27), "cn.mid_autumn", ((2026, 9, 25), "cn.mid_autumn")),
+        _run((2026, 10, 1), (2026, 10, 7), "cn.national", ((2026, 10, 1), "cn.national")),
+    ),
+    2027: _merge(
+        _run((2027, 1, 1), (2027, 1, 3), "cn.new_year", ((2027, 1, 1), "cn.new_year")),
+        _run((2027, 2, 5), (2027, 2, 13), "cn.spring",
+             ((2027, 2, 5), "cn.eve"), ((2027, 2, 6), "cn.spring")),
+        _run((2027, 4, 3), (2027, 4, 5), "cn.qingming", ((2027, 4, 5), "cn.qingming")),
+        _run((2027, 5, 1), (2027, 5, 5), "cn.labor", ((2027, 5, 1), "cn.labor")),
+        _days(((2027, 6, 9), "cn.dragon_boat"), ((2027, 9, 15), "cn.mid_autumn")),
+        _run((2027, 10, 1), (2027, 10, 7), "cn.national", ((2027, 10, 1), "cn.national")),
+    ),
+}
+# 주말이지만 일하는 날(调休上班).
+_CN_WORK = {
+    2026: ((1, 4), (2, 14), (2, 28), (5, 9), (9, 20), (10, 10)),
+    2027: ((1, 31), (2, 14), (5, 8), (9, 26), (10, 9)),
+}
+
+
+def _cn_observances(year: int) -> dict[date, list[str]]:
+    out = _days(((year, 3, 8), "cn.womens"), ((year, 3, 12), "cn.arbor"),
+                ((year, 5, 4), "cn.youth"), ((year, 6, 1), "cn.children"),
+                ((year, 8, 1), "cn.army"), ((year, 9, 10), "cn.teachers"))
+    moon = lunar(year)
+    for field, key in (("lantern", "cn.lantern"), ("qixi", "cn.qixi"),
+                       ("double_ninth", "cn.double_ninth"), ("laba", "cn.laba")):
+        if field in moon:
+            out.setdefault(moon[field], []).append(key)
+    return out
+
+
+# ── 대만 ──
+# 紀念日及節日實施條例(2025-05-28 시행) https://law.moj.gov.tw/LawClass/LawAll.aspx?pcode=D0020095
+# 토요일 휴일은 앞 근무일, 일요일 휴일은 다음 근무일에 쉰다(補假). 해마다 행정원
+# 인사행정총처(DGPA)가 정부 기관 근무일 달력을 낸다. 낸 해만 넣는다.
+# 2026(115年) https://www.dgpa.gov.tw/information?uid=41&pid=12573 (쉬는 날 120일)
+# 2027(116年) https://www.dgpa.gov.tw/information?uid=30&pid=12982 (쉬는 날 121일)
+# (2026-12-02 확인. 다음 해 달력은 6월 30일까지 나온다)
+_TW_OFF = {
+    2026: _days(
+        ((2026, 1, 1), "tw.founding"),
+        ((2026, 2, 15), "tw.small_eve"), ((2026, 2, 16), "tw.eve"),
+        ((2026, 2, 17), "tw.spring"), ((2026, 2, 18), "tw.spring"), ((2026, 2, 19), "tw.spring"),
+        ((2026, 2, 20), "tw.small_eve@observed"),
+        ((2026, 2, 27), "tw.peace@observed"), ((2026, 2, 28), "tw.peace"),
+        ((2026, 4, 3), "tw.children@observed"), ((2026, 4, 4), "tw.children"),
+        ((2026, 4, 5), "tw.qingming"), ((2026, 4, 6), "tw.qingming@observed"),
+        ((2026, 5, 1), "tw.labor"),
+        ((2026, 6, 19), "tw.dragon_boat"),
+        ((2026, 9, 25), "tw.mid_autumn"),
+        ((2026, 9, 28), "tw.teachers"),
+        ((2026, 10, 9), "tw.national@observed"), ((2026, 10, 10), "tw.national"),
+        ((2026, 10, 25), "tw.retrocession"), ((2026, 10, 26), "tw.retrocession@observed"),
+        ((2026, 12, 25), "tw.constitution"),
+    ),
+    2027: _days(
+        ((2027, 1, 1), "tw.founding"),
+        ((2027, 2, 4), "tw.small_eve"), ((2027, 2, 5), "tw.eve"),
+        ((2027, 2, 6), "tw.spring"), ((2027, 2, 7), "tw.spring"), ((2027, 2, 8), "tw.spring"),
+        ((2027, 2, 9), "tw.spring@observed"), ((2027, 2, 10), "tw.spring@observed"),
+        ((2027, 2, 28), "tw.peace"), ((2027, 3, 1), "tw.peace@observed"),
+        ((2027, 4, 4), "tw.children"), ((2027, 4, 5), "tw.qingming"),
+        ((2027, 4, 6), "tw.children@observed"),
+        ((2027, 4, 30), "tw.labor@observed"), ((2027, 5, 1), "tw.labor"),
+        ((2027, 6, 9), "tw.dragon_boat"),
+        ((2027, 9, 15), "tw.mid_autumn"),
+        ((2027, 9, 28), "tw.teachers"),
+        ((2027, 10, 10), "tw.national"), ((2027, 10, 11), "tw.national@observed"),
+        ((2027, 10, 25), "tw.retrocession"),
+        ((2027, 12, 24), "tw.constitution@observed"), ((2027, 12, 25), "tw.constitution"),
+        # 2028 년 1월 1일(토)의 補假.
+        ((2027, 12, 31), "tw.founding@observed"),
+    ),
+}
+
+
+def _tw_observances(year: int) -> dict[date, list[str]]:
+    out = _days(((year, 3, 8), "tw.womens"), ((year, 3, 12), "tw.arbor"),
+                ((year, 3, 29), "tw.youth"), ((year, 8, 8), "tw.fathers"),
+                ((year, 9, 3), "tw.armed_forces"), ((year, 11, 12), "tw.sun_yat_sen"))
+    out.setdefault(nth_weekday(year, 5, 6, 2), []).append("tw.mothers")
+    moon = lunar(year)
+    for field, key in (("lantern", "tw.lantern"), ("buddha", "tw.buddha"), ("qixi", "tw.qixi"),
+                       ("ghost", "tw.ghost"), ("double_ninth", "tw.double_ninth")):
+        if field in moon:
+            out.setdefault(moon[field], []).append(key)
+    return out
+
+
+# ── 홍콩 ──
+# 일반 공휴일(General Holidays Ordinance, Cap. 149). 해마다 정부 공보로 다음 해 목록을 낸다.
+# 일요일과 겹치면 다음 날(음력 설은 초나흘, 성탄절은 성탄 후 둘째 평일)에 쉬고, 토요일과
+# 겹치면 옮기지 않는다. 낸 해만 넣는다.
+# 2026 https://www.info.gov.hk/gia/general/202505/16/P2025051300353.htm (중문 ...354.htm)
+# 2027 https://www.info.gov.hk/gia/general/202605/15/P2026051400300.htm (중문 ...304.htm)
+# (2026-12-02 확인. 다음 해 목록은 5월 중순에 나온다)
+_HK_OFF = {
+    2026: _days(
+        ((2026, 1, 1), "hk.new_year"),
+        ((2026, 2, 17), "hk.lny1"), ((2026, 2, 18), "hk.lny2"), ((2026, 2, 19), "hk.lny3"),
+        ((2026, 4, 3), "hk.good_friday"), ((2026, 4, 4), "hk.good_friday@next"),
+        ((2026, 4, 6), "hk.ching_ming@next"), ((2026, 4, 7), "hk.easter_monday@next"),
+        ((2026, 5, 1), "hk.labour"),
+        ((2026, 5, 25), "hk.buddha@next"),
+        ((2026, 6, 19), "hk.tuen_ng"),
+        ((2026, 7, 1), "hk.establishment"),
+        ((2026, 9, 26), "hk.mid_autumn@next"),
+        ((2026, 10, 1), "hk.national"),
+        ((2026, 10, 19), "hk.chung_yeung@next"),
+        ((2026, 12, 25), "hk.christmas"), ((2026, 12, 26), "hk.boxing"),
+    ),
+    2027: _days(
+        ((2027, 1, 1), "hk.new_year"),
+        ((2027, 2, 6), "hk.lny1"), ((2027, 2, 8), "hk.lny3"), ((2027, 2, 9), "hk.lny4"),
+        ((2027, 3, 26), "hk.good_friday"), ((2027, 3, 27), "hk.good_friday@next"),
+        ((2027, 3, 29), "hk.easter_monday"),
+        ((2027, 4, 5), "hk.ching_ming"),
+        ((2027, 5, 1), "hk.labour"),
+        ((2027, 5, 13), "hk.buddha"),
+        ((2027, 6, 9), "hk.tuen_ng"),
+        ((2027, 7, 1), "hk.establishment"),
+        ((2027, 9, 16), "hk.mid_autumn@next"),
+        ((2027, 10, 1), "hk.national"),
+        ((2027, 10, 8), "hk.chung_yeung"),
+        ((2027, 12, 25), "hk.christmas"), ((2027, 12, 27), "hk.boxing"),
+    ),
+}
+
+
+def _hk_observances(year: int) -> dict[date, list[str]]:
+    out = _days(((year, 12, 24), "hk.christmas_eve"))
+    out.setdefault(easter(year), []).append("hk.easter")
+    out.setdefault(nth_weekday(year, 5, 6, 2), []).append("hk.mothers")
+    out.setdefault(nth_weekday(year, 6, 6, 3), []).append("hk.fathers")
+    moon = lunar(year)
+    for field, key in (("lantern", "hk.lantern"), ("qixi", "hk.qixi"),
+                       ("mid_autumn", "hk.mid_autumn")):
+        if field in moon:
+            out.setdefault(moon[field], []).append(key)
+    return out
+
+
+# ── 스페인 ──
+# 전국 휴일은 RD 2001/1983 45조. 1월 6일과 성목요일 등은 지방이 바꿀 수 있어, 해마다
+# 노동총국이 BOE 에 낸 목록에서 모든 지방이 쉬는 날만 넣는다. 지방에 따라 쉬는 날
+# (성목요일, 부활절 월요일, 일요일 휴일의 다음 월요일 등)은 넣지 않는다. 낸 해만 넣는다.
+# 2026 BOE-A-2025-21667 https://www.boe.es/diario_boe/txt.php?id=BOE-A-2025-21667
+# 2027 BOE-A-2026-21254 https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-21254
+# (2026-12-02 확인. 다음 해 목록은 10월에 나온다)
+_ES_YEARS = (2026, 2027)
+
+
+def _es(year: int) -> dict[date, list[str]]:
+    if year not in _ES_YEARS:
+        return {}
+    return _days(((year, 1, 1), "es.new_year"), ((year, 1, 6), "es.epiphany"),
+                 ((year, 5, 1), "es.labor"), ((year, 8, 15), "es.assumption"),
+                 ((year, 10, 12), "es.national"), ((year, 11, 1), "es.all_saints"),
+                 ((year, 12, 6), "es.constitution"), ((year, 12, 8), "es.immaculate"),
+                 ((year, 12, 25), "es.christmas")) | {
+        easter(year) - timedelta(days=2): ["es.good_friday"]}
+
+
+def _es_observances(year: int) -> dict[date, list[str]]:
+    sunday = easter(year)
+    out = _days(((year, 2, 14), "es.valentine"), ((year, 3, 19), "es.fathers"),
+                ((year, 12, 24), "es.christmas_eve"), ((year, 12, 31), "es.new_years_eve"))
+    for d, key in ((sunday - timedelta(days=3), "es.holy_thursday"), (sunday, "es.easter"),
+                   (sunday + timedelta(days=1), "es.easter_monday"),
+                   (nth_weekday(year, 5, 6, 1), "es.mothers")):
+        out.setdefault(d, []).append(key)
+    return out
+
+
+# ── 멕시코 ──
+# 연방노동법(LFT) 74조의 쉬는 날. 주말이어도 옮기지 않는다. 6년마다 10월 1일 대통령
+# 취임일(DOF 2024-09-30 개정, 다음은 2030 년). 선거일은 늘 일요일이라 넣지 않는다.
+#   https://sidof.segob.gob.mx/notas/docFuente/5739950 (2026-12-02 확인)
+# 그 개정 뒤의 해부터.
+_MX_FIRST = 2025
+
+
+def _mx(year: int) -> dict[date, list[str]]:
+    if year < _MX_FIRST:
+        return {}
+    out = _days(((year, 1, 1), "mx.new_year"), ((year, 5, 1), "mx.labor"),
+                ((year, 9, 16), "mx.independence"), ((year, 12, 25), "mx.christmas"))
+    for d, key in ((nth_weekday(year, 2, 0, 1), "mx.constitution"),
+                   (nth_weekday(year, 3, 0, 3), "mx.juarez"),
+                   (nth_weekday(year, 11, 0, 3), "mx.revolution")):
+        out.setdefault(d, []).append(key)
+    if (year - 2024) % 6 == 0:
+        out.setdefault(date(year, 10, 1), []).append("mx.inauguration")
+    return dict(sorted(out.items()))
+
+
+def _mx_observances(year: int) -> dict[date, list[str]]:
+    sunday = easter(year)
+    out = _days(((year, 1, 6), "mx.kings"), ((year, 2, 14), "mx.valentine"),
+                ((year, 4, 30), "mx.children"), ((year, 5, 5), "mx.puebla"),
+                ((year, 5, 10), "mx.mothers"), ((year, 5, 15), "mx.teachers"),
+                ((year, 11, 2), "mx.dead"), ((year, 12, 12), "mx.guadalupe"),
+                ((year, 12, 24), "mx.christmas_eve"))
+    for d, key in ((sunday - timedelta(days=3), "mx.holy_thursday"),
+                   (sunday - timedelta(days=2), "mx.good_friday"),
+                   (nth_weekday(year, 6, 6, 3), "mx.fathers")):
+        out.setdefault(d, []).append(key)
+    return out
+
+
 # ── 바깥에 내놓는 함수 ──
+
+@functools.lru_cache(maxsize=1)
+def system_region() -> str:
+    """Windows 설정의 '국가 또는 지역'(ISO 3166 두 글자, 대문자). 못 읽으면 빈 글."""
+    if sys.platform != "win32":
+        return ""
+    try:
+        import ctypes
+        buf = ctypes.create_unicode_buffer(16)
+        if ctypes.windll.kernel32.GetUserDefaultGeoName(buf, len(buf)) > 0:
+            code = buf.value.strip().upper()
+            return code if len(code) == 2 and code.isalpha() else ""
+    except (AttributeError, OSError):
+        pass
+    return ""
+
+
+def default_country(language: str = "ko", region: str | None = None) -> str:
+    """새 달력의 나라. 지역에 표가 있으면 그 나라, 없으면 앱 언어의 나라."""
+    code = system_region() if region is None else region.upper()
+    if code in COUNTRIES:
+        return code
+    return _LANGUAGE_COUNTRY.get(language, "KR")
+
+
+def week_starts_monday(country: str) -> bool:
+    """그 지역의 달력이 월요일부터 시작하는가."""
+    return country in MONDAY_FIRST
+
 
 def holiday_keys(country: str, year: int) -> dict[date, list[str]]:
     """공휴일(쉬는 날)의 이름 키. 한 날에 둘이 겹치면 둘 다."""
@@ -386,7 +650,16 @@ def holiday_keys(country: str, year: int) -> dict[date, list[str]]:
     elif country == "US":
         rows = _us(year)
     else:
-        return {}
+        table = {"CN": _CN_OFF, "TW": _TW_OFF, "HK": _HK_OFF}.get(country)
+        if table is not None:
+            found = table.get(year, {})
+        elif country == "ES":
+            found = _es(year)
+        elif country == "MX":
+            found = _mx(year)
+        else:
+            return {}
+        return {d: list(found[d]) for d in sorted(found)}
     return {d: list(keys) for d, keys in rows}
 
 
@@ -398,13 +671,10 @@ def holidays(country: str, year: int, lang: str = "ko") -> dict[date, str]:
 def observance_keys(country: str, year: int) -> dict[date, list[str]]:
     if not isinstance(year, int) or not 1900 <= year <= 2200:
         return {}
-    if country == "KR":
-        return _kr_observances(year)
-    if country == "JP":
-        return _jp_observances(year)
-    if country == "US":
-        return _us_observances(year)
-    return {}
+    make = {"KR": _kr_observances, "JP": _jp_observances, "US": _us_observances,
+            "CN": _cn_observances, "TW": _tw_observances, "HK": _hk_observances,
+            "ES": _es_observances, "MX": _mx_observances}.get(country)
+    return dict(sorted(make(year).items())) if make else {}
 
 
 def observances(country: str, year: int, lang: str = "ko") -> dict[date, str]:
@@ -412,8 +682,21 @@ def observances(country: str, year: int, lang: str = "ko") -> dict[date, str]:
     return _named(observance_keys(country, year), lang)
 
 
+def workday_keys(country: str, year: int) -> dict[date, list[str]]:
+    """주말이지만 일하는 날(중국의 调休上班). 다른 곳은 없다."""
+    if country != "CN" or not isinstance(year, int):
+        return {}
+    return {date(year, m, d): ["cn.workday"] for m, d in _CN_WORK.get(year, ())}
+
+
+def workdays(country: str, year: int, lang: str = "ko") -> dict[date, str]:
+    return _named(workday_keys(country, year), lang)
+
+
 def is_business_day(d: date, country: str) -> bool:
-    return d.weekday() < 5 and d not in holiday_keys(country, d.year)
+    if d in holiday_keys(country, d.year):
+        return False
+    return d.weekday() < 5 or d in workday_keys(country, d.year)
 
 
 def next_business_day(d: date, country: str) -> date:

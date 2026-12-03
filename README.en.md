@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="README.md">한국어</a> | <b>English</b> | <a href="README.ja.md">日本語</a>
+  <a href="README.md">한국어</a> | <b>English</b> | <a href="README.ja.md">日本語</a> | <a href="README.zh-Hans.md">简体中文</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.es.md">Español</a>
 </p>
 
 <p align="center">
@@ -116,7 +116,7 @@ Choose Small, Medium, or Large, as a list or a grid.
 - Results for calculation lines, and totals and averages of selected numbers
 - Print and PDF
 - Attaching a note to a program window (experimental)
-- Korean, English, Japanese
+- Korean, English, Japanese, Simplified and Traditional Chinese, Spanish
 
 ## Installation
 

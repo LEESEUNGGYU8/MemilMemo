@@ -35,11 +35,13 @@ from PySide6.QtWidgets import (
 )
 
 from .. import i18n
+from ..widgets import holidays
 from ..widgets import texts as wtexts
 from ..widgets.base import MAX_WIDTH, MIN_WIDTH, as_date
 from ..widgets.draw import MIN_WIDTH as DRAW_MIN
 from .icons import svg_icon
-from .theme import ALIGNED_MENU_QSS, refresh_style
+from .pick_list import BAR_QSS
+from .theme import ALIGNED_MENU_QSS, RoundedScrollBar, refresh_style
 
 # 크기 고르기(논리 픽셀). 0 은 메모 폭에 맞춤.
 SIZES = (("widget.size_small", 240), ("widget.size_medium", 320),
@@ -391,7 +393,7 @@ class _CalendarForm(_Form):
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self.country = QComboBox()
-        for code in ("KR", "JP", "US"):
+        for code in holidays.COUNTRIES:
             self.country.addItem(wtexts.tr("country." + code), userData=code)
         # 공휴일, 기념일, 세무 신고일은 달력 아래의 칸에서 바로 켜고 끈다.
         self.section(wtexts.tr("cal.country"), self.country)
@@ -429,6 +431,9 @@ class _GraphForm(_Form):
         self.table.horizontalHeader().setFixedHeight(self._ROW_H)
         self.table.setFrameShape(QFrame.NoFrame)
         self.table.setEditTriggers(QAbstractItemView.AllEditTriggers)
+        # 여섯 줄이 넘으면 굴러간다. 둥근 막대를 칸과 띄워 단다(DESIGN.md '스크롤 막대').
+        self.table.setVerticalScrollBar(RoundedScrollBar())
+        self.table.setStyleSheet(BAR_QSS)
         self._fit_table()
         self.table.model().rowsInserted.connect(self._fit_table)
         self.table.model().rowsRemoved.connect(self._fit_table)

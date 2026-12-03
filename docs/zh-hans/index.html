@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>荞麦便签 | 办公室电脑之间共享的桌面便签</title>
+<meta name="description" content="办公室电脑之间共享的桌面便签。无需连接互联网，只在局域网内同步。">
+<meta name="theme-color" content="#FFF8DC">
+<meta property="og:type" content="website">
+<meta property="og:title" content="荞麦便签">
+<meta property="og:description" content="办公室电脑之间共享的桌面便签。无需连接互联网，只在局域网内同步。">
+<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/zh-hans/hero.png?v=1.2.0">
+<meta property="og:url" content="https://leeseunggyu8.github.io/MemilMemo/zh-hans/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:site_name" content="荞麦便签">
+<meta property="og:image:width" content="1600">
+<meta property="og:image:height" content="790">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://leeseunggyu8.github.io/MemilMemo/zh-hans/">
+<link rel="alternate" hreflang="ko" href="https://leeseunggyu8.github.io/MemilMemo/">
+<link rel="alternate" hreflang="en" href="https://leeseunggyu8.github.io/MemilMemo/en/">
+<link rel="alternate" hreflang="ja" href="https://leeseunggyu8.github.io/MemilMemo/ja/">
+<link rel="alternate" hreflang="zh-Hans" href="https://leeseunggyu8.github.io/MemilMemo/zh-hans/">
+<link rel="alternate" hreflang="zh-Hant" href="https://leeseunggyu8.github.io/MemilMemo/zh-hant/">
+<link rel="alternate" hreflang="es" href="https://leeseunggyu8.github.io/MemilMemo/es/">
+<link rel="alternate" hreflang="x-default" href="https://leeseunggyu8.github.io/MemilMemo/en/">
+<link rel="icon" type="image/png" href="../images/icon-64.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!-- The look is shared by every language page: assets/site.css. -->
+<link rel="stylesheet" href="../assets/site.css">
+<script>document.documentElement.classList.add("js");</script>
+<!-- 검색 엔진이 읽는 앱 정보(schema.org). 그림 주소의 ?v= 는 위의 og:image 와 같이 바꾼다. -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "荞麦便签",
+  "alternateName": [
+    "메밀메모",
+    "MemilMemo",
+    "メミメモ",
+    "蕎麥便利貼"
+  ],
+  "description": "办公室电脑之间共享的桌面便签。无需连接互联网，只在局域网内同步。",
+  "url": "https://leeseunggyu8.github.io/MemilMemo/zh-hans/",
+  "inLanguage": "zh-Hans",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "image": "https://leeseunggyu8.github.io/MemilMemo/images/icon.png",
+  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/zh-hans/hero.png?v=1.2.0",
+  "downloadUrl": "https://github.com/LEESEUNGGYU8/MemilMemo/releases/latest/download/MemilMemo-Setup.exe",
+  "installUrl": "https://apps.microsoft.com/detail/9MVF2H21PKRJ",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "CNY"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "LEESEUNGGYU8",
+    "url": "https://github.com/LEESEUNGGYU8"
+  },
+  "sameAs": [
+    "https://apps.microsoft.com/detail/9MVF2H21PKRJ",
+    "https://github.com/LEESEUNGGYU8/MemilMemo"
+  ]
+}
+</script>
+</head>
+<body>
+  <!-- Buttons and the resize grip of the app's note window, used by the cards under "Getting started". -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-color" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7" fill="var(--memo)" stroke="rgba(0,0,0,0.43)"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-fold" viewBox="0 0 24 24"><path d="M5 7.5h10.5L20.5 12.5V15.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5V9A1.5 1.5 0 0 1 5 7.5z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/><path d="M15.5 7.5v5h5" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 22 22"><path d="M17 13l-4 4M17 8.5 8.5 17M17 4 4 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></symbol>
+  </svg>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./" aria-label="荞麦便签首页">
+        <img src="../images/icon-64.png" alt="" width="36" height="36">
+        <span>荞麦便签</span>
+      </a>
+      <nav aria-label="页面导航">
+        <a href="#features">功能</a>
+        <a href="#faq">常见问题</a>
+        <a href="guide.html">使用方法</a>
+        <a href="https://github.com/LEESEUNGGYU8/MemilMemo">GitHub</a>
+      </nav>
+      <nav class="langs" aria-label="语言">
+        <a href="../" lang="ko" hreflang="ko">한국어</a>
+        <a href="../en/" lang="en" hreflang="en">English</a>
+        <a href="../ja/" lang="ja" hreflang="ja">日本語</a>
+        <a href="./" lang="zh-Hans" hreflang="zh-Hans" aria-current="true">简体中文</a>
+        <a href="../zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a>
+        <a href="../es/" lang="es" hreflang="es">Español</a>
+      </nav>
+    </header>
+
+    <main>
+      <div class="hero">
+        <div>
+          <h1><span class="nb">办公室电脑之间</span><span class="nb mark">共享</span><span class="nb">的桌面便签</span></h1>
+          <p class="lead"><span class="nb">无需连接互联网，</span><span class="nb">只在局域网内同步。</span></p>
+          <div class="cta">
+            <a class="download" href="https://github.com/LEESEUNGGYU8/MemilMemo/releases/latest/download/MemilMemo-Setup.exe">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>
+              下载最新版本
+            </a>
+            <!-- The badge artwork is Microsoft's, used as given (no recoloring, same proportions). -->
+            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?referrer=appbadge&amp;mode=full">
+              <img src="https://get.microsoft.com/images/zh-cn%20dark.svg" width="161" height="44" alt="从 Microsoft Store 下载">
+            </a>
+          </div>
+        </div>
+        <div class="vis">
+          <!-- assets/scene.js draws the moving scene here. Its text is at the bottom of this file. -->
+          <figure class="shot" id="scene" role="img" aria-label="两台电脑一起使用同一批便签，之后在桌面上把便签折叠成纸条和图标、停靠到屏幕边缘并放入文件夹">
+            <noscript><img src="../images/zh-hans/hero.png?v=1.2.0" width="1600" height="790" alt="桌面上的便签和主窗口"></noscript>
+          </figure>
+          <ol class="trail" id="trail" aria-hidden="true">
+            <li>共享</li>
+            <li>勾选待办</li>
+            <li>折叠成纸条</li>
+            <li>停靠到边缘</li>
+            <li>折叠成图标</li>
+            <li>拖动选择</li>
+            <li>放入文件夹</li>
+            <li>展开</li>
+          </ol>
+        </div>
+      </div>
+
+      <section aria-labelledby="start">
+        <h2 id="start" class="reveal">开始使用</h2>
+        <ol class="steps">
+          <li class="memo reveal">
+            <div class="memo-bar" aria-hidden="true"><svg><use href="#i-color"/></svg><svg><use href="#i-clock"/></svg><svg><use href="#i-fold"/></svg><svg><use href="#i-more"/></svg><svg><use href="#i-close"/></svg></div>
+            <div class="memo-text"><b>安装</b><span>下载安装程序并运行。</span></div>
+            <svg class="memo-grip" aria-hidden="true"><use href="#i-grip"/></svg>
+          </li>
+          <li class="memo reveal" style="--d:.07s">
+            <div class="memo-bar" aria-hidden="true"><svg><use href="#i-color"/></svg><svg><use href="#i-clock"/></svg><svg><use href="#i-fold"/></svg><svg><use href="#i-more"/></svg><svg><use href="#i-close"/></svg></div>
+            <div class="memo-text"><b>开始共享</b><span>在一台电脑上开始共享。</span></div>
+            <svg class="memo-grip" aria-hidden="true"><use href="#i-grip"/></svg>
+          </li>
+          <li class="memo reveal" style="--d:.14s">
+            <div class="memo-bar" aria-hidden="true"><svg><use href="#i-color"/></svg><svg><use href="#i-clock"/></svg><svg><use href="#i-fold"/></svg><svg><use href="#i-more"/></svg><svg><use href="#i-close"/></svg></div>
+            <div class="memo-text"><b>加入</b><span>在其他电脑上通过共享电脑的地址加入。</span></div>
+            <svg class="memo-grip" aria-hidden="true"><use href="#i-grip"/></svg>
+          </li>
+        </ol>
+        <p class="note reveal"><span class="note-face"><svg aria-hidden="true"><use href="#i-info"/></svg><span>如果 Windows 显示“Windows 已保护你的电脑”，请选择<b class="nb">更多信息 → 仍要运行</b>。</span></span></p>
+      </section>
+
+      <section aria-labelledby="features" id="features-section">
+        <h2 id="features" class="reveal">主要功能</h2>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>实时查看编辑状态，恢复历史版本</h3>
+            <p>显示正在编辑的用户，并可从编辑记录恢复到任意时间点。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hans/together.png?v=1.2.0" width="1700" height="700" loading="lazy" alt="“参与者”窗口、“编辑记录”窗口，以及他人正在编辑的便签"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
+            <h3>公告、已读确认与 @提及</h3>
+            <p>可将任意便签设为公告并查看谁已读，还可以 @提及参与者。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hans/notice.png?v=1.2.0" width="1272" height="704" loading="lazy" alt="固定在列表顶部的公告、已读人员列表和 @提及通知"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>便签提醒与定时取消勾选</h3>
+            <p>为便签设置提醒，按指定的时间和周期提醒指定的人。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hans/reminders.png?v=1.2.0" width="1440" height="647" loading="lazy" alt="便签的提醒窗口、屏幕角落的提醒通知，以及带铃铛图标的便签"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
+            <h3>待办清单与格式</h3>
+            <p>支持复选框、项目符号、文字颜色、荧光笔、图片和表格。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hans/editing.png?v=1.2.0" width="1480" height="680" loading="lazy" alt="正在编辑的便签、格式菜单和图片查看器"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>便签中的小组件</h3>
+            <p>可以在便签中创建各种小组件，与大家一起使用。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hans/widgets.png?v=1.2.0" width="1244" height="630" loading="lazy" alt="包含投票、日历和图表小组件的便签"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
+            <h3>文件和文件夹快捷链接</h3>
+            <p>以链接形式添加共享文件夹中的文件和文件夹，并按类型显示不同图标。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hans/links.png?v=1.2.0" width="1120" height="470" loading="lazy" alt="带有文件类型图标的链接便签和链接窗口"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>折叠便签并停靠在屏幕边缘</h3>
+            <p>将便签折叠成纸条或图标，拖到屏幕边缘即可作为标签页停靠。展开后会回到原来的位置。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hans/fold.gif?v=1.2.0" width="560" height="380" loading="lazy" alt="便签折叠成纸条，并作为标签页停靠在屏幕边缘"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
+            <h3>折叠成桌面图标</h3>
+            <p>折叠成图标的便签和文件夹，会与桌面上的其他图标以相同的大小和间距排列。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hans/desktop-icons.png?v=1.2.0" width="1328" height="656" loading="lazy" alt="“此电脑”“回收站”“网络”图标旁边排列着大小相同的便签图标和文件夹图标，一旁还有一个打开的便签"></figure>
+        </div>
+
+        <dl class="more">
+          <div class="reveal"><dt>文件夹、标签和搜索</dt><dd>用文件夹和 #标签整理便签，并在搜索窗口中快速找到。</dd></div>
+          <div class="reveal" style="--d:.05s"><dt>私密</dt><dd>可将便签或文件夹设为仅自己可见。</dd></div>
+          <div class="reveal" style="--d:.1s"><dt>列表视图</dt><dd>可选择列表或网格显示，并提供三种尺寸。</dd></div>
+          <div class="reveal"><dt>仅在这台电脑上使用</dt><dd>无需共享即可使用，之后也可以随时开始共享。</dd></div>
+          <div class="reveal" style="--d:.05s"><dt>快速新建便签</dt><dd>可从桌面右键菜单、任务栏或快捷键新建便签，也可以用剪贴板中的文字和图片新建。</dd></div>
+          <div class="reveal" style="--d:.1s"><dt>计算与合计</dt><dd>自动填入以“=”结尾的行的计算结果，并显示所选数字的合计和平均值。</dd></div>
+          <div class="reveal"><dt>打印和 PDF</dt><dd>打印前可以预览，也可以另存为 PDF。</dd></div>
+          <div class="reveal" style="--d:.05s"><dt>自动备份与还原</dt><dd>按设定的间隔自动备份，并可从备份还原。</dd></div>
+          <div class="reveal" style="--d:.1s"><dt>多语言</dt><dd>应用界面支持韩语、英语、日语、简体中文、繁体中文和西班牙语。</dd></div>
+        </dl>
+      </section>
+
+      <section class="faq" aria-labelledby="faq">
+        <h2 id="faq" class="reveal">常见问题</h2>
+        <div class="reveal">
+          <details>
+            <summary>是否需要联网</summary>
+            <p>荞麦便签平时不使用互联网，只有检查新版本和更新时才需要联网。</p>
+          </details>
+          <details>
+            <summary>便签保存在哪里</summary>
+            <p>开始共享的电脑保存便签原件，加入的电脑保存部分便签的副本。便签数据不会存储在外部服务器上。</p>
+          </details>
+          <details>
+            <summary>共享电脑关机时</summary>
+            <p>其他电脑仍可基于副本新建便签或编辑已有便签。共享电脑重新开机后，会自动重新连接并同步。</p>
+          </details>
+          <details>
+            <summary>防火墙提示</summary>
+            <p>在开始共享的电脑上，Windows 防火墙可能会询问是否允许访问。请允许专用网络访问。</p>
+          </details>
+          <details>
+            <summary>费用</summary>
+            <p>荞麦便签是免费软件，没有应用内广告和付费功能，也不会要求付款。</p>
+          </details>
+          <details>
+            <summary>支持的系统</summary>
+            <p>荞麦便签可在装有 Windows 10 或 11 的电脑上运行。</p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>荞麦便签</span>
+      <a href="https://github.com/LEESEUNGGYU8/MemilMemo/releases">更新日志</a>
+      <a href="https://github.com/LEESEUNGGYU8/MemilMemo/issues">问题反馈</a>
+      <a href="https://github.com/LEESEUNGGYU8/MemilMemo/blob/main/LICENSE.txt">许可协议</a>
+      <a href="guide.html">使用方法</a>
+      <a href="privacy.html">隐私政策</a>
+    </footer>
+  </div>
+
+<script>
+// Text shown inside the scene at the top. assets/scene.js draws the shapes and the motion.
+window.MEMIL_SCENE = {
+  me: "王芳", peer: "李明",
+  pcMe: "王芳的电脑", pcPeer: "李明的电脑", lan: "局域网",
+  editing: "正在编辑", editingBy: "李明正在编辑",
+  newNote: "添加新便签", newFolder: "添加新便签文件夹",
+  icons: { pc: "此电脑", bin: "回收站", net: "网络", folder: "工作", info: "办公室信息" },
+  lunch: {
+    title: "午饭订餐",
+    lines: ["黄焖鸡 2（王芳、张静）", "11点40分统一下单"],
+    added: "宫保鸡丁 1（李明）",
+  },
+  todo: {
+    title: "本周待办",
+    lines: ["开发票", "打印快递面单", "整理送货单", "订购打印机硒鼓"],
+  },
+};
+</script>
+<script src="../assets/scene.js" defer></script>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

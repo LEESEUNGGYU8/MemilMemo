@@ -184,7 +184,7 @@ def test_title_and_meta_line_are_on_top(qapp):
     doc = P.build_document([note])
     blocks = _blocks(doc)
     assert blocks[0].text() == "주간 회의 메모"
-    assert blocks[1].text() == "지우 작성, 11월 24일 오전 9:35 고침"
+    assert blocks[1].text() == "지우 작성, 11월 24일 오전 9:35 수정"
     # 제목으로 올린 첫 줄은 본문에서 다시 찍지 않는다.
     assert doc.toPlainText().count("주간 회의 메모") == 1
     assert blocks[2].text() == "견적 회신"
@@ -198,10 +198,10 @@ def test_meta_line_leaves_out_what_is_unknown(qapp):
     last_year = datetime.now().year - 1
     assert (P.default_meta_text({"created_by": "민준",
                                  "updated_at": _ms(last_year, 3, 2, 15, 4)})
-            == f"민준 작성, {last_year}년 3월 2일 오후 3:04 고침")
+            == f"민준 작성, {last_year}년 3월 2일 오후 3:04 수정")
     assert P.default_meta_text({"created_by": "민준"}) == "민준 작성"
     assert P.default_meta_text({"updated_at": _ms(datetime.now().year, 1, 5, 0, 7)}) \
-        == "1월 5일 오전 12:07 고침"
+        == "1월 5일 오전 12:07 수정"
     assert P.default_meta_text({"created_by": "", "updated_at": 0}) == ""
     assert P.default_meta_text({"created_by": 3, "updated_at": "어제"}) == ""
     doc = P.build_document([{"id": "x", "content": "<p>제목</p><p>본문</p>"}])
@@ -248,7 +248,7 @@ def test_empty_notes_still_get_a_title(qapp, tmp_path):
 def test_blank_lines_around_the_body_are_left_out(qapp):
     doc = P.build_document([_note("<p></p><p>제목</p><p></p><p>본문</p><p></p><p></p>")])
     assert [b.text() for b in _blocks(doc)] == [
-        "제목", "지우 작성, 11월 24일 오전 9:35 고침", "본문"]
+        "제목", "지우 작성, 11월 24일 오전 9:35 수정", "본문"]
 
 
 # ── 목록, 그림, 표 ─────────────────────────────────────────────────────

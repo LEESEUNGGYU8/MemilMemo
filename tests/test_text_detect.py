@@ -215,10 +215,11 @@ def test_hours_without_am_or_pm(text, hour, day):
 
 
 def test_lang_only_breaks_ties_in_slash_dates():
-    for lang in ("ko", "ja", "en"):
+    for lang in ("ko", "ja", "en", "zh-Hans", "zh-Hant"):
         assert one("11/12", lang=lang).when == at(2027, 11, 12)    # 11월 12일은 지났다
-    assert one("11/12", lang="en-GB").when == at(2026, 12, 11)
-    for lang in ("ko", "en-GB"):
+    for lang in ("en-GB", "es"):
+        assert one("11/12", lang=lang).when == at(2026, 12, 11)
+    for lang in ("ko", "en-GB", "es"):
         assert one("25/11", lang=lang).when == at(2026, 11, 25)    # 25 는 달이 될 수 없다
 
 
@@ -234,6 +235,191 @@ def test_dates_inside_urls_contacts_and_tags_are_skipped():
     text = "https://x.com/2026/11/25 #내일 2023-12-15-1234 내일"
     hits = td.find_dates(text, NOW)
     assert [text[h.start:h.end] for h in hits] == ["내일"]
+
+
+# ── 날짜와 시각: 중국어, 스페인어, 일본어 히라가나 ──
+
+ALL_LANGS = ("ko", "en", "ja", "zh-Hans", "zh-Hant", "es")
+
+NEW_WORDS = [
+    # 중국어(간체, 번체)
+    ("今天", at(2026, 11, 25), False, True),
+    ("明天", at(2026, 11, 26), False, True),
+    ("后天 15:00", at(2026, 11, 27, 15), True, True),        # 전에는 '오늘 15:00'
+    ("大后天", at(2026, 11, 28), False, True),
+    ("大後天", at(2026, 11, 28), False, True),
+    ("明天下午3点", at(2026, 11, 26, 15), True, True),
+    ("明天下午3點", at(2026, 11, 26, 15), True, True),
+    ("明天的下午3点", at(2026, 11, 26, 15), True, True),
+    ("明天3点", at(2026, 11, 26, 15), True, True),           # 날짜 말 옆의 'N点'
+    ("周五", at(2026, 11, 27), False, True),
+    ("周三", at(2026, 12, 2), False, True),                  # 오늘(수)은 시각이 있어야 친다
+    ("周三3点", at(2026, 11, 25, 15), True, True),
+    ("星期五", at(2026, 11, 27), False, True),
+    ("星期天", at(2026, 11, 29), False, True),
+    ("礼拜天", at(2026, 11, 29), False, True),
+    ("禮拜五", at(2026, 11, 27), False, True),
+    ("下周一上午10点", at(2026, 11, 30, 10), True, True),
+    ("下週一", at(2026, 11, 30), False, True),
+    ("下个星期一", at(2026, 11, 30), False, True),
+    ("下個禮拜一", at(2026, 11, 30), False, True),
+    ("下下周一", at(2026, 12, 7), False, True),
+    ("这周五", at(2026, 11, 27), False, True),
+    ("這週五", at(2026, 11, 27), False, True),
+    ("本周一", at(2026, 11, 23), False, True),               # 이번 주의 지난 요일도 그대로
+    ("上周五", at(2026, 11, 20), False, True),
+    ("下午3点", at(2026, 11, 25, 15), True, False),
+    ("上午11点", at(2026, 11, 25, 11), True, False),
+    ("早上8点", at(2026, 11, 26, 8), True, False),
+    ("凌晨2点", at(2026, 11, 26, 2), True, False),
+    ("中午12点", at(2026, 11, 25, 12), True, False),
+    ("中午1点", at(2026, 11, 25, 13), True, False),
+    ("晚上8点", at(2026, 11, 25, 20), True, False),
+    ("晚上12点", at(2026, 11, 26, 0), True, False),
+    ("3点半", at(2026, 11, 25, 15, 30), True, False),
+    ("3点15分", at(2026, 11, 25, 15, 15), True, False),
+    ("3点钟", at(2026, 11, 25, 15), True, False),
+    ("下午3点15", at(2026, 11, 25, 15, 15), True, False),
+    ("下午3:30", at(2026, 11, 25, 15, 30), True, False),
+    ("下午3时", at(2026, 11, 25, 15), True, False),
+    ("下午3時", at(2026, 11, 25, 15), True, False),
+    ("12月25号", at(2026, 12, 25), False, True),
+    ("12月25號", at(2026, 12, 25), False, True),
+    ("2027年12月25号", at(2027, 12, 25), False, True),
+    ("12月25日（周五）", at(2026, 12, 25), False, True),
+    # 스페인어
+    ("hoy", at(2026, 11, 25), False, True),
+    ("mañana", at(2026, 11, 26), False, True),
+    ("Mañana", at(2026, 11, 26), False, True),
+    ("manana", at(2026, 11, 26), False, True),
+    ("pasado mañana", at(2026, 11, 27), False, True),
+    ("el lunes a las 15:00", at(2026, 11, 30, 15), True, True),   # 전에는 '오늘 15:00'
+    ("mañana a las 10", at(2026, 11, 26, 10), True, True),
+    ("hoy a las 3pm", at(2026, 11, 25, 15), True, True),
+    ("a las 10 el lunes", at(2026, 11, 30, 10), True, True),
+    ("a las 10:30", at(2026, 11, 25, 10, 30), True, False),
+    ("a la 1", at(2026, 11, 25, 13), True, False),
+    ("a las 11 de la mañana", at(2026, 11, 25, 11), True, False),
+    ("a las 3 de la tarde", at(2026, 11, 25, 15), True, False),
+    ("a las 9 de la noche", at(2026, 11, 25, 21), True, False),
+    ("a las 12 de la noche", at(2026, 11, 26, 0), True, False),
+    ("esta noche a las 9", at(2026, 11, 25, 21), True, False),
+    ("mañana por la mañana a las 9", at(2026, 11, 26, 9), True, True),
+    ("mañana por la tarde a las 4", at(2026, 11, 26, 16), True, True),
+    ("el próximo lunes", at(2026, 11, 30), False, True),
+    ("el próximo viernes", at(2026, 11, 27), False, True),   # 오늘 뒤로 처음 오는 금요일
+    ("el viernes próximo", at(2026, 11, 27), False, True),
+    ("el miércoles que viene", at(2026, 12, 2), False, True),
+    ("este viernes", at(2026, 11, 27), False, True),
+    ("este miércoles", at(2026, 11, 25), False, True),
+    ("el miércoles", at(2026, 12, 2), False, True),
+    ("el miércoles a las 15:00", at(2026, 11, 25, 15), True, True),
+    ("proximo sabado", at(2026, 11, 28), False, True),
+    ("miercoles", at(2026, 12, 2), False, True),
+    ("3 de diciembre", at(2026, 12, 3), False, True),
+    ("el 3 de diciembre de 2027", at(2027, 12, 3), False, True),
+    ("lunes 30 de noviembre a las 9", at(2026, 11, 30, 9), True, True),
+    ("el día 25", at(2026, 11, 25), False, True),
+    ("el dia 3", at(2026, 12, 3), False, True),
+    ("día 3", at(2026, 12, 3), False, True),
+    ("el día 25 a las 10:00", at(2026, 11, 25, 10), True, True),
+    ("el lunes 30", at(2026, 11, 30), False, True),
+    ("el 3 a las 10", at(2026, 12, 3, 10), True, True),
+    ("el día 3 de diciembre", at(2026, 12, 3), False, True),
+    ("Día 1 por la tarde a las 4", at(2026, 12, 1, 16), True, True),
+    # 영어의 날만 있는 날짜
+    ("the 25th", at(2026, 11, 25), False, True),
+    ("The 1st", at(2026, 12, 1), False, True),
+    ("the 3rd", at(2026, 12, 3), False, True),
+    ("on 3rd", at(2026, 12, 3), False, True),
+    ("the 25th at 3pm", at(2026, 11, 25, 15), True, True),
+    ("the 25th, 10 AM", at(2026, 11, 25, 10), True, True),
+    ("3pm on the 2nd", at(2026, 12, 2, 15), True, True),
+    ("Monday the 30th", at(2026, 11, 30), False, True),
+    ("the 25th of December", at(2026, 12, 25), False, True),
+    ("25th of Dec", at(2026, 12, 25), False, True),
+    # 일본어 히라가나
+    ("あした3時", at(2026, 11, 26, 15), True, True),          # 전에는 '오늘 15:00'
+    ("あしたの午後3時", at(2026, 11, 26, 15), True, True),
+    ("きょう", at(2026, 11, 25), False, True),
+    ("あす", at(2026, 11, 26), False, True),
+    ("あさって", at(2026, 11, 27), False, True),
+    ("しあさって", at(2026, 11, 28), False, True),
+]
+
+
+@pytest.mark.parametrize("lang", ALL_LANGS)
+@pytest.mark.parametrize("text,when,has_time,has_date", NEW_WORDS)
+def test_new_words_are_read_in_every_app_language(text, when, has_time, has_date, lang):
+    hit = one(text, lang=lang)
+    assert (hit.when, hit.has_time, hit.has_date) == (when, has_time, has_date)
+
+
+@pytest.mark.parametrize("text", [
+    # 중국어: '세 가지', '세 시간', '타고난 것이 아닌', '한 주에 한 번'
+    "以下3点", "3点", "共3点意见", "第3点", "3点15", "3小时", "后天性", "後天性",
+    "一周一次", "每周三次", "每周三天", "两个星期一次", "周六日",
+    # 스페인어: 이 mañana 는 '아침'이다
+    "por la mañana", "de la mañana", "esta mañana", "la mañana", "toda la mañana",
+    "cada mañana", "media mañana", "las mañanas", "el mañana",
+    "a las", "alas 10", "a las 25", "3 de mayonesa", "ahoy",
+    # 날만 있는 날짜처럼 보이는 수
+    "el 25", "el 25%", "el 25 aniversario", "el día 40", "los días 25", "modelo 3",
+    "the 21st century", "the 3rd floor", "on the 2nd try", "the 25th anniversary",
+    "on 3", "the 25", "the 32nd",
+    # 일본어: 다른 말 안의 히라가나
+    "べんきょう", "とうきょう", "きょうだい", "きょうと", "ああした", "ああする", "あすか",
+    "あしたば",
+])
+def test_new_words_that_are_not_dates(text):
+    for lang in ALL_LANGS:
+        assert td.find_dates(text, NOW, lang) == [], lang
+
+
+def test_new_words_keep_their_spans_in_a_sentence():
+    cases = [
+        ("明天下午3点开会", ["明天下午3点"]),
+        ("Reunión el lunes a las 15:00 en la sala", ["el lunes a las 15:00"]),
+        ("またあした3時に", ["あした3時"]),
+        ("わたしはあしたから", ["あした"]),
+        ("mañana por la mañana", ["mañana"]),            # 뒤의 mañana 는 '아침'
+        ("la reunión de mañana", ["mañana"]),
+        ("明天以下3点", ["明天"]),                       # 붙어 있지 않은 'N点'
+        ("Next meeting: the 25th, 10 AM", ["the 25th, 10 AM"]),
+        ("Próxima reunión el día 25 a las 10:00", ["el día 25 a las 10:00"]),
+        ("Rent is due on the 1st.", ["the 1st"]),
+        ("el martes 2 horas de reunión", ["el martes"]),   # 2 는 날이 아니다
+    ]
+    for text, spans in cases:
+        assert [text[h.start:h.end] for h in td.find_dates(text, NOW)] == spans, text
+
+
+def test_chinese_words_that_clash_with_japanese_need_a_chinese_app():
+    """後天(일본어 '타고난 것이 아닌'), 앞말 없는 週X(일본어 '週一で' 는 '일주일에 한 번')는
+    중국어일 때만 읽는다. 다른 언어에서는 붙은 시각도 버린다('오늘 15:00' 이 아니다)."""
+    for lang in ("zh-Hans", "zh-Hant"):
+        assert one("後天 15:00", lang=lang).when == at(2026, 11, 27, 15)
+        assert one("週三", lang=lang).when == at(2026, 12, 2)
+        assert one("週五 15:00", lang=lang).when == at(2026, 11, 27, 15)
+    for lang in ("ko", "en", "ja", "es"):
+        assert td.find_dates("後天 15:00", NOW, lang) == []
+        assert td.find_dates("週五 15:00", NOW, lang) == []
+    assert td.find_dates("後天的な努力", NOW, "ja") == []
+    assert td.find_dates("週一でジム", NOW, "ja") == []
+    # 앞말이 있거나 일본어에 없는 말은 늘 읽는다.
+    assert one("下週一", lang="ja").when == at(2026, 11, 30)
+    assert one("大後天", lang="ja").when == at(2026, 11, 28)
+
+
+def test_a_bare_dian_needs_a_chinese_date_word_or_a_chinese_app():
+    # 일본어 '明日3点' 은 '내일 세 개'일 수 있다. 明日, 12月25日 옆의 'N点' 은 중국어일 때만 시각이다.
+    text = "明日3点届く"
+    hits = td.find_dates(text, NOW, "ja")
+    assert [(text[h.start:h.end], h.has_time) for h in hits] == [("明日", False)]
+    assert one("明日3点", lang="zh-Hans").when == at(2026, 11, 26, 15)
+    assert one("12月25日3点", lang="zh-Hant").when == at(2026, 12, 25, 15)
+    assert one("12月25号3点", lang="ja").when == at(2026, 12, 25, 15)   # 号 는 중국어
+    assert td.find_dates("3/4 3点", NOW, "zh-Hans") == []           # 분수와 '세 가지'
 
 
 # ── 계산 줄 ──
@@ -432,6 +618,100 @@ def test_fullwidth_phone():
     assert [h.value for h in hits] == ["010-1234-5678"]
 
 
+# ── 연락처: 다른 나라 번호 ──
+
+@pytest.mark.parametrize("lang,text,value", [
+    ("ja", "03-1234-5678", "03-1234-5678"),
+    ("ja", "090-1234-5678", "090-1234-5678"),
+    ("ja", "045-123-4567", "045-123-4567"),
+    ("ja", "0123-45-6789", "0123-45-6789"),
+    ("ja", "0120-123-456", "0120-123-456"),
+    ("ja", "03(1234)5678", "03-1234-5678"),
+    ("ja", "(03)1234-5678", "03-1234-5678"),
+    ("ja", "09012345678", "09012345678"),
+    ("zh-Hans", "138-1234-5678", "138-1234-5678"),
+    ("zh-Hans", "138 1234 5678", "138-1234-5678"),
+    ("zh-Hans", "13812345678", "13812345678"),
+    ("zh-Hans", "010-12345678", "010-12345678"),
+    ("zh-Hans", "021-6123-4567", "021-6123-4567"),
+    ("zh-Hans", "(010)12345678", "010-12345678"),
+    ("zh-Hans", "400-123-4567", "400-123-4567"),
+    ("zh-Hant", "0912-345-678", "0912-345-678"),
+    ("zh-Hant", "0912345678", "0912345678"),
+    ("zh-Hant", "04-2345-6789", "04-2345-6789"),
+    ("zh-Hant", "07-123-4567", "07-123-4567"),
+    ("zh-Hant", "(02)2345-6789", "02-2345-6789"),
+    ("zh-Hant", "2345 6789", "2345-6789"),                  # 홍콩
+    ("es", "612 34 56 78", "612-34-56-78"),
+    ("es", "612 345 678", "612-345-678"),
+    ("es", "91 123 45 67", "91-123-45-67"),
+    ("es", "55-1234-5678", "55-1234-5678"),                # 멕시코
+    ("es", "(55) 1234 5678", "55-1234-5678"),
+    ("es", "222 123 4567", "222-123-4567"),
+    ("en", "212-555-1234", "212-555-1234"),
+    ("en", "(212) 555-1234", "212-555-1234"),
+])
+def test_local_phone_forms_of_the_app_language(lang, text, value):
+    hits = td.find_contacts(text, lang)
+    assert [(h.kind, h.value, h.start, h.end) for h in hits] == [(td.PHONE, value, 0, len(text))]
+
+
+def test_korean_results_do_not_change():
+    """한국어에서는 다른 나라 안의 꼴을 읽지 않는다. 지금처럼 계좌이거나 아무것도 아니다."""
+    for text in ("03-1234-5678", "090-1234-5678", "0912-345-678", "138-1234-5678",
+                 "55-1234-5678", "212-555-1234"):
+        assert [h.kind for h in td.find_contacts(text)] == [td.ACCOUNT], text
+        assert td.find_contacts(text, "ko") == td.find_contacts(text)
+    for text in ("13812345678", "612 345 678", "2345 6789", "03(1234)5678"):
+        assert td.find_contacts(text, "ko") == [], text
+
+
+def test_other_countries_local_forms_are_not_read():
+    assert [h.kind for h in td.find_contacts("138-1234-5678", "ja")] == [td.ACCOUNT]
+    assert [h.kind for h in td.find_contacts("090-1234-5678", "es")] == [td.ACCOUNT]
+    assert td.find_contacts("2345 6789", "zh-Hans") == []
+
+
+@pytest.mark.parametrize("text,value", [
+    ("+81 90-1234-5678", "+81-90-1234-5678"),
+    ("+81 090-1234-5678", "+81-90-1234-5678"),             # 나라 안의 맨 앞 0 은 뺀다
+    ("+81 (0)3-1234-5678", "+81-3-1234-5678"),
+    ("+86 138 1234 5678", "+86-138-1234-5678"),
+    ("+8613812345678", "+86-13812345678"),
+    ("+886 912 345 678", "+886-912-345-678"),
+    ("+886 2 2345 6789", "+886-2-2345-6789"),
+    ("+852 9123 4567", "+852-9123-4567"),
+    ("+34 612 34 56 78", "+34-612-34-56-78"),
+    ("+52 55 1234 5678", "+52-55-1234-5678"),
+    ("+1 (212) 555-1234", "+1-212-555-1234"),
+])
+def test_international_numbers_are_read_in_every_language(text, value):
+    for lang in ALL_LANGS:
+        hits = td.find_contacts(text, lang)
+        assert [(h.kind, h.value, h.start, h.end) for h in hits] == [
+            (td.PHONE, value, 0, len(text))], lang
+
+
+@pytest.mark.parametrize("text", [
+    "+1 2", "+10 points", "+1,000", "+34 12", "+86 123", "+1 2026-12-01",
+])
+def test_not_international_numbers(text):
+    for lang in ALL_LANGS:
+        assert td.find_contacts(text, lang) == [], lang
+
+
+def test_local_phone_guards():
+    assert td.find_contacts("2020 2025", "zh-Hant") == []          # 해 둘
+    assert td.find_contacts("3000-5000", "zh-Hant") == []          # 값의 범위
+    assert td.find_contacts("12 612 34 56 78", "es") == []         # 수 목록
+    assert td.find_contacts("138123456789", "zh-Hans") == []       # 더 긴 수
+    hits = td.find_contacts("우리은행 55-1234-5678", "es")           # 은행 이름 뒤는 계좌
+    assert [(h.kind, h.bank) for h in hits] == [(td.ACCOUNT, "우리")]
+    text = "2026 03-1234-5678"
+    assert [text[h.start:h.end] for h in td.find_contacts(text, "ja")] == ["03-1234-5678"]
+    assert [h.kind for h in td.find_contacts("13812345678@qq.com", "zh-Hans")] == [td.EMAIL]
+
+
 # ── #태그 ──
 
 def test_tags():
@@ -525,10 +805,15 @@ _NAMES = ["서연", "서연이", "지우"] + [f"user{i}" for i in range(100)]
 
 _FINDERS = {
     "dates": lambda s: td.find_dates(s, NOW),
+    "dates_zh": lambda s: td.find_dates(s, NOW, "zh-Hant"),
+    "dates_es": lambda s: td.find_dates(s, NOW, "es"),
     "calc": lambda s: [td.calc_line(line) for line in s.split("\n")],
     "calc_one_line": lambda s: td.calc_line(s + "="),
     "summary": td.summarize_numbers,
     "contacts": td.find_contacts,
+    "contacts_ja": lambda s: td.find_contacts(s, "ja"),
+    "contacts_zh": lambda s: td.find_contacts(s, "zh-Hant"),
+    "contacts_es": lambda s: td.find_contacts(s, "es"),
     "tags": td.find_tags,
     "tags_in": td.tags_in,
     "mentions": lambda s: td.find_mentions(s, _NAMES),
@@ -545,13 +830,18 @@ def _best_of_three(fn, arg) -> float:
     return best
 
 
+_WORDS = "明天下午3点 el lunes a las 10 あした 3点 por la mañana +81 90-1234-5678 2345 6789 "
+_WORDS = (_WORDS * (20000 // len(_WORDS) + 1))[:20000]
+
+
 @pytest.mark.parametrize("name", list(_FINDERS))
 @pytest.mark.parametrize("text", [
     _BIG, "1" * 20000, "a" * 20000, "가" * 20000, "@" * 20000, "#" * 20000,
     "1." * 10000, "1-" * 10000, "1/" * 10000, "1:" * 10000, "a." * 10000,
-    "a@" + "b." * 9999, "3 " * 10000, "1x" * 10000, "(" * 20000,
+    "a@" + "b." * 9999, "3 " * 10000, "1x" * 10000, "(" * 20000, _WORDS,
+    ("+1 " * 7000)[:20000], "(1)" * 6667,
 ], ids=["mixed", "digits", "letters", "hangul", "at", "hash", "dots", "dashes", "slashes",
-        "colons", "dotted", "email", "spaced", "times", "parens"])
+        "colons", "dotted", "email", "spaced", "times", "parens", "words", "plus", "paren_digits"])
 def test_each_finder_is_fast_on_20k_chars(name, text):
     assert len(text) >= 19999
     assert _best_of_three(_FINDERS[name], text) < 0.1
@@ -563,3 +853,21 @@ def test_the_mixed_text_finds_things():
     assert td.tags_in(_BIG) == ["회계"]
     assert td.calc_line("점심 12,000 + 8,500 =").text == "20,500"
     assert td.tally_lines(_BIG.split("\n"))[0].item == "김치찌개"
+
+
+@pytest.mark.parametrize("lang, text, shown", [
+    ("zh-Hans", "下次例会：25日上午10点", "25日上午10点"),
+    ("ja", "次回会議：25日10時", "25日10時"),
+    ("ko", "회의:25일 오전 10시", "25일 오전 10시"),
+])
+def test_dates_right_after_a_label_colon(lang, text, shown):
+    """이름표 뒤에 붙여 쓴 날짜를 읽는다(전에는 쌍점에 막혀 시각만 오늘로 읽었다)."""
+    hits = td.find_dates(text, NOW, lang)
+    assert [text[h.start:h.end] for h in hits] == [shown]
+    assert (hits[0].when.month, hits[0].when.day, hits[0].when.hour) == (11, 25, 10)
+
+
+def test_a_colon_after_digits_or_letters_still_blocks():
+    assert [h.when.minute for h in td.find_dates("10:30~11:30 회의", NOW)] == [30, 30]
+    assert td.find_dates("ID:2025-12-03", NOW) == []
+    assert td.find_dates("버전 v1:25일", NOW) == []

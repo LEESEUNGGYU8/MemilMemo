@@ -449,6 +449,13 @@ _SVG = {
         'stroke="{color}" stroke-width="2" fill="none" '
         'stroke-linecap="round" stroke-linejoin="round"/></svg>'
     ),
+    # 설정의 '인계': 상자로 들어오는 화살표.
+    "handover": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M12 3.5v10M8 9.5l4 4 4-4M8.5 6.5H6.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h11'
+        'a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2" stroke="{color}" stroke-width="2" fill="none" '
+        'stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    ),
     "info": (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
         '<circle cx="12" cy="12" r="8.5" stroke="{color}" stroke-width="2" fill="none"/>'

@@ -1,7 +1,7 @@
 """어디서나 메모 찾기: 단축키로 화면 위 가운데에 뜨는 찾기 창.
 
-치는 대로 제목과 본문에서 찾는다. 위아래 화살표로 고르고 Enter 로 그 메모를 앞으로
-꺼낸다. Esc 나 다른 곳을 누르면 닫힌다."""
+치는 대로 제목과 본문에서 찾는다(찾는 규칙은 ``app/search_text.py``). 위아래 화살표로
+고르고 Enter 로 그 메모를 앞으로 꺼낸다. Esc 나 다른 곳을 누르면 닫힌다."""
 from __future__ import annotations
 
 from PySide6.QtCore import QEvent, QPoint, QRect, QRectF, QSize, Qt, Signal
@@ -9,7 +9,6 @@ from PySide6.QtGui import QColor, QCursor, QFont, QGuiApplication, QPainter
 from PySide6.QtWidgets import (
     QFrame,
     QLayout,
-    QGraphicsDropShadowEffect,
     QLabel,
     QLineEdit,
     QListWidget,
@@ -21,33 +20,71 @@ from PySide6.QtWidgets import (
 )
 
 from .. import i18n
+from .. import search_text as st
+from . import dwm
 from .icons import svg_icon
+from .search_entry import HangulPreedit
+from .window_frame import _is_win11
 
 MAX_ROWS = 8
 _ROW_H = 52
 _WIDTH = 560
-_SHADOW = 18                      # 그림자가 들어갈 바깥 여백
 
 
-def find_notes(notes: list[dict], query: str, limit: int = MAX_ROWS) -> list[dict]:
+def find_notes(notes: list[dict], query: str, limit: int = MAX_ROWS,
+               open_tail: bool = False, lang: str = "") -> list[dict]:
     """``notes`` 는 ``{"id", "title", "body", "folder", "updated_at"}``. 찾는 말이
-    없으면 최근에 고친 순. 있으면 제목에 든 것이 먼저, 그다음 본문에 든 것(각각
-    최근 순). 결과마다 본문에서 찾은 줄을 ``snippet`` 으로 붙인다."""
-    q = (query or "").strip().lower()
+    없으면 최근에 고친 순. 있으면 제목에 다 든 것이 먼저, 그다음 본문까지 보아 든 것
+    (각각 최근 순). 결과마다 본문에서 찾은 줄을 ``snippet`` 으로 붙인다. 하나도 없고
+    찾는 말이 영문자뿐이면 한글 자판으로 친 것으로 보고 한 번 더 찾는다.
+    ``open_tail`` 이면 마지막 글자가 입력기에서 조합 중인 한글이다. ``lang`` 이 중국어면
+    병음 첫 글자로도 찾는다(search_text.Query.parse)."""
     recent = sorted(notes, key=lambda n: -int(n.get("updated_at") or 0))
+    q = st.Query.parse((query or "").strip(), open_tail, lang)
     if not q:
         return [dict(n, snippet=_line_after_title(n)) for n in recent[:limit]]
+    found = _find(recent, q, limit)
+    if not found:
+        alt = st.hangul_from_keys(query)
+        if alt:
+            found = _find(recent, st.Query.parse(alt), limit)
+    return found
+
+
+def _find(recent: list[dict], q: st.Query, limit: int) -> list[dict]:
     in_title, in_body = [], []
     for n in recent:
-        title = (n.get("title") or "").lower()
-        body = n.get("body") or ""
-        if q in title:
+        title = _folded(n.get("title") or "")
+        names = (title, _folded(n.get("folder") or ""))
+        if q.matches((title,), names):
             in_title.append(dict(n, snippet=_line_after_title(n)))
-        else:
-            line = _line_with(body, q)
-            if line is not None:
-                in_body.append(dict(n, snippet=line))
+            continue
+        body = n.get("body") or ""
+        folded = _folded(body)
+        if q.matches((title, folded), names):
+            # 찾은 말이 든 본문 줄(제목 줄은 이미 보이므로 건너뛴다).
+            lines = body.split("\n")
+            head = (n.get("title") or "").strip()
+            rows = [i for i, ln in enumerate(lines) if ln.strip() and ln.strip() != head]
+            folded_lines = folded.split("\n")
+            row = q.line_in([folded_lines[i] for i in rows]) if len(folded_lines) == len(lines) \
+                else -1
+            snippet = lines[rows[row]].strip() if row >= 0 else _line_after_title(n)
+            in_body.append(dict(n, snippet=snippet))
     return (in_title + in_body)[:limit]
+
+
+# 접은 글을 글자마다 다시 만들지 않는다(같은 글이면 같은 결과).
+_FOLD_CACHE: dict[str, str] = {}
+
+
+def _folded(text: str) -> str:
+    got = _FOLD_CACHE.get(text)
+    if got is None:
+        if len(_FOLD_CACHE) > 4000:
+            _FOLD_CACHE.clear()
+        got = _FOLD_CACHE[text] = st.fold(text)
+    return got
 
 
 def _line_after_title(n: dict) -> str:
@@ -65,13 +102,6 @@ def _first_line(body: str) -> str:
         if line.strip():
             return line.strip()
     return ""
-
-
-def _line_with(body: str, q: str) -> str | None:
-    for line in (body or "").splitlines():
-        if q in line.lower():
-            return line.strip()
-    return None
 
 
 class _RowDelegate(QStyledItemDelegate):
@@ -136,24 +166,21 @@ class QuickFind(QWidget):
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
-        self.setAttribute(Qt.WA_TranslucentBackground)
         self.setWindowTitle(i18n.t("hotkey.act_find"))
         self._notes: list[dict] = []
 
+        # 앱이 그림자를 그리지 않는다. 창이 곧 판이고, Windows 11 이 둥근 모서리와
+        # 그림자, 메뉴와 같은 #EAEAEA 테두리를 두른다(showEvent). 그 밖의 운영체제는
+        # 판에 1px 선을 긋는다.
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(_SHADOW, _SHADOW - 6, _SHADOW, _SHADOW + 6)
+        outer.setContentsMargins(0, 0, 0, 0)
         # 창 높이가 결과 줄 수를 바로 따른다(한 글자 늦지 않게).
         outer.setSizeConstraint(QLayout.SetFixedSize)
         self._card = QFrame(self)
         self._card.setObjectName("QuickFindCard")
+        edge = "none" if _is_win11() else "1px solid #EAEAEA"
         self._card.setStyleSheet(
-            "QFrame#QuickFindCard { background: #FFFFFF; border: 1px solid #E3E3E3;"
-            " border-radius: 12px; }")
-        shadow = QGraphicsDropShadowEffect(self._card)
-        shadow.setBlurRadius(28)
-        shadow.setOffset(0, 6)
-        shadow.setColor(QColor(0, 0, 0, 56))
-        self._card.setGraphicsEffect(shadow)
+            f"QFrame#QuickFindCard {{ background: #FFFFFF; border: {edge}; }}")
         outer.addWidget(self._card)
 
         v = QVBoxLayout(self._card)
@@ -165,9 +192,12 @@ class QuickFind(QWidget):
         self._input.addAction(svg_icon("search", color="#888888"), QLineEdit.LeadingPosition)
         self._input.setStyleSheet(
             "QLineEdit#QuickFindInput { border: none; background: transparent;"
-            " font-size: 16px; min-height: 40px; max-height: 40px; padding: 0 6px; }")
+            " font-size: 15px; min-height: 40px; max-height: 40px; padding: 0 6px; }")
         self._input.textChanged.connect(self._refresh)
         self._input.installEventFilter(self)
+        # 조합 중인 한글도 바로 찾는다.
+        self._ime = HangulPreedit(self._input)
+        self._ime.changed.connect(self._refresh)
         v.addWidget(self._input)
 
         self._line = QFrame(self._card)
@@ -191,7 +221,7 @@ class QuickFind(QWidget):
         self._empty.setAlignment(Qt.AlignCenter)
         self._empty.setStyleSheet("color: #8A8A8A; font-size: 13px; padding: 14px;")
         v.addWidget(self._empty)
-        self.setFixedWidth(_WIDTH + 2 * _SHADOW)
+        self.setFixedWidth(_WIDTH)
 
     # ── 열고 닫기 ──
 
@@ -204,12 +234,17 @@ class QuickFind(QWidget):
         avail = screen.availableGeometry() if screen is not None else QRect(0, 0, 1280, 720)
         self.adjustSize()
         x = avail.left() + (avail.width() - self.width()) // 2
-        y = avail.top() + int(avail.height() * 0.16) - _SHADOW
+        y = avail.top() + int(avail.height() * 0.16)
         self.move(x, max(avail.top(), y))
         self.show()
         self.raise_()
         self.activateWindow()
         self._input.setFocus(Qt.OtherFocusReason)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        if _is_win11():
+            dwm.set_popup(int(self.winId()))
 
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.ActivationChange and not self.isActiveWindow() \
@@ -224,7 +259,9 @@ class QuickFind(QWidget):
         return [self._list.item(i).data(Qt.UserRole)["id"] for i in range(self._list.count())]
 
     def _refresh(self) -> None:
-        found = find_notes(self._notes, self._input.text())
+        text, open_tail = self._ime.query()
+        found = find_notes(self._notes, text, open_tail=open_tail,
+                           lang=i18n.current_language())
         self._list.clear()
         for n in found:
             item = QListWidgetItem()
@@ -235,7 +272,7 @@ class QuickFind(QWidget):
             self._list.setCurrentRow(0)
         self._list.setFixedHeight(len(found) * _ROW_H + (4 if found else 0))
         self._list.setVisible(bool(found))
-        self._empty.setVisible(not found and bool(self._input.text().strip()))
+        self._empty.setVisible(not found and bool(text.strip()))
         self._line.setVisible(bool(found) or self._empty.isVisible())
         self.adjustSize()
 

@@ -67,7 +67,7 @@ QPushButton#NavItem {
     padding: 0 12px;
     min-height: 36px;
     font-size: 13px;
-    font-weight: 500;
+    font-weight: 400;
     text-align: left;
 }
 QPushButton#NavItem:hover {
@@ -106,7 +106,7 @@ QFrame#FootLine {
 }
 QLabel#AboutName {
     font-size: 20px;
-    font-weight: 800;
+    font-weight: 700;
     color: #1F1F1F;
 }
 QLabel#AboutVersion {
@@ -349,20 +349,21 @@ class _ColorPicker(QWidget):
         self._current = current
         self._buttons: dict[str, QToolButton] = {}
 
+        # 여덟 칸이 다른 줄의 입력칸 폭(_FIELD_WIDTH) 안에 든다.
         grid = QGridLayout(self)
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(4)
+        grid.setSpacing(1)
         for index, hex_color in enumerate(config.COLORS):
             btn = QToolButton()
-            btn.setFixedSize(26, 26)
-            btn.setIcon(color_swatch_icon(hex_color, 20))
-            btn.setIconSize(QSize(20, 20))
+            btn.setFixedSize(22, 22)
+            btn.setIcon(color_swatch_icon(hex_color, 18))
+            btn.setIconSize(QSize(18, 18))
             btn.setCheckable(True)
             btn.setCursor(Qt.PointingHandCursor)
             btn.setFocusPolicy(Qt.NoFocus)
             btn.setToolTip(color_name(hex_color))
             btn.setStyleSheet(
-                "QToolButton { border: 1px solid transparent; padding: 2px; "
+                "QToolButton { border: 1px solid transparent; padding: 0; "
                 "border-radius: 6px; background: transparent; }"
                 "QToolButton:hover { background: rgba(0,0,0,0.06); }"
                 "QToolButton:checked { border: 2px solid #1F1F1F; }"
@@ -390,6 +391,7 @@ class SettingsDialog(QDialog):
 
     backupNowRequested = Signal()
     restoreRequested = Signal()
+    stickyImportRequested = Signal(dict)    # 스티커 메모에서 인계(지금 고른 선택)
     resetConnectionRequested = Signal()     # 접속 정보 바꾸기
     shareRequested = Signal()               # 혼자 쓰던 메모의 공유 시작
 
@@ -424,6 +426,7 @@ class SettingsDialog(QDialog):
             ("bell", i18n.t("settings.tab_notify"), self._build_notify_page),
             ("network", i18n.t("settings.tab_network"), self._build_network_page),
             ("archive", i18n.t("settings.tab_backup"), self._build_backup_page),
+            ("handover", i18n.t("settings.tab_handover"), self._build_handover_page),
             ("info", i18n.t("settings.tab_about"), self._build_about_page),
         ):
             index = self._pages.addWidget(build(title))
@@ -536,6 +539,19 @@ class SettingsDialog(QDialog):
                  else i18n.t("settings.check_file_menu"))
         page.add_row(label, self._desktop_menu,
                      "" if store else i18n.t("settings.note_desktop_menu"))
+
+        # 움직임은 접고 펴기, 폴더 아이콘, 메인 창 아래의 알림 줄이 모두 따른다.
+        self._fold_animation = self._switch(self._settings.fold_animation)
+        page.add_row(i18n.t("settings.check_fold_animation"),
+                     self._fold_animation)
+        self._animation_speed = DecimalField(
+            ANIMATION_SPEED_MIN, ANIMATION_SPEED_MAX, ANIMATION_SPEED_STEP)
+        self._animation_speed.setValue(
+            clamp_animation_speed(self._settings.animation_speed))
+        speed = with_unit(self._animation_speed, i18n.t("settings.unit_times"))
+        speed.setEnabled(self._fold_animation.isChecked())
+        self._fold_animation.toggled.connect(speed.setEnabled)
+        page.add_row(i18n.t("settings.label_animation_speed"), _field(speed))
         page.add_stretch()
         return page
 
@@ -616,9 +632,6 @@ class SettingsDialog(QDialog):
         page = _Page(title)
         page.add_section(i18n.t("settings.section_attach_files"))
         self._build_attach_rows(page)
-        page.add_section(i18n.t("settings.section_widgets"))
-        self._widget_games = self._switch(self._settings.widget_games)
-        page.add_row(i18n.t("settings.check_widget_games"), self._widget_games)
         page.add_stretch()
         return page
 
@@ -651,6 +664,8 @@ class SettingsDialog(QDialog):
 
     def _build_memo_page(self, title: str) -> QWidget:
         page = _Page(title)
+        # 새 메모의 기본값과 메모 창이 움직이는 방식을 나눈다.
+        page.add_section(i18n.t("settings.section_new_note"))
 
         self._font_size = IntField(8, 48)
         self._font_size.setValue(self._settings.default_font_size)
@@ -671,6 +686,7 @@ class SettingsDialog(QDialog):
         page.add_row(i18n.t("settings.label_new_note_scope"),
                      _field(self._new_note_scope))
 
+        page.add_section(i18n.t("settings.section_note_window"))
         self._transparency = IntField(0, 100 - config.MIN_NOTE_OPACITY)
         self._transparency.setValue(self._settings.note_transparency)
         page.add_row(i18n.t("settings.label_transparency"),
@@ -694,6 +710,8 @@ class SettingsDialog(QDialog):
         self._image_viewer.setCurrentIndex(idx if idx >= 0 else 0)
         page.add_row(i18n.t("settings.label_image_viewer"),
                      _field(self._image_viewer))
+        self._widget_games = self._switch(self._settings.widget_games)
+        page.add_row(i18n.t("settings.check_widget_games"), self._widget_games)
         page.add_stretch()
         return page
 
@@ -709,19 +727,6 @@ class SettingsDialog(QDialog):
         idx = self._fold_style.findData(self._settings.fold_style)
         self._fold_style.setCurrentIndex(idx if idx >= 0 else 0)
         page.add_row(i18n.t("settings.label_fold"), _field(self._fold_style))
-
-        self._fold_animation = self._switch(self._settings.fold_animation)
-        page.add_row(i18n.t("settings.check_fold_animation"),
-                     self._fold_animation)
-
-        self._animation_speed = DecimalField(
-            ANIMATION_SPEED_MIN, ANIMATION_SPEED_MAX, ANIMATION_SPEED_STEP)
-        self._animation_speed.setValue(
-            clamp_animation_speed(self._settings.animation_speed))
-        speed = with_unit(self._animation_speed, i18n.t("settings.unit_times"))
-        speed.setEnabled(self._fold_animation.isChecked())
-        self._fold_animation.toggled.connect(speed.setEnabled)
-        page.add_row(i18n.t("settings.label_animation_speed"), _field(speed))
 
         self._dock_on_top = self._switch(self._settings.dock_on_top)
         page.add_row(i18n.t("settings.check_dock_on_top"), self._dock_on_top)
@@ -845,6 +850,41 @@ class SettingsDialog(QDialog):
         page.add_layout(actions, top=8)
         return page
 
+    def _build_handover_page(self, title: str) -> QWidget:
+        """다른 메모 프로그램의 메모를 가져온다. 지금은 Windows 스티커 메모."""
+        page = _Page(title)
+        page.add_section(i18n.t("settings.section_sticky"))
+        s = self._settings
+        self._sticky_recover = self._switch(s.sticky_recover)
+        page.add_row(i18n.t("sticky.recover"), self._sticky_recover)
+        # 혼자 쓰는 동안은 뜻이 없어 묻지 않는다(나만 보는 메모로 만든다). 줄을 숨기면
+        # 그 위의 선이 남아 선이 겹치므로 줄을 넣지 않는다.
+        self._sticky_private = self._switch(s.sticky_private)
+        if not self._solo:
+            page.add_row(i18n.t("folder.private_toggle"), self._sticky_private)
+        self._sticky_folder = self._switch(s.sticky_folder)
+        page.add_row(i18n.t("sticky.opt_folder"), self._sticky_folder)
+        self._sticky_place = self._switch(s.sticky_place)
+        page.add_row(i18n.t("sticky.opt_place"), self._sticky_place)
+        page.add_stretch()
+
+        actions = QHBoxLayout()
+        actions.setContentsMargins(0, 0, 0, 0)
+        actions.setSpacing(8)
+        actions.addStretch(1)
+        actions.addWidget(self._action_button(
+            i18n.t("settings.btn_sticky_import"),
+            lambda: self.stickyImportRequested.emit(self.handover_values())))
+        page.add_layout(actions, top=8)
+        return page
+
+    def handover_values(self) -> dict:
+        """'인계'에서 지금 고른 것(저장하기 전이라도)."""
+        return {"recover": self._sticky_recover.isChecked(),
+                "private": True if self._solo else self._sticky_private.isChecked(),
+                "folder": self._sticky_folder.isChecked(),
+                "place": self._sticky_place.isChecked()}
+
     def _action_button(self, text: str, handler) -> QPushButton:
         button = QPushButton(text)
         button.setProperty("secondary", True)
@@ -909,11 +949,23 @@ class SettingsDialog(QDialog):
             v.addWidget(line)
 
         v.addStretch(1)
+        # 다른 쪽처럼 창을 여는 흰 단추는 쪽 아래 오른쪽에 둔다. 왼쪽은 만든 사람과 글꼴.
+        bottom = QHBoxLayout()
+        bottom.setContentsMargins(0, 0, 0, 0)
+        bottom.setSpacing(12)
         credit = QLabel(i18n.t("settings.about_credit"))
         credit.setObjectName("RowHint")
         credit.setWordWrap(True)
-        v.addWidget(credit)
+        bottom.addWidget(credit, 1, Qt.AlignBottom)
+        self._release_notes_btn = self._action_button(
+            i18n.t("settings.btn_release_notes"), self._open_release_notes)
+        bottom.addWidget(self._release_notes_btn, 0, Qt.AlignBottom)
+        v.addLayout(bottom)
         return page
+
+    def _open_release_notes(self) -> None:
+        from .release_notes_dialog import ReleaseNotesDialog
+        ReleaseNotesDialog(self).exec()
 
     # ── 동작 ────────────────────────────────────────────────────────────
 
@@ -986,6 +1038,10 @@ class SettingsDialog(QDialog):
         s.backup_interval_value = int(self._backup_interval.value())
         s.backup_interval_unit = self._backup_unit.currentData() or "hours"
         s.backup_keep_count = int(self._backup_keep.value())
+        s.sticky_recover = self._sticky_recover.isChecked()
+        s.sticky_private = self._sticky_private.isChecked()
+        s.sticky_folder = self._sticky_folder.isChecked()
+        s.sticky_place = self._sticky_place.isChecked()
 
         if s.auto_update != self._auto_update.isChecked():
             s.auto_update = self._auto_update.isChecked()

@@ -63,7 +63,7 @@ class PasswordDialog(QDialog):
         question = QLabel(i18n.t("auth.ask_body"))
         question.setTextFormat(Qt.PlainText)
         question.setWordWrap(True)
-        question.setStyleSheet("font-size: 13.5px; font-weight: 600; color: #1F1F1F;")
+        question.setStyleSheet("font-size: 14px; font-weight: 700; color: #1F1F1F;")
         root.addWidget(question)
         root.addSpacing(12)
 
@@ -97,7 +97,7 @@ class PasswordDialog(QDialog):
         refresh_style(self._cancel)
         for button in (self._ok, self._cancel):
             button.setCursor(Qt.PointingHandCursor)
-            button.setMinimumWidth(92)
+            button.setMinimumWidth(96)
             buttons.addWidget(button)
         root.addLayout(buttons)
         self._ok.setDefault(True)

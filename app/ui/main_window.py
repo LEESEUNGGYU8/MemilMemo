@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import platform
+import re
 import time
 from datetime import datetime
 from typing import Any
@@ -25,7 +26,6 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QStatusBar,
     QSystemTrayIcon,
     QToolButton,
     QVBoxLayout,
@@ -33,6 +33,8 @@ from PySide6.QtWidgets import (
 )
 
 from .. import config, html_guard, i18n
+from .. import search_text as st
+from ..sort_key import sort_key
 from .. import reminders as rm
 from ..ipc import (
     CMD_CLIP_NOTE_HERE, CMD_LINK_NOTE, CMD_NEW_FOLDER_HERE, CMD_NEW_NOTE, CMD_NEW_NOTE_HERE,
@@ -59,9 +61,12 @@ from ..settings import (
 from . import confirm, drafts_dialog, edit_menu, password_dialog, reminder_dialog, theme
 from ..network.discovery import Searcher
 from .copies_dialog import CopiesDialog
+from .sticky_import_dialog import StickyImportDialog, note_html, note_position, note_size
 from .folder_dialog import FolderEditDialog
 from .folder_icon import FolderIconWidget
 from .screen_layouts import ScreenLayouts, keep_recent
+from .search_entry import HangulPreedit
+from .status_line import StatusLine
 from .folder_window import FolderWindow
 from .history_viewer import HistoryViewer
 from .global_keys import GlobalKeys, probe_free
@@ -93,6 +98,8 @@ FOLDER_NONE = "__none__"
 
 # 목록에 무엇을 보이는가. 메모 수 단추를 누를 때마다 이 차례로 넘어간다.
 LIST_ALL, LIST_SHOWN, LIST_HIDDEN, LIST_REMIND = "all", "shown", "hidden", "remind"
+# 찾기의 첫소리 맞추기에 쓰는 @이름(뒤의 조사까지 붙어 와도 첫소리는 앞에서 맞는다).
+_MENTION = re.compile(r"@(\S+)")
 LIST_MODES = (LIST_ALL, LIST_SHOWN, LIST_HIDDEN, LIST_REMIND)
 
 # 파일을 여럿 골라 우클릭 메뉴를 누르면 경로가 하나씩 따로 도착한다. 이만큼
@@ -308,6 +315,10 @@ class MainWindow(QMainWindow):
         self._force_quit = False
         self._tray: QSystemTrayIcon | None = None
         self._search_query: str = ""
+        # 찾는 말(접고 나눈 것). 영문 자판으로 친 한글로 바꿔 찾았으면 그 한글.
+        self._search = st.Query()
+        self._search_alt = ""
+        self._search_alt_msg = ""
         # 목록에 무엇을 보이는가: 전체, 바탕화면에 표시한 메모, 숨긴 메모, 알림.
         self._list_mode = LIST_ALL
         # 옆줄에서 고른 곳(전체 메모, 표시, 숨김, 알림, 폴더, 미분류, 휴지통).
@@ -515,6 +526,9 @@ class MainWindow(QMainWindow):
         self._search_timer.setInterval(160)
         self._search_timer.timeout.connect(lambda: self._apply_search_filter())
         self._search_input.textChanged.connect(self._on_search_typed)
+        # 조합 중인 한글도 바로 찾는다(한 글자 늦지 않게).
+        self._search_ime = HangulPreedit(self._search_input)
+        self._search_ime.changed.connect(self._on_search_typed)
         self._search_input.setFixedWidth(self._SEARCH_MIN)
         self._title_bar.insert_widget(0, self._search_input)
 
@@ -703,11 +717,11 @@ class MainWindow(QMainWindow):
         self._copies_btn.setCursor(Qt.PointingHandCursor)
         self._copies_btn.setFlat(True)
         self._copies_btn.setStyleSheet(
+            # 파랑은 초점 테두리에만 쓴다(DESIGN.md). 먹색 글에 밑줄로 누를 곳임을 보인다.
             "QPushButton { background: transparent; border: none; "
-            f"padding: 0 2px; color: {theme.COLOR_FOCUS}; font-size: 12px; "
-            "font-weight: 700; min-width: 0; min-height: 0; }"
-            "QPushButton:hover { color: #1D4ED8; text-decoration: underline; }"
-            "QPushButton:focus { text-decoration: underline; }")
+            f"padding: 0 2px; color: {theme.COLOR_TEXT}; font-size: 12px; "
+            "font-weight: 700; min-width: 0; min-height: 0; text-decoration: underline; }"
+            "QPushButton:hover { color: #000000; }")
         self._copies_btn.clicked.connect(self._on_notice_action)
         banner_row.addWidget(self._copies_btn, 0, Qt.AlignVCenter)
         self._replica_banner.hide()
@@ -750,25 +764,12 @@ class MainWindow(QMainWindow):
 
         self._bulk_bar = QWidget()
         self._bulk_bar.setObjectName("BulkActionBar")
+        # 단추는 모두 앱의 흰 단추(DESIGN.md '단추'). 지우기의 빨강은 묻는 창에만 둔다.
         self._bulk_bar.setStyleSheet(
             "QWidget#BulkActionBar { background: #FFFFFF; "
-            "border-top: 1px solid #E5E7EB; }"
-            "QWidget#BulkActionBar QLabel { color: #1F2937; "
-            "font-size: 12px; font-weight: 700; }"
-            "QWidget#BulkActionBar QPushButton { background: #F3F4F6; "
-            "color: #1F2937; border: 1px solid #D6D8DC; "
-            "border-radius: 8px; padding: 6px 12px; "
-            "font-size: 11.5px; font-weight: 700; }"
-            "QWidget#BulkActionBar QPushButton:hover { "
-            "background: #E5E7EB; border-color: #C0C4CB; }"
-            "QWidget#BulkActionBar QPushButton:disabled { "
-            "color: #B0B4BA; background: #F7F7F7; "
-            "border-color: #ECECEC; }"
-            "QWidget#BulkActionBar QPushButton#BulkDelete { "
-            "color: #B91C1C; border-color: #FAD3D3; "
-            "background: #FEF2F2; }"
-            "QWidget#BulkActionBar QPushButton#BulkDelete:hover { "
-            "background: #FEE2E2; border-color: #F4ACAC; }"
+            "border-top: 1px solid #EAEAEA; }"
+            "QWidget#BulkActionBar QLabel { color: #1F1F1F; "
+            "font-size: 12px; font-weight: 600; }"
         )
         bulk_row = QHBoxLayout(self._bulk_bar)
         bulk_row.setContentsMargins(14, 8, 14, 8)
@@ -793,13 +794,17 @@ class MainWindow(QMainWindow):
         self._bulk_delete_btn.setCursor(Qt.PointingHandCursor)
         self._bulk_delete_btn.clicked.connect(self._bulk_delete)
         bulk_row.addWidget(self._bulk_delete_btn)
+        for b in (self._bulk_select_all_btn, self._bulk_folder_btn,
+                  self._bulk_private_btn, self._bulk_delete_btn):
+            b.setProperty("secondary", True)
+            theme.refresh_style(b)
         self._bulk_bar.hide()
         v.addWidget(self._bulk_bar)
 
-        status = QStatusBar()
-        self.setStatusBar(status)
+        # 잠깐 뜨는 글과 '되돌리기'는 목록 아래 끝에서 올라오는 한 줄에 보인다. 목록
+        # 위에 겹쳐 뜨므로 목록이 밀려 올라가지 않는다(status_line.py).
+        status = StatusLine(scroll_wrap, lambda: bool(self._settings.fold_animation))
         self._status = status
-        # 연결 상태는 임시 문구에 밀려 사라지지 않도록 상태줄 오른쪽에 늘 둔다.
         # 지운 직후 잠깐 보이는 '되돌리기'.
         self._undo_btn = QPushButton(i18n.t("main.btn_undo"))
         self._undo_btn.setProperty("secondary", True)
@@ -817,12 +822,6 @@ class MainWindow(QMainWindow):
         # 연결 상태는 상단바의 본인 아이콘이 보인다. 이 표시는 그 상태를 들고 있다.
         self._conn_badge = _ConnectionBadge(self)
         self._conn_badge.hide()
-        # 상태줄은 잠깐 뜨는 글과 '되돌리기'가 있을 때만 보인다.
-        status.setSizeGripEnabled(False)
-        status.setStyleSheet(
-            "QStatusBar { background: #FFFFFF; border-top: 1px solid #EFEFEF; "
-            "color: #4B5563; font-size: 12px; padding: 2px 12px; }")
-        status.messageChanged.connect(lambda _t: self._refresh_status_bar())
         self._refresh_status_text()
         self._refresh_status_bar()
 
@@ -1258,6 +1257,7 @@ class MainWindow(QMainWindow):
         # 아직 저장하지 않은 백업 폴더라도 거기서 찾는다(다른 PC 에서 가져온
         # 백업 폴더를 가리켜 되살리는 경우).
         dlg.restoreRequested.connect(lambda d=dlg: self.open_restore(d.backup_folder()))
+        dlg.stickyImportRequested.connect(self.open_sticky_import)
         dlg.set_hotkey_probe(lambda text: probe_free(self._global_keys, text))
         return dlg
 
@@ -1375,6 +1375,65 @@ class MainWindow(QMainWindow):
                 private_owner=me if private else None, quiet=True)
         self._status.showMessage(
             i18n.t("copies.imported", count=len(notes)), 6000)
+
+    def open_sticky_import(self, options: dict | None = None) -> None:
+        """Windows 스티커 메모의 메모를 골라 새 메모로 가져온다. ``options`` 는 설정의
+        '인계'에서 지금 고른 것(없으면 저장해 둔 것)."""
+        parent = QApplication.activeModalWidget() or self
+        s = self._settings
+        chosen = {"recover": s.sticky_recover, "private": s.sticky_private,
+                  "folder": s.sticky_folder, "place": s.sticky_place}
+        chosen.update(options or {})
+        if self._solo:
+            chosen["private"] = True
+        dlg = StickyImportDialog(imported=set(self._local.state.sticky_imported),
+                                 options=chosen, parent=parent)
+        dlg.importRequested.connect(self._import_sticky_notes)
+        dlg.exec()
+
+    def _import_sticky_notes(self, notes: list, options: dict) -> None:
+        """고른 스티커 메모를 새 메모로 만든다. 끊긴 동안 쓴 메모를 올리는 길과 같다:
+        만들고 나서 잠금을 받아 내용을 넣는다(``_on_note_created``).
+
+        - 나만 보기(기본): 공유 PC 에 올라가도 동료에게 보이지 않는다.
+        - 새 폴더(기본): '스티커 메모' 폴더를 만들어 거기에 넣는다.
+        - 자리(기본): 스티커 메모에서 띄워 두던 메모만 그 자리에 띄운다. 닫아 둔 메모와
+          되살린 메모는 숨겨 둔다(목록에서 연다). 끄면 모두 숨겨 둔다."""
+        if not notes or not self._require_online():
+            return
+        me = self._client.nickname()
+        private = bool(options.get("private", True))
+        place = bool(options.get("place", True))
+        folder_id = None
+        if options.get("folder", True):
+            folder_id = new_id()
+            self._client.create_folder(i18n.t("sticky.folder_name"), config.DEFAULT_COLOR,
+                                       private, folder_id=folder_id)
+        default_pt = int(self._settings.default_font_size or 11)
+        now = int(time.time() * 1000)
+        step = 0
+        for note in notes:
+            width, height = note_size(note)
+            spot = note_position(note, (width, height)) if place else None
+            if spot is None:
+                # 자리를 모르면 계단식으로 둔다(숨겨 두는 메모는 열 때 이 자리에 뜬다).
+                offset = 120 + 28 * (step % 10)
+                spot_xy = (offset, offset)
+                step += 1
+            else:
+                spot_xy = (spot.x(), spot.y())
+            self._recreate_queue.append({
+                "content": note_html(note, default_pt), "color": note.color,
+                "width": width, "height": height, "folder_id": folder_id,
+                "private": private, "pos": spot_xy,
+                "hidden": not place or note.hidden or note.deleted,
+            })
+            self._client.create_note(
+                note.color, width, height, folder_id=folder_id,
+                private_owner=me if private else None, quiet=True)
+            self._local.state.sticky_imported[note.key] = now
+        self._local.save()
+        self._status.showMessage(i18n.t("copies.imported", count=len(notes)), 6000)
 
     def _open_sessions(self) -> None:
         if self._sessions_dialog is None:
@@ -2951,7 +3010,7 @@ class MainWindow(QMainWindow):
         """옆줄의 폴더 줄(바뀌었을 때만 다시 놓는다), 수, 고른 곳, 태그."""
         self._refresh_tags()
         folders = sorted(self._folders.values(),
-                         key=lambda f: (f.get("name") or "").lower())
+                         key=lambda f: sort_key(f.get("name") or ""))
         counts: dict[str, int] = {}
         loose = 0
         for note in self._notes.values():
@@ -3011,7 +3070,7 @@ class MainWindow(QMainWindow):
                 checked=self._place == place)
         folders = sorted(
             self._folders.values(),
-            key=lambda f: (f.get("name") or "").lower(),
+            key=lambda f: sort_key(f.get("name") or ""),
         )
         if folders:
             menu.addSeparator()
@@ -3521,7 +3580,7 @@ class MainWindow(QMainWindow):
                    else (f.get("name") or i18n.t("main.folder_default_name"))))
             for fid, f in sorted(
                 self._folders.items(),
-                key=lambda kv: (kv[1].get("name") or "").lower())
+                key=lambda kv: sort_key(kv[1].get("name") or ""))
         ]
 
     def _on_select_mode_toggled(self, on: bool) -> None:
@@ -3836,12 +3895,23 @@ class MainWindow(QMainWindow):
 
     def _apply_trash_filter(self) -> None:
         query = self._search_query
+        by_id = {n.get("id"): n for n in self._trash_notes}
+
+        def shown() -> dict[str, bool]:
+            out = {}
+            for nid in self._trash_cards:
+                plain = st.fold(html_to_plain((by_id.get(nid) or {}).get("content") or ""))
+                title = next((ln for ln in plain.split("\n") if ln.strip()), "")
+                out[nid] = self._search.matches((plain,), (title,))
+            return out
+
+        found = self._with_hangul_fallback(shown) if query else {
+            nid: True for nid in self._trash_cards}
         visible = 0
         for nid, card in self._trash_cards.items():
-            note = next((n for n in self._trash_notes if n.get("id") == nid), {})
-            match = not query or query in html_to_plain(note.get("content") or "").lower()
-            card.setVisible(match)
-            visible += match
+            card.setVisible(found[nid])
+            visible += found[nid]
+        self._show_search_alt()
         self._place_count.setText(i18n.t("main.count_n", count=visible))
         empty = not visible
         self._empty_kind = "trash" if empty else ""
@@ -3849,7 +3919,7 @@ class MainWindow(QMainWindow):
         self._scroll.setVisible(not empty)
         if empty:
             self._empty_title.setText(i18n.t(
-                "main.empty_search_title", query=self._search_input.text().strip()[:24])
+                "main.empty_search_title", query=query[:24])
                 if query else i18n.t("trash.empty"))
             self._empty_body.setText("")
             self._empty_body.hide()
@@ -4270,7 +4340,7 @@ class MainWindow(QMainWindow):
                 address=f"{ls.last_host_ip}:{ls.last_host_port}"))
             self._empty_action.setText(i18n.t("main.empty_unreachable_action"))
         elif kind == "search":
-            shown = self._search_input.text().strip()
+            shown = self._search_query
             if len(shown) > 24:
                 shown = shown[:24] + "…"
             self._empty_title.setText(
@@ -4318,43 +4388,83 @@ class MainWindow(QMainWindow):
         return {LIST_ALL: total, LIST_SHOWN: total - len(hidden_ids),
                 LIST_HIDDEN: len(hidden_ids), LIST_REMIND: len(self._remind_note_ids())}
 
-    def _on_search_typed(self, text: str) -> None:
+    def _on_search_typed(self, *_args) -> None:
+        text, _open = self._search_ime.query()
         if len(self._notes) > 80 and text.strip():
             self._search_timer.start()
         else:
             self._search_timer.stop()
-            self._apply_search_filter(text)
+            self._apply_search_filter()
 
     def _note_plain(self, note_id: str, note: dict) -> str:
-        """찾기에 쓰는 메모의 평문(작은 글자). 글이 바뀔 때만 다시 만든다."""
+        """찾기에 쓰는 메모의 평문(접은 모양, search_text.fold). 글이 바뀔 때만 다시
+        만든다."""
         content = note.get("content") or ""
         cached = self._plain_cache.get(note_id)
         if cached is not None and cached[0] is content:
             return cached[1]
-        plain = html_to_plain(with_widgets_as_text(content)).lower()
+        plain = st.fold(html_to_plain(with_widgets_as_text(content)))
         self._plain_cache[note_id] = (content, plain)
         return plain
 
     def _apply_search_filter(self, text: str | None = None) -> None:
-        """고른 곳(폴더, 표시·숨김·알림)과 검색어를 AND 로 결합해 카드 가시성을 정한다."""
+        """고른 곳(폴더, 표시·숨김·알림)과 검색어를 AND 로 결합해 카드 가시성을 정한다.
+        ``text`` 를 주지 않으면 검색칸의 글(조합 중인 한글 포함)로 찾는다."""
+        open_tail = False
         if text is None:
-            text = self._search_input.text()
-        query = (text or "").strip().lower()
-        self._search_query = query
+            text, open_tail = self._search_ime.query()
+        raw = (text or "").strip()
+        self._search_query = raw
+        self._search = st.Query.parse(raw, open_tail, i18n.current_language())
+        self._search_alt = ""
         if self._place == shell.PLACE_TRASH:
             self._apply_trash_filter()
             return
         hidden_ids = self._hidden_note_ids()
         remind_ids = self._remind_note_ids() if self._list_mode == LIST_REMIND else set()
+
+        def shown() -> dict[str, bool]:
+            return {nid: self._card_matches(nid, self._notes.get(nid, {}),
+                                            hidden_ids, remind_ids)
+                    for nid in self._cards}
+
+        visible = self._with_hangul_fallback(shown)
         for note_id, card in self._cards.items():
-            note = self._notes.get(note_id, {})
-            card.setVisible(self._card_matches(note_id, note, hidden_ids, remind_ids))
+            card.setVisible(visible[note_id])
+        self._show_search_alt()
         self._refresh_count()
+
+    def _with_hangul_fallback(self, shown) -> dict[str, bool]:
+        """``shown()`` 으로 거른 결과. 하나도 없고 찾는 말이 영문자뿐이면 한글 자판으로
+        친 것으로 보고 한 번 더 거른다(dkssud → 안녕). 그걸로 나오면 그 결과를 쓴다."""
+        result = shown()
+        if any(result.values()) or not self._search_query:
+            return result
+        alt = st.hangul_from_keys(self._search_query)
+        if not alt:
+            return result
+        before, self._search = self._search, st.Query.parse(alt)
+        again = shown()
+        if any(again.values()):
+            self._search_alt = alt
+            return again
+        self._search = before
+        return result
+
+    def _show_search_alt(self) -> None:
+        """한글로 바꿔 찾았으면 아래 알림 줄에 그 말을 둔다."""
+        msg = i18n.t("main.search_as_hangul", query=self._search_alt) if self._search_alt else ""
+        current = self._status.currentMessage()
+        if msg and current != msg:
+            self._status.showMessage(msg)
+        elif not msg and self._search_alt_msg and current == self._search_alt_msg:
+            self._status.clearMessage()
+        self._search_alt_msg = msg
 
     def _card_matches(self, note_id: str, note: dict, hidden_ids: set | None = None,
                       remind_ids: set | None = None) -> bool:
         """목록에 보일 카드인가: 고른 곳(폴더, 표시, 숨김, 알림)과 찾는 말."""
-        query = self._search_query
+        query = self._search
         matches = self._note_in_current_folder(note) and (
             not query or self._note_matches(note_id, note, query))
         if not matches or self._list_mode not in (LIST_SHOWN, LIST_HIDDEN, LIST_REMIND):
@@ -4376,21 +4486,32 @@ class MainWindow(QMainWindow):
         self._tag_cache[note_id] = (version, tags)
         return tags
 
-    def _note_matches(self, note_id: str, note: dict, query: str) -> bool:
-        """찾는 말이 '#태그' 하나면 그 태그가 든 메모, 아니면 글에 든 메모."""
-        if query.startswith("#") and len(query) > 1 and " " not in query:
-            tag = query[1:]
-            return any(t.lower() == tag for t in self._note_tags(note_id, note))
-        if query in self._note_plain(note_id, note):
-            return True
-        # 위젯 안의 글(투표 항목, 메뉴, 일정)도 찾는다.
-        from .. import widgets
-        for nid, data in self._widget_store.values():
-            if nid == note_id:
-                kind = widgets.kind_of(data)
-                if kind is not None and query in kind.search_text(data).lower():
-                    return True
-        return False
+    def _note_matches(self, note_id: str, note: dict, query: st.Query) -> bool:
+        """나눈 말이 모두 메모에 있는가(search_text.Query). '#태그' 는 그 태그가 든
+        메모. 자음만 쓴 말은 제목, 폴더, 태그, @이름의 첫소리로도 찾는다."""
+        plain = self._note_plain(note_id, note)
+
+        def texts():
+            yield plain
+            # 위젯 안의 글(투표 항목, 메뉴, 일정)도 찾는다.
+            from .. import widgets
+            for nid, data in self._widget_store.values():
+                if nid == note_id:
+                    kind = widgets.kind_of(data)
+                    if kind is not None:
+                        yield st.fold(kind.search_text(data))
+
+        tags = [st.fold(t) for t in self._note_tags(note_id, note)]
+
+        def names():
+            yield next((ln for ln in plain.split("\n") if ln.strip()), "")
+            folder = self._folders.get(note.get("folder_id") or "")
+            if folder:
+                yield st.fold(folder.get("name") or "")
+            yield from tags
+            yield from _MENTION.findall(plain)
+
+        return query.matches(texts(), names(), tags)
 
     def _refresh_tags(self) -> None:
         """옆줄의 태그: 많이 쓴 것부터 열두 개."""
@@ -4400,7 +4521,7 @@ class MainWindow(QMainWindow):
                 key = tag.lower()
                 entry = counts.setdefault(key, [tag, 0])
                 entry[1] += 1
-        top = sorted(counts.values(), key=lambda e: (-e[1], e[0].lower()))[:12]
+        top = sorted(counts.values(), key=lambda e: (-e[1], sort_key(e[0])))[:12]
         self._rail.set_tags([(t, n) for t, n in top])
 
     def _choose_tag(self, tag: str) -> None:
@@ -4974,7 +5095,7 @@ class MainWindow(QMainWindow):
             names.add(str(note.get("updated_by") or ""))
         names.discard("")
         names.discard(me)
-        return [me] + sorted(names)
+        return [me] + sorted(names, key=sort_key)
 
     def _targets_text(self, targets: list[str]) -> str:
         if not targets:
@@ -5647,9 +5768,8 @@ class MainWindow(QMainWindow):
             resume()
 
     def _refresh_status_bar(self) -> None:
-        """상태줄은 잠깐 뜨는 글이나 '되돌리기'가 있을 때만 보인다."""
-        status = self._status
-        status.setVisible(bool(status.currentMessage()) or not self._undo_btn.isHidden())
+        """상태줄은 잠깐 뜨는 글이나 '되돌리기'가 있을 때만 올라와 보인다."""
+        self._status.refresh()
 
     def _build_tray(self) -> None:
         if not QSystemTrayIcon.isSystemTrayAvailable():

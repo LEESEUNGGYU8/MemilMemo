@@ -35,7 +35,8 @@ def _parse_args() -> argparse.Namespace:
     ap.add_argument("--out", default=str(ROOT / "docs" / "images"))
     ap.add_argument("--set", dest="which", default="all",
                     choices=("raw", "readme", "all"))
-    ap.add_argument("--lang", default="ko", choices=("ko", "en", "ja"))
+    ap.add_argument("--lang", default="ko",
+                    choices=("ko", "en", "ja", "zh-Hans", "zh-Hant", "es"))
     ap.add_argument("--platform", default="offscreen",
                     choices=("offscreen", "native"))
     ap.add_argument("--port", type=int, default=5611,

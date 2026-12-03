@@ -376,16 +376,16 @@ def test_store_edition_keeps_the_shell_menu_in_a_file(places, store, no_registry
     marker = new / shell_menu.MARKER_NAME
     assert shell_menu.is_supported() and not shell_menu.is_registered()
     # 넣어 두지 않았으면 켤 때 맞추는 일도 하지 않는다.
-    shell_menu.refresh("새 메모", "새 메모에 링크로 넣기")
+    shell_menu.refresh("새 메모", "새 메모에 링크로 추가")
     assert not marker.exists()
 
-    assert shell_menu.set_registered(True, "새 메모 추가", "새 메모에 링크로 넣기",
+    assert shell_menu.set_registered(True, "새 메모 추가", "새 메모에 링크로 추가",
                                      "새 메모 폴더 추가", "클립보드로 새 메모")
     assert shell_menu.is_registered()
     # 메뉴 DLL 이 읽는 꼴: UTF-8, 첫 줄이 바탕 화면의 새 메모, 둘째 줄이 파일 항목,
     # 셋째 줄이 바탕 화면의 새 메모 폴더, 넷째 줄이 클립보드로 새 메모(나중에 생긴 줄이라 뒤).
     assert marker.read_bytes() == (
-        "새 메모 추가\n새 메모에 링크로 넣기\n새 메모 폴더 추가\n클립보드로 새 메모\n"
+        "새 메모 추가\n새 메모에 링크로 추가\n새 메모 폴더 추가\n클립보드로 새 메모\n"
         .encode("utf-8"))
 
     # 화면 언어가 바뀌면 메뉴의 글자도 따라간다.
@@ -395,11 +395,11 @@ def test_store_edition_keeps_the_shell_menu_in_a_file(places, store, no_registry
         "Add New Note\nLink in a New Note\nAdd New Note Folder\nNew note from clipboard\n")
 
     # 옛 버전이 적어 둔 두 줄짜리 파일은 켤 때 네 줄로 고쳐 적는다.
-    marker.write_text("새 메모\n새 메모에 링크로 넣기\n", encoding="utf-8")
-    shell_menu.refresh("새 메모 추가", "새 메모에 링크로 넣기", "새 메모 폴더 추가",
+    marker.write_text("새 메모\n새 메모에 링크로 추가\n", encoding="utf-8")
+    shell_menu.refresh("새 메모 추가", "새 메모에 링크로 추가", "새 메모 폴더 추가",
                        "클립보드로 새 메모")
     assert marker.read_text(encoding="utf-8").splitlines() == [
-        "새 메모 추가", "새 메모에 링크로 넣기", "새 메모 폴더 추가", "클립보드로 새 메모"]
+        "새 메모 추가", "새 메모에 링크로 추가", "새 메모 폴더 추가", "클립보드로 새 메모"]
 
     assert shell_menu.set_registered(False, "새 메모", "")
     assert not marker.exists() and not shell_menu.is_registered()
@@ -475,7 +475,7 @@ def test_store_settings_switch_the_startup_task_and_the_menu(
     dlg._on_accept()
     assert task["state"] == startup_task.ENABLED
     assert (new / shell_menu.MARKER_NAME).read_text(encoding="utf-8") == (
-        "새 메모 추가\n새 메모에 링크로 넣기\n새 메모 폴더 추가\n클립보드로 새 메모\n")
+        "새 메모 추가\n새 메모에 링크로 추가\n새 메모 폴더 추가\n클립보드로 새 메모\n")
     dlg.deleteLater()
 
     again = SettingsDialog(settings, role="host")

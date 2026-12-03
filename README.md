@@ -1,5 +1,5 @@
 <p align="center">
-  <b>한국어</b> | <a href="README.en.md">English</a> | <a href="README.ja.md">日本語</a>
+  <b>한국어</b> | <a href="README.en.md">English</a> | <a href="README.ja.md">日本語</a> | <a href="README.zh-Hans.md">简体中文</a> | <a href="README.zh-Hant.md">繁體中文</a> | <a href="README.es.md">Español</a>
 </p>
 
 <p align="center">
@@ -116,7 +116,7 @@
 - 계산 줄의 결과 넣기, 고른 숫자의 합계와 평균
 - 인쇄와 PDF
 - 프로그램 창에 붙이기(실험 기능)
-- 한국어, 영어, 일본어
+- 한국어, 영어, 일본어, 중국어 간체와 번체, 스페인어
 
 ## 설치
 

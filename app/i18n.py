@@ -12,22 +12,38 @@ from PySide6.QtCore import QLocale
 
 from .locales import TABLES
 
-# 지원 언어(ISO 639-1 코드). 첫 번째가 기준 언어이자 폴백 대상이다.
-SUPPORTED_LANGUAGES = ("ko", "en", "ja")
+# 지원 언어(ISO 639-1 코드, 중국어는 BCP 47 의 글자 체계까지). 첫 번째가 기준 언어이자
+# 폴백 대상이다.
+SUPPORTED_LANGUAGES = ("ko", "en", "ja", "zh-Hans", "zh-Hant", "es")
 DEFAULT_LANGUAGE = SUPPORTED_LANGUAGES[0]
 
 LANGUAGE_NAMES = {
     "ko": "한국어",
     "en": "English",
     "ja": "日本語",
+    "zh-Hans": "简体中文",
+    "zh-Hant": "繁體中文",
+    "es": "Español",
 }
 
 _current = DEFAULT_LANGUAGE
 
 
-def detect_os_language() -> str:
-    code = QLocale.system().name().split("_", 1)[0].lower()
+def language_for_locale(locale: QLocale) -> str:
+    """Windows 의 표시 언어에 맞는 앱 언어. 중국어는 번체 글자를 쓰는 곳(대만, 홍콩,
+    마카오)이면 번체, 아니면 간체다."""
+    code = locale.name().split("_", 1)[0].lower()
+    if code == "zh":
+        traditional = (locale.script() == QLocale.Script.TraditionalHanScript
+                       or locale.territory() in (QLocale.Country.Taiwan,
+                                                 QLocale.Country.HongKong,
+                                                 QLocale.Country.Macao))
+        return "zh-Hant" if traditional else "zh-Hans"
     return code if code in SUPPORTED_LANGUAGES else "en"
+
+
+def detect_os_language() -> str:
+    return language_for_locale(QLocale.system())
 
 
 def resolve_language(saved: str | None) -> str:

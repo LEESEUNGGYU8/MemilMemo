@@ -565,7 +565,7 @@ def test_question_names_what_was_done(qapp):
     assert drafts_dialog.question(new) == "공유 PC와 연결이 끊긴 동안 생성된 내용을 유지할까요?"
     assert drafts_dialog.question(edit) == "공유 PC와 연결이 끊긴 동안 수정된 내용을 유지할까요?"
     assert drafts_dialog.question(new + edit) == (
-        "공유 PC와 연결이 끊긴 동안 생성/수정된 내용을 유지할까요?")
+        "공유 PC와 연결이 끊긴 동안 생성되거나 수정된 내용을 유지할까요?")
 
 
 def test_each_note_is_listed_with_its_first_sentence(qapp):

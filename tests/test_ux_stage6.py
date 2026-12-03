@@ -253,7 +253,7 @@ def test_bulk_delete_skips_notes_being_edited(make_window, monkeypatch):
     assert sorted(c[1] for c in client.of("delete")) == ["a", "c"]
     assert asked == [i18n.t("main.msg_bulk_delete_body", count=2)]
     assert win.told == [("삭제할 수 없음",
-                         "1개는 다른 사람이 편집 중이라 지우지 못했습니다.")]
+                         "1개는 다른 사람이 편집 중이어서 삭제하지 못했습니다.")]
     assert "b" in win._notes
 
 

@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="MemilMemo">
 <meta property="og:description" content="Desktop notes shared across your office PCs. Notes sync inside your local network only, never over the internet.">
-<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/en/hero.png?v=1.1.0">
+<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/en/hero.png?v=1.2.0">
 <meta property="og:url" content="https://leeseunggyu8.github.io/MemilMemo/en/">
 <meta property="og:locale" content="en_US">
 <meta property="og:site_name" content="MemilMemo">
@@ -20,10 +20,13 @@
 <link rel="alternate" hreflang="ko" href="https://leeseunggyu8.github.io/MemilMemo/">
 <link rel="alternate" hreflang="en" href="https://leeseunggyu8.github.io/MemilMemo/en/">
 <link rel="alternate" hreflang="ja" href="https://leeseunggyu8.github.io/MemilMemo/ja/">
+<link rel="alternate" hreflang="zh-Hans" href="https://leeseunggyu8.github.io/MemilMemo/zh-hans/">
+<link rel="alternate" hreflang="zh-Hant" href="https://leeseunggyu8.github.io/MemilMemo/zh-hant/">
+<link rel="alternate" hreflang="es" href="https://leeseunggyu8.github.io/MemilMemo/es/">
 <link rel="alternate" hreflang="x-default" href="https://leeseunggyu8.github.io/MemilMemo/en/">
 <link rel="icon" type="image/png" href="../images/icon-64.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
-<!-- The look is shared by the three language pages: assets/site.css. -->
+<!-- The look is shared by every language page: assets/site.css. -->
 <link rel="stylesheet" href="../assets/site.css">
 <script>document.documentElement.classList.add("js");</script>
 <!-- 검색 엔진이 읽는 앱 정보(schema.org). 그림 주소의 ?v= 는 위의 og:image 와 같이 바꾼다. -->
@@ -34,7 +37,9 @@
   "name": "MemilMemo",
   "alternateName": [
     "메밀메모",
-    "メミメモ"
+    "メミメモ",
+    "荞麦便签",
+    "蕎麥便利貼"
   ],
   "description": "Desktop notes shared across your office PCs. Notes sync inside your local network only, never over the internet.",
   "url": "https://leeseunggyu8.github.io/MemilMemo/en/",
@@ -42,7 +47,7 @@
   "applicationCategory": "BusinessApplication",
   "operatingSystem": "Windows 10, Windows 11",
   "image": "https://leeseunggyu8.github.io/MemilMemo/images/icon.png",
-  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/en/hero.png?v=1.1.0",
+  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/en/hero.png?v=1.2.0",
   "downloadUrl": "https://github.com/LEESEUNGGYU8/MemilMemo/releases/latest/download/MemilMemo-Setup.exe",
   "installUrl": "https://apps.microsoft.com/detail/9MVF2H21PKRJ",
   "offers": {
@@ -89,6 +94,9 @@
         <a href="../" lang="ko" hreflang="ko">한국어</a>
         <a href="./" lang="en" hreflang="en" aria-current="true">English</a>
         <a href="../ja/" lang="ja" hreflang="ja">日本語</a>
+        <a href="../zh-hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+        <a href="../zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a>
+        <a href="../es/" lang="es" hreflang="es">Español</a>
       </nav>
     </header>
 
@@ -111,7 +119,7 @@
         <div class="vis">
           <!-- assets/scene.js draws the moving scene here. Its text is at the bottom of this file. -->
           <figure class="shot" id="scene" role="img" aria-label="Two PCs using the same notes together, then one desktop where notes fold into slips and icons, dock to the screen edge, and drop into a folder">
-            <noscript><img src="../images/en/hero.png?v=1.1.0" width="1600" height="790" alt="Notes on the desktop and the main window"></noscript>
+            <noscript><img src="../images/en/hero.png?v=1.2.0" width="1600" height="790" alt="Notes on the desktop and the main window"></noscript>
           </figure>
           <ol class="trail" id="trail" aria-hidden="true">
             <li>Sharing</li>
@@ -156,7 +164,7 @@
             <h3>Real-time edit history and restore</h3>
             <p>Shows who is editing a note, and restores any earlier point from the edit history.</p>
           </div>
-          <figure class="shot"><img src="../images/en/together.png?v=1.1.0" width="1700" height="700" loading="lazy" alt="The Participants window, the Edit history window, and a note someone else is editing"></figure>
+          <figure class="shot"><img src="../images/en/together.png?v=1.2.0" width="1700" height="700" loading="lazy" alt="The Participants window, the Edit history window, and a note someone else is editing"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -164,7 +172,7 @@
             <h3>Notices, read receipts, and @mentions</h3>
             <p>Make any note a notice to see who has read it, and mention participants.</p>
           </div>
-          <figure class="shot"><img src="../images/en/notice.png?v=1.1.0" width="1272" height="704" loading="lazy" alt="A notice pinned at the top of the list, the list of readers, and an @mention alert"></figure>
+          <figure class="shot"><img src="../images/en/notice.png?v=1.2.0" width="1272" height="704" loading="lazy" alt="A notice pinned at the top of the list, the list of readers, and an @mention alert"></figure>
         </div>
 
         <div class="feature reveal">
@@ -172,7 +180,7 @@
             <h3>Reminders and scheduled unchecking</h3>
             <p>Set a reminder on a note to remind the people you choose at a set time and interval.</p>
           </div>
-          <figure class="shot"><img src="../images/en/reminders.png?v=1.1.0" width="1440" height="647" loading="lazy" alt="A note's reminder window, a reminder alert in the screen corner, and a note with a bell"></figure>
+          <figure class="shot"><img src="../images/en/reminders.png?v=1.2.0" width="1440" height="647" loading="lazy" alt="A note's reminder window, a reminder alert in the screen corner, and a note with a bell"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -180,7 +188,7 @@
             <h3>To-do lists and formatting</h3>
             <p>Supports checkboxes, bullets, text color, highlighting, images, and tables.</p>
           </div>
-          <figure class="shot"><img src="../images/en/editing.png?v=1.1.0" width="1480" height="680" loading="lazy" alt="A note being edited, the formatting menus, and the image viewer"></figure>
+          <figure class="shot"><img src="../images/en/editing.png?v=1.2.0" width="1480" height="680" loading="lazy" alt="A note being edited, the formatting menus, and the image viewer"></figure>
         </div>
 
         <div class="feature reveal">
@@ -188,7 +196,7 @@
             <h3>Widgets inside notes</h3>
             <p>Create a variety of widgets inside a note and use them together.</p>
           </div>
-          <figure class="shot"><img src="../images/en/widgets.png?v=1.1.0" width="1244" height="630" loading="lazy" alt="Notes with a poll, a calendar, and a chart widget"></figure>
+          <figure class="shot"><img src="../images/en/widgets.png?v=1.2.0" width="1244" height="630" loading="lazy" alt="Notes with a poll, a calendar, and a chart widget"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -196,7 +204,7 @@
             <h3>Shortcut links to files and folders</h3>
             <p>Put files and folders from a shared folder into a note as links, each marked with an icon for its type.</p>
           </div>
-          <figure class="shot"><img src="../images/en/links.png?v=1.1.0" width="1120" height="470" loading="lazy" alt="A note with links marked by file type icons, and the link window"></figure>
+          <figure class="shot"><img src="../images/en/links.png?v=1.2.0" width="1120" height="470" loading="lazy" alt="A note with links marked by file type icons, and the link window"></figure>
         </div>
 
         <div class="feature reveal">
@@ -204,7 +212,7 @@
             <h3>Folding notes and docking to the screen edge</h3>
             <p>Fold a note into a slip or an icon, and drag it to the screen edge to dock it as a tab. Unfold it and it returns to where it was.</p>
           </div>
-          <figure class="shot"><img src="../images/en/fold.gif?v=1.1.0" width="560" height="380" loading="lazy" alt="A note folding into a slip and docking to the screen edge as a tab"></figure>
+          <figure class="shot"><img src="../images/en/fold.gif?v=1.2.0" width="560" height="380" loading="lazy" alt="A note folding into a slip and docking to the screen edge as a tab"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -212,7 +220,7 @@
             <h3>Folding into desktop icons</h3>
             <p>Notes and folders folded into icons line up with your other desktop icons, at the same size and spacing.</p>
           </div>
-          <figure class="shot"><img src="../images/en/desktop-icons.png?v=1.1.0" width="1328" height="656" loading="lazy" alt="Note icons and folder icons at the same size beside the This PC, Recycle Bin and Network icons, with an open note next to them"></figure>
+          <figure class="shot"><img src="../images/en/desktop-icons.png?v=1.2.0" width="1328" height="656" loading="lazy" alt="Note icons and folder icons at the same size beside the This PC, Recycle Bin and Network icons, with an open note next to them"></figure>
         </div>
 
         <dl class="more">
@@ -224,7 +232,7 @@
           <div class="reveal" style="--d:.1s"><dt>Calculations and totals</dt><dd>Fills in the result of a line ending in &quot;=&quot;, and shows the total and average of selected numbers.</dd></div>
           <div class="reveal"><dt>Print and PDF</dt><dd>Preview before printing, or save as a PDF.</dd></div>
           <div class="reveal" style="--d:.05s"><dt>Automatic backup and restore</dt><dd>Backs up on the schedule you set, and restores from a backup.</dd></div>
-          <div class="reveal" style="--d:.1s"><dt>Languages</dt><dd>The app is available in Korean, English, and Japanese.</dd></div>
+          <div class="reveal" style="--d:.1s"><dt>Languages</dt><dd>The app is available in Korean, English, Japanese, Simplified and Traditional Chinese, and Spanish.</dd></div>
         </dl>
       </section>
 

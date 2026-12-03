@@ -896,6 +896,15 @@ def _paint_marquee_tint(p: QPainter, tint: QRectF | None) -> None:
     p.restore()
 
 
+def _inside_cell(rect: QRectF, cell: QRectF, pen: float) -> QRectF:
+    """그림 귀퉁이에 얹는 배지가 칸 밖으로 나가 잘리지 않게 칸 안으로 들인다(테두리
+    선의 반까지 넣어 센다). 아이콘 창은 칸 크기여서 칸 밖은 그려지지 않는다."""
+    area = cell.adjusted(pen / 2.0, pen / 2.0, -pen / 2.0, -pen / 2.0)
+    dx = max(0.0, area.left() - rect.left()) or -max(0.0, rect.right() - area.right())
+    dy = max(0.0, area.top() - rect.top()) or -max(0.0, rect.bottom() - area.bottom())
+    return rect.translated(dx, dy)
+
+
 def paint_icon(p: QPainter, cell: QRectF, color: str, title: str, *,
                private: bool = False, hover: bool = False,
                font: QFont | None = None,
@@ -928,7 +937,8 @@ def paint_icon(p: QPainter, cell: QRectF, color: str, title: str, *,
         fm = QFontMetricsF(f)
         height = 16.0 * k
         w = fm.horizontalAdvance(progress) + 10.0 * k
-        badge = QRectF(glyph.right() - w + 6.0 * k, glyph.bottom() - 12.0 * k, w, height)
+        badge = _inside_cell(QRectF(glyph.right() - w + 6.0 * k, glyph.bottom() - 12.0 * k,
+                                    w, height), cell, 1.2)
         p.setPen(QPen(QColor("#374151"), 1.2))
         p.setBrush(QColor("#FFFFFF"))
         p.drawRoundedRect(badge, height / 2.0, height / 2.0)
@@ -938,7 +948,8 @@ def paint_icon(p: QPainter, cell: QRectF, color: str, title: str, *,
     if bell and glyph.width() >= 24:
         k = max(0.75, min(2.2, glyph.width() / ICON_DEFAULT))
         d = 16.0 * k
-        dot = QRectF(glyph.left() - 5.0 * k, glyph.top() - 4.0 * k, d, d)
+        dot = _inside_cell(QRectF(glyph.left() - 5.0 * k, glyph.top() - 4.0 * k, d, d),
+                           cell, 1.2)
         p.setPen(QPen(QColor("#374151"), 1.2))
         p.setBrush(QColor("#FFFFFF"))
         p.drawEllipse(dot)
@@ -978,8 +989,8 @@ def paint_folder_icon(p: QPainter, cell: QRectF, color: str, name: str, *,
         fm = QFontMetricsF(f)
         height = 17.0 * k
         w = max(height, fm.horizontalAdvance(text) + 9.0 * k)
-        badge = QRectF(glyph.right() - w + 5.0 * k, glyph.bottom() - 13.0 * k,
-                       w, height)
+        badge = _inside_cell(QRectF(glyph.right() - w + 5.0 * k, glyph.bottom() - 13.0 * k,
+                                    w, height), cell, 1.4)
         p.setPen(QPen(QColor("#FFFFFF"), 1.4))
         p.setBrush(QColor("#374151"))
         p.drawRoundedRect(badge, height / 2.0, height / 2.0)

@@ -37,10 +37,11 @@ from PySide6.QtWidgets import (
 
 from .. import i18n
 from .. import reminders as rm
+from ..widgets import holidays
 from . import window_frame
 from . import edit_menu
 from .icons import svg_icon
-from .theme import refresh_style
+from .theme import check_qss, refresh_style
 
 _WIDTH = 380
 REMIND, RESET = "remind", "reset"
@@ -154,7 +155,8 @@ def lead_name(minutes: int) -> str:
 # ── 달력과 시각 판 ──
 
 class _MonthGrid(QWidget):
-    """한 달 칸. 일요일부터 여섯 줄이다. 누르거나 Enter 로 고른다."""
+    """한 달 칸. 여섯 줄이고, 일요일부터 시작한다. 새 달력과 같은 지역(Windows 지역,
+    없으면 앱 언어)이 중국 본토나 스페인이면 월요일부터다. 누르거나 Enter 로 고른다."""
 
     picked = Signal(object)
     monthChanged = Signal()
@@ -170,6 +172,8 @@ class _MonthGrid(QWidget):
         self.minimum = minimum
         self.cursor = selected
         self.month = selected.replace(day=1)
+        self.monday = holidays.week_starts_monday(
+            holidays.default_country(i18n.current_language()))
         self._hover: date | None = None
         self._keys = False
         self.setFixedSize(7 * self.CELL, self.HEAD + 6 * self.CELL)
@@ -179,7 +183,8 @@ class _MonthGrid(QWidget):
         self.setAccessibleName(i18n.t("reminder.a11y_date"))
 
     def first_cell(self) -> date:
-        return self.month - timedelta(days=(self.month.weekday() + 1) % 7)
+        back = self.month.weekday() if self.monday else (self.month.weekday() + 1) % 7
+        return self.month - timedelta(days=back)
 
     def day_at(self, x: float, y: float) -> date | None:
         if y < self.HEAD:
@@ -217,7 +222,8 @@ class _MonthGrid(QWidget):
         font.setPixelSize(11)
         p.setFont(font)
         names = _names("reminder.weekdays")       # 월 … 일
-        for col, wd in enumerate((6, 0, 1, 2, 3, 4, 5)):
+        order = (0, 1, 2, 3, 4, 5, 6) if self.monday else (6, 0, 1, 2, 3, 4, 5)
+        for col, wd in enumerate(order):
             p.setPen(QColor(_RED if wd == 6 else "#707070"))
             p.drawText(QRectF(col * self.CELL, 0, self.CELL, self.HEAD), Qt.AlignCenter,
                        names[wd])
@@ -752,6 +758,8 @@ class ReminderDialog(QDialog):
             r.toggled.connect(self._refresh)
         self._ready = True
         self._refresh()
+        # 매월 기준의 고르기 단추는 운영체제의 강조색(파랑)이 아니라 앱의 먹색 모양(DESIGN.md).
+        self.setStyleSheet(check_qss())
         window_frame.install(self, window_frame.DIALOG)
 
     # ── 안쪽 ──
@@ -776,8 +784,11 @@ class ReminderDialog(QDialog):
         b.setAutoDefault(False)
         b.setCursor(Qt.PointingHandCursor)
         b.setProperty("secondary", True)
+        # 알약 모양은 막대 손잡이와 스위치에만 쓴다(DESIGN.md '모양'). 누르면 바로 정하는
+        # 빠른 선택은 단추와 같은 8px, 켜고 끄는 요일과 받는 사람은 6px 로 나눈다.
+        radius = 6 if checkable else 8
         b.setStyleSheet(
-            "QPushButton { min-height: 26px; padding: 0 10px; border-radius: 13px; }"
+            f"QPushButton {{ min-height: 26px; padding: 0 10px; border-radius: {radius}px; }}"
             "QPushButton:checked { background: #1F1F1F; color: #FFFFFF; border-color: #1F1F1F; }")
         refresh_style(b)
         return b

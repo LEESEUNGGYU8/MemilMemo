@@ -308,7 +308,7 @@ def test_calendar_editor_moves_months_and_toggles_packs(qapp):
     day = ed.find_hit(local="day", date=date(2026, 10, 20))
     assert not ed.press(*day.center())                    # 날을 눌러도 아무것도 하지 않는다
     items = ed.kind.context_actions(ed, *day.center())
-    assert items[0] == ("쉬는 날로 정하기",
+    assert items[0] == ("쉬는 날로 설정",
                         {"op": "add_day_off", "date": "2026-10-20", "label": ""}, None)
     assert ("일본", {"op": "set_country", "country": "JP"}, False) in items
     assert ("한국", {"op": "set_country", "country": "KR"}, True) in items
@@ -325,6 +325,68 @@ def test_calendar_keeps_one_height_and_notes_a_missing_table(qapp):
     heights = {kind.measure(data, 300, widgets.Ctx(today=date(2026, m, 1))) for m in (2, 9, 11)}
     assert len(heights) == 1                    # 달을 넘겨도 위젯 크기가 그대로다
     assert kind._missing(data, date(2040, 9, 1)) and not kind._missing(data, date(2026, 9, 1))
+
+
+def _day_ink(country: str, day: date) -> str:
+    """달력 칸 글자의 가장 짙은 색이 먹색, 빨강, 토요일 색 가운데 무엇인지."""
+    from PySide6.QtGui import QPainter
+    from app.widgets import draw
+    kind = cal.CALENDAR
+    data = kind.new_data(ME, country=country)
+    ctx = widgets.Ctx(ME, date(2026, 6, 15), "#FFFFFF", True, {"month": day.replace(day=1)})
+    height = kind.measure(data, 300, ctx)
+    img = QImage(300, height, QImage.Format_ARGB32)
+    img.fill(QColor("#FFFFFF"))
+    p = QPainter(img)
+    hits = draw.paint_widget(kind, p, data, 300, height, ctx)
+    p.end()
+    cell = next(h for h in hits if h.action.get("local") == "day" and h.action["date"] == day)
+    pixels = [img.pixelColor(x, y) for x in range(int(cell.x), int(cell.x + cell.w))
+              for y in range(int(cell.y), int(cell.y + cell.h))]
+    c = min(pixels, key=lambda c: c.lightness())
+    # 가장자리 다듬기에 따라 값이 조금씩 달라서 색의 갈래로 본다.
+    if c.red() - c.blue() > 80:
+        return "red"
+    if c.blue() - c.red() > 40:
+        return "saturday"
+    return "ink" if max(c.red(), c.green(), c.blue()) < 80 else c.name()
+
+
+def test_calendar_draws_make_up_workdays_in_ink(qapp):
+    # 중국 본토의 2026-02-14(토)는 일하는 날이라 검은 글자, 한국은 토요일 색.
+    assert _day_ink("CN", date(2026, 2, 14)) == "ink"
+    assert _day_ink("KR", date(2026, 2, 14)) == "saturday"
+    assert _day_ink("CN", date(2026, 2, 17)) == "red"          # 春节
+    events = cal.month_events(cal.CALENDAR.new_data(ME, country="CN"), date(2026, 2, 1),
+                              "zh-Hans")
+    assert (date(2026, 2, 14), cal.WORKDAY, "调休上班") in events
+    assert (date(2026, 2, 28), cal.WORKDAY, "调休上班") in events
+
+
+def _day_cells(country: str, month: date) -> dict[date, tuple[float, float]]:
+    """달력 칸의 날짜별 왼쪽 위 자리."""
+    from PySide6.QtGui import QPainter
+    from app.widgets import draw
+    kind = cal.CALENDAR
+    data = kind.new_data(ME, country=country)
+    ctx = widgets.Ctx(ME, date(2026, 6, 15), "#FFFFFF", True, {"month": month})
+    height = kind.measure(data, 300, ctx)
+    img = QImage(300, height, QImage.Format_ARGB32)
+    p = QPainter(img)
+    hits = draw.paint_widget(kind, p, data, 300, height, ctx)
+    p.end()
+    return {h.action["date"]: (h.x, h.y) for h in hits if h.action.get("local") == "day"}
+
+
+def test_calendars_in_china_and_spain_start_on_monday(qapp):
+    # 맨 왼쪽 칸에 놓인 날의 요일(0 이 월요일, 6 이 일요일).
+    for country, weekday in (("CN", 0), ("ES", 0), ("KR", 6), ("MX", 6), ("TW", 6)):
+        cells = _day_cells(country, date(2026, 12, 1))
+        left = min(x for x, _y in cells.values())
+        assert {d.weekday() for d, (x, _y) in cells.items() if x == left} == {weekday}, country
+    # 월요일부터 놓아도 일요일은 빨강, 토요일은 토요일 색이다.
+    assert _day_ink("CN", date(2026, 12, 6)) == "red"
+    assert _day_ink("ES", date(2026, 12, 5)) == "saturday"
 
 
 def test_graph_shape_is_in_the_menu_and_an_empty_graph_asks_for_data(qapp):
@@ -376,9 +438,9 @@ def test_an_editor_without_a_viewer_sends_nothing(qapp):
 
 # ── 문구 ──
 
-def test_texts_have_three_languages_and_follow_the_copy_rules():
+def test_texts_have_every_language_and_follow_the_copy_rules():
     for key, row in texts.all_texts().items():
-        assert len(row) == 3 and all(row), key
+        assert len(row) == len(texts.LANGS) and all(row), key
         assert all("\u00b7" not in t for t in row), key           # 가운뎃점 구분자를 쓰지 않는다
     for err in widgets.ERRORS:
         assert texts.tr("err." + err) != "err." + err

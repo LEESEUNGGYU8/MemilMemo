@@ -2,7 +2,7 @@
 
 소개 페이지와 스토어 그림에 나오는 메모, 폴더, 사람 이름, 그림 속 글자다.
 ``capture_screenshots.py`` 가 ``--lang`` 에 맞는 것을 골라 데모 데이터를 만든다.
-세 언어의 모양(항목 수, 순서)은 같아야 한다."""
+여섯 언어의 모양(항목 수, 순서)은 같아야 한다."""
 from __future__ import annotations
 
 DEMO = {
@@ -261,6 +261,280 @@ DEMO = {
         "faces": ("週次ミーティング", "やること", "ランチの注文"),
         "search": ("注文", "ない言葉"),
         "quote_file": "C:\\Users\\Public\\Documents\\見積書.xlsx",
+    },
+    "zh-Hans": {
+        # 나, 함께 쓰는 두 사람, 예전에 접속했던 사람
+        "people": ("王芳", "李明", "张静", "刘洋"),
+        "folders": ("工作", "门店改造", "个人"),
+        "meeting": {
+            "title": "周例会记录",
+            "items": ("新客户的报价周五前回复",
+                      "确定仓库盘点日期",
+                      "快递截单时间改为下午4点"),
+            "next": "下次例会定在25日上午10点",
+            # (지금 글, 고치기 전 글)
+            "edit": ("改为下午4点", "下午3点"),
+        },
+        "todo": {
+            "title": "本周待办",
+            "items": ("开发票", "打印快递面单", "整理送货单",
+                      "订购打印机硒鼓", "预订周五聚餐的餐厅"),
+            "edit": ("预订周五聚餐的餐厅", "找找聚餐的地方"),
+        },
+        "plan": {
+            "title": "门店布局方案",
+            "text1": "方案是把入口处的促销台加宽一格。",
+            "text2": "周末客流是平时的两倍，收银台前的通道要留出来。",
+            "entrance": "入口",
+            "blocks": ("收银台", "货架 A", "货架 B", "新品", "促销台", "仓库"),
+            "chart": "每日客流",
+            "days": ("周一", "周二", "周三", "周四", "周五", "周六", "周日"),
+        },
+        "info": {
+            "title": "办公室信息",
+            # (경로, 보이는 글, 폴더인가)
+            "links": (("\\\\NAS\\工作", "工作共享文件夹", True),
+                      ("\\\\NAS\\工作\\通讯录.xlsx", "紧急联系人", False),
+                      ("\\\\NAS\\工作\\制度\\员工手册.pdf", "员工手册", False),
+                      ("\\\\NAS\\工作\\表格\\请假单.docx", "请假单模板", False)),
+            "web": "打印机管理页面",
+            # (앞, 형광펜을 칠한 부분, 뒤)
+            "room": ("会议室预约请写在", "这张便签上", "。"),
+        },
+        "me": {
+            "title": "个人备忘",
+            "items": ("牙科预约 周四6点半", "挑妈妈的生日礼物", "车险续保"),
+        },
+        "lunch": {
+            "title": "午饭订餐",
+            "items": ("黄焖鸡米饭 2（王芳、张静）", "宫保鸡丁饭 1（李明）"),
+            "note": "11点40分统一下单",
+            "history": "午饭订餐\n黄焖鸡米饭 2\n宫保鸡丁饭 1",
+        },
+        "closing": {
+            "title": "月底结账核对",
+            "items": ("核对销售汇总", "整理应收款清单", "保存盘点表"),
+        },
+        "reply": {
+            "title": "客服回复话术",
+            "text1": ("您好，您咨询的商品今天下午4点前付款即可当天发货，"
+                      "偏远地区会多1到2天。"),
+            "text2": "退换货请在签收后7天内申请。",
+            "underlined": "非质量问题退换货，来回运费由买家承担。",
+        },
+        # 공지로 올린 메모. ask 의 {a}, {b} 에는 '@이름' 이 들어간다.
+        "notice": {
+            "title": "办公室通知",
+            "items": ("12月1日起启用新门禁卡",
+                      "周五下午3点消防检查"),
+            "ask": "{a} {b} 请看一下会议室预约表",
+        },
+        # 위젯이 든 메모: 투표와 D-day. text 의 {me} 에는 '@이름' 이 들어간다.
+        "party": {
+            "title": "周五聚餐",
+            "text": "{me} 投票结束后麻烦订个位子",
+            "question": "聚餐吃什么",
+            "options": ("烤肉", "日料", "火锅"),
+            "dday": "聚餐",
+        },
+        # 그래프가 든 메모
+        "sales": {
+            "title": "月度销售额",
+            "chart": "销售额（千元）",
+            "labels": ("8月", "9月", "10月", "11月"),
+            "series": ("今年", "去年"),
+            "text": "11月受促销台带动，同比增长14%。",
+        },
+        # 접힌 모양 그림에 적는 짧은 제목: 쪽지, 가장자리 탭, 아이콘
+        "faces": ("周例会", "待办", "午饭订餐"),
+        "search": ("订", "找不到的词"),
+        "quote_file": "C:\\Users\\Public\\Documents\\报价单.xlsx",
+    },
+    "zh-Hant": {
+        # 나, 함께 쓰는 두 사람, 예전에 접속했던 사람
+        "people": ("陳怡君", "林志豪", "黃雅婷", "張宇翔"),
+        "folders": ("工作", "門市改裝", "個人"),
+        "meeting": {
+            "title": "週會紀錄",
+            "items": ("新客戶報價週五前回覆",
+                      "確認倉庫盤點日期",
+                      "宅配收件截止改為下午4點"),
+            "next": "下次週會 25日上午10點",
+            # (지금 글, 고치기 전 글)
+            "edit": ("改為下午4點", "下午3點"),
+        },
+        "todo": {
+            "title": "本週待辦",
+            "items": ("開發票", "列印宅配單", "整理出貨單",
+                      "訂購印表機碳粉匣", "預訂週五聚餐餐廳"),
+            "edit": ("預訂週五聚餐餐廳", "找聚餐的餐廳"),
+        },
+        "plan": {
+            "title": "門市配置草案",
+            "text1": "這版是把入口旁的促銷區再加寬一格。",
+            "text2": "週末來客數是平日的兩倍，收銀台前的走道要淨空。",
+            "entrance": "入口",
+            "blocks": ("收銀台", "貨架 A", "貨架 B", "新品", "促銷區", "倉庫"),
+            "chart": "每日來客數",
+            "days": ("週一", "週二", "週三", "週四", "週五", "週六", "週日"),
+        },
+        "info": {
+            "title": "辦公室資訊",
+            # (경로, 보이는 글, 폴더인가)
+            "links": (("\\\\NAS\\工作", "工作共用資料夾", True),
+                      ("\\\\NAS\\工作\\通訊錄.xlsx", "緊急聯絡人", False),
+                      ("\\\\NAS\\工作\\規章\\工作規則.pdf", "工作規則", False),
+                      ("\\\\NAS\\工作\\表單\\請假單.docx", "請假單範本", False)),
+            "web": "印表機管理頁面",
+            # (앞, 형광펜을 칠한 부분, 뒤)
+            "room": ("會議室預約請寫在", "這張便利貼上", "。"),
+        },
+        "me": {
+            "title": "個人備忘",
+            "items": ("牙醫預約 週四6點半", "挑媽媽的生日禮物", "汽車保險續保"),
+        },
+        "lunch": {
+            "title": "中午訂便當",
+            "items": ("雞腿便當 2（陳怡君、黃雅婷）", "排骨便當 1（林志豪）"),
+            "note": "11:40 統一訂餐",
+            "history": "中午訂便當\n雞腿便當 2\n排骨便當 1",
+        },
+        "closing": {
+            "title": "月底結帳清單",
+            "items": ("核對營業額", "整理應收帳款", "保存盤點表"),
+        },
+        "reply": {
+            "title": "客服回覆範本",
+            "text1": ("您好，詢問的商品於今天下午4點前完成付款即可當日出貨，"
+                      "離島地區需多1到2天。"),
+            "text2": "退換貨請於收到商品後7天內申請。",
+            "underlined": "因個人因素換貨，來回運費需自行負擔。",
+        },
+        # 공지로 올린 메모. ask 의 {a}, {b} 에는 '@이름' 이 들어간다.
+        "notice": {
+            "title": "辦公室公告",
+            "items": ("12月1日起改用新門禁卡",
+                      "週五下午3點消防檢查"),
+            "ask": "{a} {b} 請確認一下會議室預約表",
+        },
+        # 위젯이 든 메모: 투표와 D-day. text 의 {me} 에는 '@이름' 이 들어간다.
+        "party": {
+            "title": "週五聚餐",
+            "text": "{me} 投票結束後麻煩幫忙訂位",
+            "question": "聚餐吃什麼",
+            "options": ("燒肉", "火鍋", "熱炒"),
+            "dday": "聚餐",
+        },
+        # 그래프가 든 메모
+        "sales": {
+            "title": "每月營業額",
+            "chart": "營業額（千元）",
+            "labels": ("8月", "9月", "10月", "11月"),
+            "series": ("今年", "去年"),
+            "text": "11月靠促銷區帶動，比去年同期成長14%。",
+        },
+        # 접힌 모양 그림에 적는 짧은 제목: 쪽지, 가장자리 탭, 아이콘
+        "faces": ("週會", "待辦", "中午訂便當"),
+        "search": ("訂", "找不到的詞"),
+        "quote_file": "C:\\Users\\Public\\Documents\\報價單.xlsx",
+    },
+    "es": {
+        # 나, 함께 쓰는 두 사람, 예전에 접속했던 사람
+        "people": ("Lucía", "Javier", "Sofía", "Diego"),
+        "folders": ("Trabajo", "Reformas", "Personal"),
+        "meeting": {
+            "title": "Reunión semanal",
+            # 메모 폭에 한 줄씩 들어가는 길이(바탕화면 장면에서 메모가 넘치지 않게).
+            "items": ("Enviar cotización el viernes",
+                      "Fijar fecha de inventario",
+                      "Corte de envíos a las 16:00"),
+            "next": "Próxima reunión el día 25 a las 10:00",
+            # (지금 글, 고치기 전 글)
+            "edit": ("a las 16:00", "a las 15:00"),
+        },
+        "todo": {
+            "title": "Tareas de esta semana",
+            "items": ("Emitir facturas", "Imprimir etiquetas de envío",
+                      "Ordenar comprobantes", "Hacer pedido de tóner",
+                      "Reservar cena del viernes"),
+            "edit": ("Reservar cena del viernes",
+                     "Buscar restaurante para la cena"),
+        },
+        "plan": {
+            "title": "Propuesta de distribución",
+            "text1": "La propuesta amplía un módulo la zona de promociones de la entrada.",
+            "text2": ("El fin de semana viene el doble de clientes, así que dejamos "
+                      "libre el pasillo de la caja."),
+            "entrance": "Entrada",
+            "blocks": ("Caja", "Estante A", "Estante B", "Novedades", "Promociones",
+                       "Almacén"),
+            "chart": "Visitas por día",
+            "days": ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"),
+        },
+        "info": {
+            "title": "Datos de la oficina",
+            # (경로, 보이는 글, 폴더인가)
+            "links": (("\\\\NAS\\Trabajo", "Carpeta compartida", True),
+                      ("\\\\NAS\\Trabajo\\Contactos.xlsx", "Contactos de emergencia", False),
+                      ("\\\\NAS\\Trabajo\\Normativa\\ReglamentoInterno.pdf",
+                       "Reglamento interno", False),
+                      ("\\\\NAS\\Trabajo\\Formularios\\SolicitudVacaciones.docx",
+                       "Formulario de vacaciones", False)),
+            "web": "Panel de la impresora",
+            # (앞, 형광펜을 칠한 부분, 뒤)
+            "room": ("Para reservar la sala, escribe ",
+                     "tu nombre y la hora en esta nota", "."),
+        },
+        "me": {
+            "title": "Personal",
+            "items": ("Dentista el jueves a las 18:30", "Regalo de cumpleaños de mamá",
+                      "Renovar el seguro del coche"),
+        },
+        "lunch": {
+            "title": "Pedido de comida",
+            "items": ("Ensalada César 2 (Lucía, Sofía)", "Pasta boloñesa 1 (Javier)"),
+            "note": "Hago el pedido a las 13:30",
+            "history": "Pedido de comida\nEnsalada César 2\nPasta boloñesa 1",
+        },
+        "closing": {
+            "title": "Cierre de mes",
+            "items": ("Cuadrar el total de ventas", "Listar cobros pendientes",
+                      "Archivar la hoja de inventario"),
+        },
+        "reply": {
+            "title": "Plantilla de respuesta",
+            "text1": ("Hola. Los pedidos pagados hoy antes de las 16:00 se envían el mismo "
+                      "día. Las zonas alejadas pueden tardar uno o dos días más."),
+            "text2": "Solicite cambios y devoluciones en los 14 días siguientes a la entrega. ",
+            "underlined": "Si cambia de opinión, el envío de la devolución corre por su cuenta.",
+        },
+        # 공지로 올린 메모. ask 의 {a}, {b} 에는 '@이름' 이 들어간다.
+        "notice": {
+            "title": "Avisos de la oficina",
+            "items": ("Nuevas tarjetas de acceso desde el 1 de diciembre",
+                      "Revisión de extintores el viernes a las 15:00"),
+            "ask": "{a} {b} por favor, revisar la agenda de la sala de reuniones",
+        },
+        # 위젯이 든 메모: 투표와 D-day. text 의 {me} 에는 '@이름' 이 들어간다.
+        "party": {
+            "title": "Cena del viernes",
+            "text": "{me} cuando cierre la votación, ¿reservas mesa?",
+            "question": "¿Qué cenamos?",
+            "options": ("Parrillada", "Sushi", "Comida china"),
+            "dday": "Cena del equipo",
+        },
+        # 그래프가 든 메모
+        "sales": {
+            "title": "Ventas mensuales",
+            "chart": "Ventas (miles)",
+            "labels": ("Ago", "Sep", "Oct", "Nov"),
+            "series": ("Este año", "Año pasado"),
+            "text": "Noviembre sube un 14% sobre el año pasado gracias a las promociones.",
+        },
+        # 접힌 모양 그림에 적는 짧은 제목: 쪽지, 가장자리 탭, 아이콘
+        "faces": ("Reunión semanal", "Tareas", "Pedido de comida"),
+        "search": ("pedido", "texto inexistente"),
+        "quote_file": "C:\\Users\\Public\\Documents\\Cotización.xlsx",
     },
 }
 

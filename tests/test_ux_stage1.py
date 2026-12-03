@@ -146,7 +146,7 @@ def test_connection_state_is_always_shown(window):
 def test_new_note_is_refused_with_a_reason_while_offline(window):
     window._create_note("#FFE066")                    # 아직 붙기 전
     assert window._client.created == []
-    assert "만들 수 없습니다" in window._status.currentMessage()
+    assert "추가할 수 없습니다" in window._status.currentMessage()
     window._client.connectionChanged.emit(True)
     window._create_note("#FFE066")
     assert len(window._client.created) == 1

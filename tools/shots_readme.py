@@ -40,7 +40,7 @@ from PySide6.QtGui import (
     QPen,
     QPixmap,
 )
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QScrollArea, QWidget
 
 from app import i18n
 from app.ui import note_fold as nf
@@ -79,6 +79,30 @@ LABELS = {
         "face_slip": "付箋", "face_icon": "アイコン",
         "face_folder_closed": "折りたたんだフォルダー",
         "face_folder_open": "開いたフォルダー", "face_tab": "端のタブ",
+    },
+    "zh-Hans": {
+        "step_open": "展开的便签", "step_fold": "折叠",
+        "step_slip": "折叠成纸条", "step_tab": "停靠在边缘",
+        "step_peek": "鼠标悬停显示标题",
+        "face_slip": "纸条", "face_icon": "图标",
+        "face_folder_closed": "折叠的文件夹", "face_folder_open": "展开的文件夹",
+        "face_tab": "边缘便签",
+    },
+    "zh-Hant": {
+        "step_open": "展開的便利貼", "step_fold": "摺疊",
+        "step_slip": "摺疊成紙條", "step_tab": "停靠在邊緣",
+        "step_peek": "滑鼠移到上方顯示標題",
+        "face_slip": "紙條", "face_icon": "圖示",
+        "face_folder_closed": "摺疊的資料夾", "face_folder_open": "展開的資料夾",
+        "face_tab": "邊緣便利貼",
+    },
+    "es": {
+        "step_open": "Nota abierta", "step_fold": "Plegando",
+        "step_slip": "Pestaña plegada", "step_tab": "Nota en el borde",
+        "step_peek": "Al pasar el mouse",
+        "face_slip": "Pestaña", "face_icon": "Icono",
+        "face_folder_closed": "Carpeta plegada", "face_folder_open": "Carpeta abierta",
+        "face_tab": "Nota en el borde",
     },
 }
 
@@ -276,8 +300,9 @@ def _hero(window, harness) -> None:
     reply, lunch, deploy = st["n_reply"], st["n_lunch"], st["n_deploy"]
     info = st["n_info"]
     homes = {w: w.geometry() for w in (reply, lunch, deploy, info)}
-    # 사무실 정보의 마지막 줄까지 보이게 한다(반쯤 잘린 줄이 남지 않게).
-    info.resize(300, 300)
+    # 사무실 정보의 마지막 줄까지 보이게 한다(반쯤 잘린 줄이 남지 않게). 중국어 글꼴은 줄이
+    # 높아 같은 내용도 조금 더 길다. 아래 가장자리 탭과 겹치지 않는 데까지만 키운다.
+    fit_note(info, harness, 300, 300, limit=328)
     reply.fold(style=nf.FOLD_SLIP)
     lunch.fold(style=nf.FOLD_ICON)
     deploy.dock(nf.DOCK_LEFT)
@@ -339,10 +364,15 @@ _SHELL_ITEMS = (
 _SHELL_NAMES = {
     "en": ("This PC", "Recycle Bin", "Network"),
     "ja": ("PC", "ごみ箱", "ネットワーク"),
+    "zh-Hans": ("此电脑", "回收站", "网络"),
+    "zh-Hant": ("本機", "資源回收筒", "網路"),
+    "es": ("Este equipo", "Papelera de reciclaje", "Red"),
 }
-_SHELL_FONTS = {"en": "Segoe UI", "ja": "Yu Gothic UI"}
+_SHELL_FONTS = {"en": "Segoe UI", "ja": "Yu Gothic UI", "zh-Hans": "Microsoft YaHei UI",
+                "zh-Hant": "Microsoft JhengHei UI", "es": "Segoe UI"}
 # 화면 없이 그릴 때는 글꼴을 파일로 등록해야 찾아진다(Windows 의 Fonts 폴더).
-_SHELL_FONT_FILES = {"ja": ("YuGothR.ttc", "YuGothM.ttc")}
+_SHELL_FONT_FILES = {"ja": ("YuGothR.ttc", "YuGothM.ttc"), "zh-Hans": ("msyh.ttc",),
+                     "zh-Hant": ("msjh.ttc",)}
 
 
 def shell_items() -> list[tuple[QImage, str]]:
@@ -554,7 +584,7 @@ def _links(window, harness) -> None:
     from app.ui.link_dialog import LinkDialog
 
     info = window._stickies["n_info"]
-    info.resize(300, 300)
+    fit_note(info, harness, 300, 300, limit=328)
     harness.settle()
     info._request_edit()
     harness.settle()
@@ -857,9 +887,14 @@ def _together(window, harness) -> None:
     window._open_sessions()
     harness.settle(200)
     dlg = window._sessions_dialog
-    # 지난 접속자까지 굴리지 않고 보이게 한다.
+    # 지난 접속자까지 굴리지 않고 보이게 한다. 언어마다 글꼴의 줄 높이가 달라 목록이
+    # 굴러가지 않을 때까지 조금씩 키운다.
     dlg.resize(dlg.width(), max(dlg.height(), 576))
     harness.settle(150)
+    area = dlg.findChild(QScrollArea)
+    while area is not None and area.verticalScrollBar().maximum() > 0 and dlg.height() < 640:
+        dlg.resize(dlg.width(), dlg.height() + 8)
+        harness.settle(60)
     sessions = window_shot(dlg, harness)
     dlg.close()
 

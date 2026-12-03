@@ -46,8 +46,10 @@ desktop.ini
 
 # 개발/디버그 전용 리소스 (배포 및 저장소 공개 대상 아님)
 etc/
-# 디자인 작업 도구가 읽는 제품 메모 (작업용)
+# 디자인 작업 도구가 읽는 제품 메모, 디자인 규칙, 글 작성 규칙 (작업용)
 /PRODUCT.md
+/DESIGN.md
+/CLAUDE.md
 
 # 빌드 / 배포 스크립트 (저장소 공개 대상 아님)
 /build.py
@@ -55,3 +57,6 @@ etc/
 /SyncNotes.spec
 /installer.iss
 /release-notes.txt
+
+# 다른 프로젝트의 참고용 소스(저장소에 올리지 않는다)
+/samples/

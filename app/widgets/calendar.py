@@ -1,7 +1,7 @@
 """달력: 한 달 칸, 나라별 공휴일, 켜고 끄는 일정 묶음, 사용자가 넣는 쉬는 날.
 
 데이터
-    country: "KR" | "JP" | "US"
+    country: holidays.COUNTRIES 의 하나(한국, 일본, 미국, 중국, 대만, 홍콩, 스페인, 멕시코)
     packs: {"holidays": 공휴일(기본 켬), "observances": 기념일, "tax": 세무 신고일}
     days_off: [{"date": "YYYY-MM-DD", "label": 이름}]   사용자가 넣은 쉬는 날(날짜 차례)
 
@@ -13,7 +13,8 @@
     set_bg {"bg": white|clear}
 
 보이는 달은 편집기마다 따로 넘긴다(데이터에 없다). 그림(PNG)은 오늘이 든 달이다.
-일요일부터 시작하고, 공휴일과 쉬는 날은 빨간 글자, 토요일은 푸른 회색이다."""
+일요일부터 시작하고, 공휴일과 쉬는 날은 빨간 글자, 토요일은 푸른 회색이다. 주말이지만
+일하는 날(중국의 调休上班)은 평일처럼 먹색이고 목록에 이름이 나온다."""
 from __future__ import annotations
 
 from datetime import date, timedelta
@@ -36,8 +37,8 @@ _CELL = 30
 _LINE = 18
 
 # 일정의 종류(목록에서 이 차례로 놓는다)
-HOLIDAY, DAY_OFF, TAX, OBSERVANCE = "holiday", "day_off", "tax", "observance"
-_ORDER = {HOLIDAY: 0, DAY_OFF: 1, TAX: 2, OBSERVANCE: 3}
+HOLIDAY, WORKDAY, DAY_OFF, TAX, OBSERVANCE = "holiday", "workday", "day_off", "tax", "observance"
+_ORDER = {HOLIDAY: 0, WORKDAY: 1, DAY_OFF: 2, TAX: 3, OBSERVANCE: 4}
 
 
 def month_of(d: date) -> date:
@@ -50,9 +51,15 @@ def shift_month(month: date, step: int) -> date:
     return date(year, m + 1, 1)
 
 
-def first_cell(month: date) -> date:
-    """달력 첫 칸(일요일)."""
-    return month - timedelta(days=(month.weekday() + 1) % 7)
+def first_cell(month: date, monday: bool = False) -> date:
+    """달력 첫 칸. 일요일이고, ``monday`` 이면 월요일이다."""
+    back = month.weekday() if monday else (month.weekday() + 1) % 7
+    return month - timedelta(days=back)
+
+
+def weekday_order(monday: bool) -> tuple[int, ...]:
+    """머리 줄에 놓을 요일 차례(``cal.weekdays`` 의 번호, 0 이 일요일)."""
+    return (1, 2, 3, 4, 5, 6, 0) if monday else (0, 1, 2, 3, 4, 5, 6)
 
 
 def month_events(data: dict, month: date, language: str | None = None
@@ -70,6 +77,7 @@ def month_events(data: dict, month: date, language: str | None = None
 
     if data["packs"]["holidays"]:
         take_month(holidays.holidays(country, year, code), HOLIDAY)
+        take_month(holidays.workdays(country, year, code), WORKDAY)
     if data["packs"]["observances"]:
         take_month(holidays.observances(country, year, code), OBSERVANCE)
     if data["packs"]["tax"]:
@@ -86,7 +94,9 @@ class Calendar(WidgetKind):
     kind = "calendar"
     bg_option = True
 
-    def _new(self, country: str = "KR", packs=None, **_ignored) -> dict:
+    def _new(self, country: str | None = None, packs=None, **_ignored) -> dict:
+        if country not in holidays.COUNTRIES:
+            country = holidays.default_country(lang())
         return {"country": country, "packs": dict(DEFAULT_PACKS, **(packs or {})),
                 "days_off": []}
 
@@ -210,15 +220,18 @@ class Calendar(WidgetKind):
         y += draw.HEAD + 6
         cell_w = inner / 7
         names = tr_list("cal.weekdays")
-        for col in range(7):
-            color = pal.red if col == 0 else pal.saturday if col == 6 else pal.muted
-            draw.text(p, x0 + col * cell_w, y, cell_w, _WEEK, names[col], color, small,
+        # 중국 본토와 스페인 달력은 월요일부터 놓는다(holidays.MONDAY_FIRST).
+        monday = holidays.week_starts_monday(data["country"])
+        for col, wd in enumerate(weekday_order(monday)):
+            color = pal.red if wd == 0 else pal.saturday if wd == 6 else pal.muted
+            draw.text(p, x0 + col * cell_w, y, cell_w, _WEEK, names[wd], color, small,
                       Qt.AlignCenter, elide=False)
         y += _WEEK
         events = month_events(data, month)
         red_days = {d for d, kind, _n in events if kind in (HOLIDAY, DAY_OFF)}
+        work_days = {d for d, kind, _n in events if kind == WORKDAY}
         dot_days = {d for d, kind, _n in events if kind in (TAX, OBSERVANCE)}
-        start = first_cell(month)
+        start = first_cell(month, monday)
         for i in range(42):
             d = start + timedelta(days=i)
             row, col = divmod(i, 7)
@@ -227,9 +240,13 @@ class Calendar(WidgetKind):
             inside = d.month == month.month
             if not inside:
                 color = pal.muted            # 앞뒤 달의 날은 읽히는 회색(칸이 비어 보이지 않게)
-            elif d in red_days or col == 0:
+            elif d in red_days:
                 color = pal.red
-            elif col == 6:
+            elif d in work_days:
+                color = pal.ink              # 주말이지만 일하는 날
+            elif d.weekday() == 6:
+                color = pal.red
+            elif d.weekday() == 5:
                 color = pal.saturday
             else:
                 color = pal.ink

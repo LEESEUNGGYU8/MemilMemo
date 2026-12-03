@@ -27,7 +27,6 @@ from PySide6.QtWidgets import (
     QDialog,
     QFileDialog,
     QHBoxLayout,
-    QListWidget,
     QListWidgetItem,
     QMessageBox,
     QPlainTextEdit,
@@ -42,9 +41,10 @@ from ..replica import CopyInfo, missing_notes, read_source, source_from_file
 from . import window_frame
 from . import confirm
 from .icons import color_swatch_icon
+from .pick_list import PREVIEW_QSS, PickList
 from .note_card import note_title_and_lines
 from .rich_text import html_to_plain
-from .theme import refresh_style
+from .theme import RoundedScrollBar, refresh_style
 
 _IMG_TAG = "<img"
 BACKUP, COPY, FILE = "backup", "copy", "file"
@@ -139,19 +139,17 @@ class CopiesDialog(QDialog):
 
         body = QHBoxLayout()
         body.setSpacing(10)
-        self._list = QListWidget()
+        # 목록 판과 미리 보기 판은 같은 높이로 나란히 둔다(DESIGN.md '목록 판').
+        self._list = PickList()
         self._list.setAccessibleName(i18n.t("copies.list_name"))
         self._list.setMinimumWidth(240)
-        self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        self._list.setTextElideMode(Qt.ElideRight)
         self._list.currentRowChanged.connect(self._show_note)
         body.addWidget(self._list, 5)
         self._preview = QPlainTextEdit()
         self._preview.setReadOnly(True)
         self._preview.setAccessibleName(i18n.t("copies.preview_name"))
-        self._preview.setStyleSheet(
-            "QPlainTextEdit { background: #FAFBFD; border: 1px solid #ECECEC; "
-            "border-radius: 10px; padding: 8px; color: #1F1F1F; }")
+        self._preview.setVerticalScrollBar(RoundedScrollBar())
+        self._preview.setStyleSheet(PREVIEW_QSS)
         body.addWidget(self._preview, 6)
         root.addLayout(body, 1)
 
@@ -299,13 +297,7 @@ class CopiesDialog(QDialog):
                   if self._missing else [("", self._notes)])
         for heading, notes in groups:
             if heading and notes:
-                head = QListWidgetItem(i18n.t(heading, count=len(notes)))
-                head.setFlags(Qt.NoItemFlags)
-                font = head.font()
-                font.setBold(True)
-                font.setPixelSize(11)
-                head.setFont(font)
-                self._list.addItem(head)
+                self._list.add_heading(i18n.t(heading, count=len(notes)))
                 self._rows.append(None)
             for note in notes:
                 title = note_title_and_lines(note.get("content") or "")[0]

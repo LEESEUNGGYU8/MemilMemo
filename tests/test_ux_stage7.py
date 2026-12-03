@@ -237,12 +237,13 @@ def test_long_title_is_cut_in_the_notice(window):
 def test_settings_dialog_has_a_section_list_and_an_icon_on_about(qapp):
     dlg = SettingsDialog(AppSettings(), role="host")
     titles = [dlg._nav.button(i).text() for i in range(dlg._pages.count())]
-    assert titles == ["일반", "단축키", "메모", "첨부", "접기", "알림", "네트워크", "백업", "정보"]
+    assert titles == ["일반", "단축키", "메모", "첨부", "접기와 배치", "알림", "네트워크", "백업",
+                      "인계", "정보"]
     assert dlg._pages.currentIndex() == 0 and dlg._nav.button(0).isChecked()
 
-    dlg.show_page(8)
-    assert dlg._pages.currentIndex() == 8 and dlg._nav.button(8).isChecked()
-    about = dlg._pages.widget(8)
+    dlg.show_page(9)
+    assert dlg._pages.currentIndex() == 9 and dlg._nav.button(9).isChecked()
+    about = dlg._pages.widget(9)
     labels = about.findChildren(QLabel)
     # 프로그램 이름 위에 큰 아이콘이 있다.
     icon = next(lbl for lbl in labels if lbl.pixmap() and not lbl.pixmap().isNull())
@@ -257,6 +258,25 @@ def test_settings_dialog_has_a_section_list_and_an_icon_on_about(qapp):
     # 쓰는 법을 설명하는 글은 두지 않는다.
     every = " ".join(lbl.text() for lbl in dlg.findChildren(QLabel))
     assert "두 번 누르면" not in every and " · " not in every
+    dlg.deleteLater()
+
+
+def test_settings_items_sit_where_they_belong(qapp):
+    """움직임은 일반에(여러 곳이 따른다), 미니게임은 메모에, 메모 쪽은 '새 메모'와 '메모 창'."""
+    dlg = SettingsDialog(AppSettings(), role="host")
+
+    def page_of(widget):
+        return next(i for i in range(dlg._pages.count())
+                    if dlg._pages.widget(i).isAncestorOf(widget))
+
+    assert page_of(dlg._fold_animation) == page_of(dlg._animation_speed) == 0
+    assert page_of(dlg._widget_games) == page_of(dlg._transparency) == 2
+    assert page_of(dlg._fold_style) == page_of(dlg._window_attach) == 4
+    memo = [lbl.text() for lbl in dlg._pages.widget(2).findChildren(QLabel)
+            if lbl.property("role") == "sectionHeader"]
+    assert memo == ["새 메모", "메모 창"]
+    attach = " ".join(lbl.text() for lbl in dlg._pages.widget(3).findChildren(QLabel))
+    assert i18n.t("settings.check_widget_games") not in attach
     dlg.deleteLater()
 
 
@@ -406,7 +426,7 @@ def test_auto_update_installs_without_asking(qapp, update_env):
     main._install_quietly(qapp, win, settings, dict(INFO))
 
     assert prompted == [] and len(made) == 1 and made[0].started
-    assert win.notices == ["1.0.2 업데이트를 설치합니다."]
+    assert win.notices == ["1.0.2 업데이트를 설치하는 중입니다."]
     assert launched == []                          # 다 받기 전에는 설치하지 않는다
     made[0].installerReady.emit(r"C:\Temp\MemilMemo-Setup-1.0.2.exe")
     assert launched == [r"C:\Temp\MemilMemo-Setup-1.0.2.exe"]
@@ -575,7 +595,7 @@ def test_no_settings_control_sticks_out_of_its_row(qapp):
     from app.ui import settings_dialog
 
     try:
-        for lang in ("en", "ja", "ko"):
+        for lang in ("en", "ja", "zh-Hans", "zh-Hant", "es", "ko"):
             i18n.set_language(lang)
             # 앱이 쓰는 글꼴로 잰다. 글꼴 없이 재면 글자 폭이 실제와 다르다.
             theme.apply_theme(qapp, theme.load_application_fonts(lang))

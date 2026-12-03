@@ -84,7 +84,7 @@ def test_a_path_too_long_for_one_line_is_still_shown_whole(font):
 
 def test_boxes_are_wide_enough_for_their_lines(qapp):
     """나눈 줄이 창 안에서 다시 접히지 않는다."""
-    for lang in ("ko", "en", "ja"):
+    for lang in ("en", "ja", "zh-Hans", "zh-Hant", "es", "ko"):
         i18n.set_language(lang)
         box, _act, _cancel = confirm.build_ask(
             None, i18n.t("copies.btn_takeover"), i18n.t("copies.takeover_body"),
@@ -99,8 +99,11 @@ def test_boxes_are_wide_enough_for_their_lines(qapp):
             fm = label.fontMetrics()
             for line in label.text().split("\n"):
                 assert fm.horizontalAdvance(line) <= label.width(), (lang, line)
-        # 두 문장은 문장마다 한 줄, 그 아래 글은 한 줄에 들어간다.
-        assert labels[0].text().count("\n") == 1, (lang, labels[0].text())
+        # 본문은 한 줄에 들어가면 그대로(중국어), 넘치면 두 줄로 나뉜다. 그 아래 글은
+        # 한 줄에 들어간다.
+        body = i18n.t("copies.takeover_body")
+        fits = labels[0].fontMetrics().horizontalAdvance(body) <= confirm.MAX_LINE_WIDTH
+        assert labels[0].text().count("\n") == (0 if fits else 1), (lang, labels[0].text())
         assert "\n" not in labels[1].text(), (lang, labels[1].text())
         box.close()
         box.deleteLater()

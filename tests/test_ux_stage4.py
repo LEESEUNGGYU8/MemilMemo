@@ -128,7 +128,7 @@ def test_cancelled_delete_keeps_the_note(window, monkeypatch):
 def test_host_errors_are_shown_in_the_screen_language(window):
     t = MainWindow._translate_error
     assert t("note locked by 민수") == "민수님이 편집 중입니다."
-    assert "먼저 고쳤습니다" in t("update rejected (version mismatch or missing)")
+    assert "먼저 수정했으므로" in t("update rejected (version mismatch or missing)")
     assert t("not allowed") == "권한이 없습니다."
     assert "비공개 폴더" in t("cannot move into another user's private folder")
     assert "something new" in t("something new")         # 모르는 것은 원문 그대로
@@ -141,7 +141,7 @@ def test_eye_tooltip_says_what_a_click_does(window):
     window._set_note_visibility("n1", True)
     assert card._eye_btn.toolTip() == "바탕화면에서 숨기기"
     window._set_note_visibility("n1", False)
-    assert card._eye_btn.toolTip() == "바탕화면에 보이기"
+    assert card._eye_btn.toolTip() == "바탕화면에 표시"
 
 
 # ── 메모 창: 서식 단추는 편집 중에만 ────────────────────────────────────

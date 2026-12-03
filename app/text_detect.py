@@ -150,26 +150,51 @@ def _keep_longest(items: list) -> list:
 #   그대로다. '03:30' 처럼 앞에 0 을 붙인 시각과 0시는 적은 그대로다.
 # - '밤' 은 6시부터 11시를 저녁으로, 12시를 0시로 읽고, 1시부터 5시는 새벽 그대로다.
 # - '3/4' 처럼 둘 다 한 자리인 빗금 날짜는 분수일 때가 많다. 요일이나 시각이 붙을 때만 친다.
-# - 날짜와 시각이 빈칸, 쉼표, at, on, の, 에 로만 떨어져 있으면 하나로 합친다.
+# - 영어 'the 25th', 'on 25th' 와 스페인어 'el día 25', 'día 25', 'el lunes 25' 는 '25일' 과
+#   같다. 영어는 뒤에 다른 낱말이 오면('the 21st century', 'the 3rd floor') 날짜가 아니다.
+#   스페인어도 뒤에 a, de, por 같은 말이 아닌 낱말이 오면('el martes 2 horas') 날짜가 아니고,
+#   'el 25' 만 적으면 수일 수 있어('el 25 aniversario') 시각이나 요일이 붙을 때만 친다.
+# - 날짜와 시각이 빈칸, 쉼표, at, on, の, 에, 的 로만 떨어져 있으면 하나로 합친다. 스페인어
+#   'a las', 'el' 은 시각과 요일, 날짜 말 안에 넣어 읽는다('a las 10' 은 그 말이 있어야 시각이다).
 # - 후보가 겹치면 가장 긴 것을 고른다. 주소(URL), 전화번호, 계좌, 이메일, #태그 안은 보지 않는다.
+#
+# 언어
+# - 한국어, 일본어, 영어, 중국어, 스페인어 날짜 말을 앱 언어와 상관없이 늘 읽는다. 공유 메모에는
+#   다른 언어 글이 섞이고, 이 말들은 다른 언어의 흔한 낱말과 거의 겹치지 않는다.
+# - 일본어 글과 겹치는 중국어 말은 앱 언어가 중국어일 때만 읽는다. 後天 은 일본어로 '타고난
+#   것이 아닌'(後天的)이고, 앞말 없는 週X 는 '週一で'(일주일에 한 번)처럼 쓴다. 읽지 않을 때는
+#   그 말과 붙은 시각도 버린다. 시각만 남기면 '오늘'로 잘못 읽기 때문이다.
+# - 중국어 'N点' 은 '세 가지'(以下3点)일 수 있다. 시간대 말(下午), 半, 分, 钟, 整 이 붙거나 날짜
+#   말 옆일 때만 시각이다. 날짜 말은 중국어에만 있는 말(明天, 周三, 12月25号)이고, 앱 언어가
+#   중국어면 明日, 12月25日 도 친다(일본어 '明日3点' 은 '내일 세 개'일 수 있다).
+# - 스페인어 'mañana' 는 '아침'도 된다. la, esta, una, cada 같은 말 뒤(por la mañana)는 날짜가
+#   아니다. 악센트를 뺀 꼴(manana, proximo, sabado, miercoles)도 읽는다. 'el próximo lunes',
+#   'el lunes que viene' 는 오늘 뒤로 처음 오는 그 요일이고, 'este lunes' 는 영어 'this' 와 같다.
+# - 일본어 히라가나 말(きょう, あした, あす, あさって, しあさって)은 앞뒤가 다른 히라가나이면
+#   읽지 않는다(べんきょう, ああした, あすか). 앞의 조사(は, も 등)와 また, 뒤의 조사는 괜찮다.
 
-_AM, _PM, _NIGHT = "am", "pm", "night"
+_AM, _PM, _NIGHT, _MIDDAY = "am", "pm", "night", "midday"
 _MORNING = time(9, 0)
 _PERIOD_OF = {"오전": _AM, "아침": _AM, "새벽": _AM, "오후": _PM, "낮": _PM, "저녁": _PM,
               "밤": _NIGHT, "午前": _AM, "朝": _AM, "午後": _PM, "昼": _PM, "夕方": _PM,
-              "夜": _NIGHT}
-_PERIOD = r"(오전|오후|아침|새벽|낮|저녁|밤|午前|午後|夕方|朝|昼|夜)"
+              "夜": _NIGHT, "上午": _AM, "早上": _AM, "凌晨": _AM, "中午": _MIDDAY,
+              "下午": _PM, "晚上": _NIGHT}
+_PERIOD = r"(오전|오후|아침|새벽|낮|저녁|밤|午前|午後|夕方|朝|昼|夜|上午|早上|凌晨|中午|下午|晚上)"
 _AMPM = r"(?i:([ap])\.?m\.?)(?![A-Za-z])"
 # 수 앞뒤의 경계. 더 긴 수, 소수, 가격, 버전, 낱말, '제1' 의 일부가 아니어야 한다.
-_L = r"(?<![0-9A-Za-z_.,:/+#@$₩€£¥제第])"
+# 쌍점은 '10:30' 의 분이나 'ID:2025' 처럼 숫자, 영문자 바로 뒤에 붙을 때만 막는다.
+# '회의:25일', '例会：25日' 처럼 이름표 뒤에 붙여 쓴 날짜는 읽는다.
+_L = r"(?<![0-9A-Za-z_.,/+#@$₩€£¥제第])(?<![0-9A-Za-z]:)"
 _R = r"(?![0-9]|[.,:/][0-9])"
-# 날짜 뒤의 '(화)', '(火)', '(Tue)'.
+# 날짜 뒤의 '(화)', '(火)', '(周二)', '(Tue)'.
 _WD_PAREN = (r"(?:" + _SP + r"*\([ \t]*(?:[월화수목금토일](?:요일)?|[月火水木金土日](?:曜日?)?"
+             r"|(?:周|週|星期|礼拜|禮拜)[一二三四五六日天]"
              r"|(?i:(?:mon|tue|wed|thu|fri|sat|sun)[a-z]{0,6})\.?)[ \t]*\))")
 
+# 중국어는 '12月25号' 도 쓴다.
 _KJ_YMD = re.compile(
     _L + r"(?:([0-9]{4})" + _SP + r"*[년年]" + _SP + r"*)?([0-9]{1,2})" + _SP + r"*[월月]"
-    + _SP + r"*([0-9]{1,2})" + _SP + r"*[일日]" + _WD_PAREN + "?")
+    + _SP + r"*([0-9]{1,2})" + _SP + r"*([일日号號])" + _WD_PAREN + "?")
 _KJ_DAY = re.compile(
     _L + r"([0-9]{1,2})" + _SP + r"*[일日](?!" + _SP
     + r"*(?:간|동안|째|씩|치|후|뒤|만|이내|분|間|後|目|ぶり|分|中|おき))" + _WD_PAREN + "?")
@@ -196,8 +221,14 @@ _EN_MD = re.compile(
     r"(?<![A-Za-z])(" + _EN_MONTH + r")\.?" + _SP + r"+([0-9]{1,2})(?:st|nd|rd|th)?"
     r"(?:,?" + _SP + r"+((?:19|20)[0-9]{2}))?(?![0-9A-Za-z]|[.,:/][0-9])")
 _EN_DM = re.compile(
-    _L + r"([0-9]{1,2})(?:st|nd|rd|th)?" + _SP + r"+(" + _EN_MONTH + r")\.?"
+    r"(?:(?<![A-Za-z])(?i:the)" + _SP + r"+)?"
+    + _L + r"([0-9]{1,2})(?:st|nd|rd|th)?(?:" + _SP + r"+(?i:of))?" + _SP + r"+("
+    + _EN_MONTH + r")\.?"
     r"(?:,?" + _SP + r"+((?:19|20)[0-9]{2}))?(?![A-Za-z0-9])")
+# 'the 25th', 'on the 3rd', 'on 25th'. 시각과 잇는 말이 아닌 낱말이 뒤에 오면 날짜가 아니다.
+_EN_DAY = re.compile(
+    r"(?<![A-Za-z])(?i:the|on)" + _SP + r"+([0-9]{1,2})(?i:st|nd|rd|th)(?![0-9A-Za-z])"
+    r"(?!" + _SP + r"+(?!(?i:at|by|from|before|after|until|till|to|and|or)(?![A-Za-z]))[A-Za-z])")
 _EN_WD = re.compile(
     r"(?<![A-Za-z])(?:(?i:(this|next|coming))" + _SP + r"+)?"
     r"((?i:monday|tuesday|wednesday|thursday|friday|saturday|sunday)"
@@ -219,9 +250,10 @@ _KO_WD = re.compile(
 _JA_WD = re.compile(
     r"(?:(今週|再来週|来週)" + _SP + r"*の?" + _SP + r"*)?([月火水木金土日])曜日?")
 
-# '3시간', '3시즌' 같은 낱말은 시각이 아니다.
+# '3시간', '3시즌' 같은 낱말은 시각이 아니다. 时 은 중국어 간체.
 _KJ_TIME = re.compile(
-    r"(?:" + _PERIOD + _SP + r"*)?" + _L + r"([0-9]{1,2})" + _SP + r"*[시時](?![간間즌리트험장청민])"
+    r"(?:" + _PERIOD + _SP + r"*)?" + _L + r"([0-9]{1,2})" + _SP
+    + r"*[시時时](?![간間间즌리트험장청민])"
     r"(?:" + _SP + r"*([0-9]{1,2})" + _SP + r"*[분分]|" + _SP
     + r"*(반(?![가-힣])|반(?=[에까부쯤이은])|半))?")
 _COLON = re.compile(
@@ -230,11 +262,78 @@ _COLON = re.compile(
 _EN_HOUR = re.compile(_L + r"([0-9]{1,2})" + _SP + r"*" + _AMPM)
 _NOON = re.compile(r"(?<![A-Za-z])(?i:noon)(?![A-Za-z])|정오|正午")
 
-_GAP = re.compile(r"[ \t\u3000,]*(?:(?:(?i:at|on)(?![A-Za-z])|@|の|에)[ \t\u3000,]*)?")
+# ── 중국어 ──
+_ZH_REL = re.compile(r"今天|明天|大后天|大後天|后天(?!性)|後天(?!性)")   # 后天性: 타고난 것이 아닌
+_ZH_REL_DAYS = {"今天": 0, "明天": 1, "后天": 2, "後天": 2, "大后天": 3, "大後天": 3}
+# 주 앞말: 下下周 2, 下周 1, 这周 本周 0, 上周 -1. 앞말이 없으면 앞이 수가 아니어야 한다
+# ('一周一次' 는 '한 주에 한 번'). 뒤에 次, 天 등이 붙으면 '每周三次'(주 세 번)다.
+_ZH_WEEK = r"(周|週|星期|礼拜|禮拜)"
+_ZH_WD = re.compile(
+    r"(?:(下下|下|这|這|本|上)(?:个|個)?" + _ZH_WEEK
+    + r"|(?<![0-9一二三四五六七八九十两兩几幾个個])" + _ZH_WEEK + r")"
+    r"([一二三四五六日天])(?![次回遍个個天日])")
+_ZH_SHIFT = {"下下": 2, "下": 1, "这": 0, "這": 0, "本": 0, "上": -1}
+_ZH_DAY = {"一": 0, "二": 1, "三": 2, "四": 3, "五": 4, "六": 5, "日": 6, "天": 6}
+# '3点', '下午3点', '3点半', '3点15分', '3点15', '3点钟'.
+_ZH_TIME = re.compile(
+    r"(?:" + _PERIOD + _SP + r"*)?" + _L + r"([0-9]{1,2})" + _SP + r"*[点點]"
+    r"(?:" + _SP + r"*([0-9]{1,2})" + _SP + r"*分|([0-9]{2})(?![0-9])|" + _SP
+    + r"*(半|钟|鐘|整))?")
+
+# ── 일본어 히라가나 ──
+_HIRA = "\u3041-\u309f"
+_JA_KANA_REL = re.compile(
+    r"(?:(?<![" + _HIRA + r"])|(?<=[はもがとでねをにへ])|(?<=また))"
+    r"(しあさって|あさって|あした|あす|きょう)"
+    r"(?=[^" + _HIRA + r"]|は|の|も|に|まで|から|こそ|ね|で|\Z)")
+_JA_KANA_DAYS = {"きょう": 0, "あした": 1, "あす": 1, "あさって": 2, "しあさって": 3}
+
+# ── 스페인어 ──
+_LAT = "A-Za-zÀ-ÿ"
+_ES_REL = re.compile(
+    r"(?<![" + _LAT + r"])(?:pasado" + _SP + r"+ma[ñn]ana|ma[ñn]ana|hoy)(?![" + _LAT + r"])",
+    re.IGNORECASE)
+# 이 말 뒤의 mañana 는 '아침'이다(por la mañana, esta mañana, cada mañana).
+_ES_MORNING_BEFORE = re.compile(
+    r"(?<![" + _LAT + r"])(?:la|esta|esa|aquella|una|cada|otra|media|toda|el|mi|tu|su)"
+    + _SP + r"+\Z", re.IGNORECASE)
+_ES_WD_OF = {"lunes": 0, "martes": 1, "miércoles": 2, "miercoles": 2, "jueves": 3,
+             "viernes": 4, "sábado": 5, "sabado": 5, "domingo": 6}
+_ES_WDS = r"lunes|martes|mi[ée]rcoles|jueves|viernes|s[áa]bado|domingo"
+_ES_WD = re.compile(
+    r"(?<![" + _LAT + r"])(?:(el|este)" + _SP + r"+)?(?:(pr[óo]ximo)" + _SP + r"+)?"
+    r"(" + _ES_WDS + r")"
+    r"(?:" + _SP + r"+(pr[óo]ximo|que" + _SP + r"+viene))?(?![" + _LAT + r"])", re.IGNORECASE)
+_ES_MONTHS = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto",
+              "septiembre", "octubre", "noviembre", "diciembre")
+_ES_MONTH_OF = {name: i + 1 for i, name in enumerate(_ES_MONTHS)}
+_ES_MONTH_OF["setiembre"] = 9
+_ES_DM = re.compile(
+    r"(?:(?<![" + _LAT + r"])(?:el" + _SP + r"+(?:d[íi]a" + _SP + r"+)?|d[íi]a" + _SP + r"+))?"
+    + _L + r"([0-9]{1,2})" + _SP + r"+de" + _SP
+    + r"+(" + "|".join(_ES_MONTH_OF) + r")(?:" + _SP + r"+del?" + _SP
+    + r"+((?:19|20)[0-9]{2}))?(?![" + _LAT + r"0-9])", re.IGNORECASE)
+# 묶음 1 el, 2 el 뒤의 día 나 요일, 3 el 없는 día 나 요일, 4 날. el 만 있으면 약한 날짜다.
+_ES_DAY = re.compile(
+    r"(?<![" + _LAT + r"])(?:(el)" + _SP + r"+(?:(d[íi]a|" + _ES_WDS + r")" + _SP + r"+)?|(d[íi]a|"
+    + _ES_WDS + r")" + _SP + r"+)([0-9]{1,2})(?![0-9]|[.,:/][0-9]|" + _SP + r"*%)"
+    r"(?!" + _SP + r"+de" + _SP + r"+(?:" + "|".join(_ES_MONTH_OF) + r")(?![" + _LAT + r"]))"
+    r"(?!" + _SP + r"+(?!(?:a|al|de|del|por|en|y|o|hasta|desde)(?![" + _LAT + r"]))[" + _LAT
+    + r"])", re.IGNORECASE)
+_ES_PERIOD_OF = {"mañana": _AM, "manana": _AM, "madrugada": _AM, "tarde": _PM, "noche": _NIGHT}
+_ES_PART = r"(ma[ñn]ana|madrugada|tarde|noche)(?![" + _LAT + r"])"
+# 'a las 10', 'a la 1', 'a las 10:30 de la mañana', 'por la tarde a las 4'.
+_ES_TIME = re.compile(
+    r"(?<![" + _LAT + r"])(?:(?:(?:por|en|de)" + _SP + r"+la|esta)" + _SP + r"+" + _ES_PART
+    + r",?" + _SP + r"+)?a" + _SP + r"+las?" + _SP + r"+([0-9]{1,2})(?::([0-5][0-9]))?"
+    r"(?![0-9]|[:./][0-9])(?:" + _SP + r"*" + _AMPM + r"|" + _SP + r"+(?:de|por|en)" + _SP
+    + r"+la" + _SP + r"+" + _ES_PART + r")?", re.IGNORECASE)
+
+_GAP = re.compile(r"[ \t\u3000,]*(?:(?:(?i:at|on)(?![A-Za-z])|@|の|에|的)[ \t\u3000,]*)?")
 _GAP_MAX = 6
 
-# '11/12' 처럼 두 가지로 읽히는 날짜를 일/월로 읽는 언어. 앱의 세 언어(ko, ja, en)는
-# 모두 월/일로 읽으므로 지금은 결과가 같다. 첫 수가 12 보다 크면 언어와 상관없이 일/월이다.
+# '11/12' 처럼 두 가지로 읽히는 날짜를 일/월로 읽는 언어. 앱 언어 가운데 es 가 일/월이고
+# ko, ja, en, zh 는 월/일이다. 첫 수가 12 보다 크면 언어와 상관없이 일/월이다.
 _DAY_FIRST = frozenset({"en-gb", "en-au", "en-nz", "en-ie", "fr", "de", "es", "it"})
 
 
@@ -242,9 +341,10 @@ _DAY_FIRST = frozenset({"en-gb", "en-au", "en-nz", "en-ie", "fr", "de", "es", "i
 class _Atom:
     start: int
     end: int
-    kind: str               # "d" 날짜, "w" 요일, "t" 시각
+    kind: str               # "d" 날짜, "w" 요일, "t" 시각, "x" 이 언어에서 읽지 않는 날짜 말
     spec: tuple
-    weak: bool = False      # 분수일 수도 있는 '3/4'
+    weak: bool = False      # 분수일 수도 있는 '3/4', 중국어 'N点'
+    zh: bool = False        # 중국어에만 있는 날짜 말. 옆의 'N点' 을 시각으로 읽게 한다
 
 
 @dataclass(slots=True)
@@ -254,11 +354,16 @@ class _Group:
     d: _Atom | None = None
     w: _Atom | None = None
     t: _Atom | None = None
+    x: _Atom | None = None
 
 
 def _day_first(lang: str) -> bool:
     key = (lang or "").lower().replace("_", "-")
     return key in _DAY_FIRST or key.split("-")[0] in _DAY_FIRST
+
+
+def _is_zh(lang: str) -> bool:
+    return (lang or "").lower().replace("_", "-").split("-")[0] == "zh"
 
 
 def _hour(h: int, period: str | None, padded: bool) -> int | None:
@@ -273,22 +378,26 @@ def _hour(h: int, period: str | None, padded: bool) -> int | None:
         if h == 12:
             return 0
         return h + 12 if 6 <= h <= 11 else h
+    if period == _MIDDAY:               # 中午: 11시, 12시는 그대로, 1시부터 5시는 오후
+        return h + 12 if 1 <= h <= 5 else h
     if padded or h == 0 or h >= 7:
         return h
     return h + 12                       # 1시부터 6시는 오후로 본다
 
 
-def _date_atoms(t: str, day_first: bool) -> list[_Atom]:
+def _date_atoms(t: str, day_first: bool, zh: bool) -> list[_Atom]:
     out: list[_Atom] = []
     add = out.append
 
-    def add_date(m: re.Match, y: int | None, mo: int, d: int, weak: bool = False) -> None:
+    def add_date(m: re.Match, y: int | None, mo: int, d: int, weak: bool = False,
+                 zh_word: bool = False) -> None:
         # 알림으로 걸 수 있는 해만(reminders.MIN_YEAR~MAX_YEAR).
         if 1 <= mo <= 12 and 1 <= d <= 31 and (y is None or 1970 <= y <= 2999):
-            add(_Atom(m.start(), m.end(), "d", ("abs", y, mo, d), weak))
+            add(_Atom(m.start(), m.end(), "d", ("abs", y, mo, d), weak, zh_word))
 
     for m in _KJ_YMD.finditer(t):
-        add_date(m, int(m[1]) if m[1] else None, int(m[2]), int(m[3]))
+        add_date(m, int(m[1]) if m[1] else None, int(m[2]), int(m[3]),
+                 zh_word=m[4] in "号號")
     for m in _YMD.finditer(t):
         mo, d = (m[2], m[3]) if m[2] else (m[4], m[5]) if m[4] else (m[6], m[7])
         add_date(m, int(m[1]), int(mo), int(d))
@@ -310,6 +419,10 @@ def _date_atoms(t: str, day_first: bool) -> list[_Atom]:
         d = int(m[1])
         if 1 <= d <= 31:
             add(_Atom(m.start(), m.end(), "d", ("day", d)))
+    for m in _EN_DAY.finditer(t):
+        d = int(m[1])
+        if 1 <= d <= 31:
+            add(_Atom(m.start(), m.end(), "d", ("day", d)))
     for m in _KJ_REL.finditer(t):
         add(_Atom(m.start(), m.end(), "d", ("rel", _REL_DAYS[m[0]])))
     for m in _EN_REL.finditer(t):
@@ -326,6 +439,54 @@ def _date_atoms(t: str, day_first: bool) -> list[_Atom]:
         mod = (m[1] or "").lower()
         shift = 1 if mod == "next" else ("this" if mod else None)
         add(_Atom(m.start(), m.end(), "w", (_EN_WD_OF[m[2][:3].lower()], shift)))
+
+    # 새 언어의 말은 그 글자가 있을 때만 찾는다(긴 글을 정규식마다 훑지 않게).
+    zh_rel = "天" in t
+    zh_week = any(c in t for c in "周週星礼禮")
+    zh_time = "点" in t or "點" in t
+    kana = "あ" in t or "きょう" in t
+    low = t.lower()
+    es_rel = "hoy" in low or "ana" in low
+    es_week = "es" in low or "bado" in low or "domingo" in low
+    es_date = "de" in low
+    es_day = "el" in low or "dí" in low or "dia" in low or es_week
+    es_time = "la" in low
+
+    # 중국어. 後天 과 앞말 없는 週X 는 중국어가 아니면 "x" 로 남겨 옆의 시각까지 버린다.
+    for m in _ZH_REL.finditer(t) if zh_rel else ():
+        kind = "x" if m[0] == "後天" and not zh else "d"
+        add(_Atom(m.start(), m.end(), kind, ("rel", _ZH_REL_DAYS[m[0]]), zh=True))
+    for m in _ZH_WD.finditer(t) if zh_week else ():
+        kind = "x" if m[3] == "週" and not zh else "w"
+        add(_Atom(m.start(), m.end(), kind,
+                  (_ZH_DAY[m[4]], _ZH_SHIFT[m[1]] if m[1] else None), zh=True))
+    for m in _JA_KANA_REL.finditer(t) if kana else ():
+        add(_Atom(m.start(), m.end(), "d", ("rel", _JA_KANA_DAYS[m[1]])))
+
+    # 스페인어
+    for m in _ES_REL.finditer(t) if es_rel else ():
+        word = m[0].lower()
+        if word == "hoy":
+            n = 0
+        elif word.startswith("pasado"):
+            n = 2
+        elif _ES_MORNING_BEFORE.search(t, max(0, m.start() - 12), m.start()):
+            continue                        # la mañana 는 '아침'
+        else:
+            n = 1
+        add(_Atom(m.start(), m.end(), "d", ("rel", n)))
+    for m in _ES_WD.finditer(t) if es_week else ():
+        if m[2] or m[4]:
+            shift = "after"                 # el próximo lunes, el lunes que viene
+        else:
+            shift = "this" if (m[1] or "").lower() == "este" else None
+        add(_Atom(m.start(), m.end(), "w", (_ES_WD_OF[m[3].lower()], shift)))
+    for m in _ES_DM.finditer(t) if es_date else ():
+        add_date(m, int(m[3]) if m[3] else None, _ES_MONTH_OF[m[2].lower()], int(m[1]))
+    for m in _ES_DAY.finditer(t) if es_day else ():
+        d = int(m[4])
+        if 1 <= d <= 31:
+            add(_Atom(m.start(), m.end(), "d", ("day", d), weak=not (m[2] or m[3])))
 
     for m in _KJ_TIME.finditer(t):
         h = _hour(int(m[2]), _PERIOD_OF.get(m[1]), len(m[2]) == 2 and m[2][0] == "0")
@@ -348,16 +509,34 @@ def _date_atoms(t: str, day_first: bool) -> list[_Atom]:
             add(_Atom(m.start(), m.end(), "t", (h, 0)))
     for m in _NOON.finditer(t):
         add(_Atom(m.start(), m.end(), "t", (12, 0)))
+    for m in _ZH_TIME.finditer(t) if zh_time else ():
+        h = _hour(int(m[2]), _PERIOD_OF.get(m[1]), len(m[2]) == 2 and m[2][0] == "0")
+        mi = 30 if m[5] == "半" else int(m[3] or m[4] or 0)
+        if h is not None and mi < 60:
+            add(_Atom(m.start(), m.end(), "t", (h, mi), weak=not (m[1] or m[3] or m[5])))
+    for m in _ES_TIME.finditer(t) if es_time else ():
+        hh = int(m[2])
+        if m[4]:
+            if hh > 12:
+                continue
+            period = _AM if m[4].lower() == "a" else _PM
+        else:
+            part = m[5] or m[1]
+            period = _ES_PERIOD_OF[part.lower()] if part else None
+        h = _hour(hh, period, len(m[2]) == 2 and m[2][0] == "0")
+        if h is not None:
+            add(_Atom(m.start(), m.end(), "t", (h, int(m[3]) if m[3] else 0)))
     return out
 
 
 def _date_groups(t: str, lang: str, contacts: list[ContactHit] | None = None) -> list[_Group]:
     """날짜, 요일, 시각 조각을 찾아 겹침을 풀고, 붙어 있는 것을 하나로 묶는다."""
-    atoms = _date_atoms(t, _day_first(lang))
+    zh = _is_zh(lang)
+    atoms = _date_atoms(t, _day_first(lang), zh)
     if not atoms:
         return []
     if contacts is None:
-        contacts = _contacts(t)
+        contacts = _contacts(t, lang)
     blocked = _Spans(_url_spans(t) + [(c.start, c.end) for c in contacts]
                      + [(h.start, h.end) for h in _tags(t)])
     atoms = _keep_longest([a for a in atoms if not blocked.hits(a.start, a.end)])
@@ -372,8 +551,22 @@ def _date_groups(t: str, lang: str, contacts: list[ContactHit] | None = None) ->
             g = _Group(a.start, a.end)
             setattr(g, a.kind, a)
             groups.append(g)
-    return [g for g in groups
-            if not (g.d is not None and g.d.weak and g.t is None and g.w is None)]
+    out: list[_Group] = []
+    for g in groups:
+        if g.x is not None:
+            continue                        # 읽지 않는 날짜 말 옆의 시각은 '오늘'이 아니다
+        if g.t is not None and g.t.weak:
+            day = [a for a in (g.d, g.w) if a is not None]
+            if not any((zh or a.zh) and not a.weak for a in day):
+                g.t = None                  # 날짜 말 옆이 아닌 'N点'('3/4' 는 날짜 말이 아니다)
+                if not day:
+                    continue
+                g.start = min(a.start for a in day)
+                g.end = max(a.end for a in day)
+        if g.d is not None and g.d.weak and g.t is None and g.w is None:
+            continue
+        out.append(g)
+    return out
 
 
 def _last_day(y: int, m: int) -> int:
@@ -426,8 +619,8 @@ def _resolve(g: _Group, now: datetime) -> tuple[datetime, bool, bool] | None:
             day = today + timedelta(days=wd - today.weekday() + 7 * shift)
         else:
             delta = (wd - today.weekday()) % 7
-            if delta == 0 and shift is None and (
-                    at is None or datetime.combine(today, at) <= now):
+            if delta == 0 and (shift == "after" or (shift is None and (
+                    at is None or datetime.combine(today, at) <= now))):
                 delta = 7
             day = today + timedelta(days=delta)
     else:
@@ -443,9 +636,10 @@ def _resolve(g: _Group, now: datetime) -> tuple[datetime, bool, bool] | None:
 
 
 def find_dates(text: str, now: datetime, lang: str = "ko") -> list[DateHit]:
-    """본문의 날짜와 시각. 세 언어(한국어, 일본어, 영어)를 늘 함께 읽는다.
+    """본문의 날짜와 시각. 한국어, 일본어, 영어, 중국어, 스페인어를 늘 함께 읽는다.
 
-    ``lang`` 은 '11/12' 처럼 두 가지로 읽히는 날짜의 차례만 정한다."""
+    ``lang`` 은 앱 언어다. '11/12' 처럼 두 가지로 읽히는 날짜의 차례를 정하고, 중국어일
+    때만 일본어 글과 겹치는 중국어 말(後天, 週X)을 읽는다."""
     t = text.translate(_HALF)
     hits: list[DateHit] = []
     for g in _date_groups(t, lang):
@@ -694,7 +888,12 @@ def summarize_numbers(text: str) -> NumberSummary | None:
 
 # ── 연락처 ──
 #
-# 전화번호는 한국 번호만 읽는다(휴대폰, 지역 번호, 대표 번호 15xx 16xx 18xx, +82).
+# 한국 번호(휴대폰, 지역 번호, 대표 번호 15xx 16xx 18xx, +82)는 늘 읽는다. 다른 나라의
+# '+국가번호' 꼴(+1 +34 +52 +81 +86 +852 +853 +886)도 늘 읽는다. '+' 가 있으면 전화번호가
+# 분명하다. 나라 안의 꼴(03-1234-5678, 0912-345-678)은 한국 계좌와 모양이 겹치므로 앱 언어의
+# 나라 것만 읽고, 다른 언어에서는 지금처럼 계좌로 본다. 나라는 달력 지역의 기본값
+# (widgets/holidays.py 의 _LANGUAGE_COUNTRY)을 따르되, 같은 말을 쓰는 이웃 나라를 더했다
+# (zh-Hant 는 대만과 홍콩, es 는 스페인과 멕시코). 앞에 은행 이름이 있으면 계좌다.
 # 복사할 값은 '-' 로 이은 모양이다. 계좌는 '-' 로 이은 셋이나 네 묶음, 숫자 10 개에서
 # 14 개이고 전화번호가 아닌 것만 친다. 사업자등록번호 모양(3-2-5)은 은행 이름이 앞에 있을
 # 때만 계좌로 본다. 계좌의 복사할 값은 숫자만이다.
@@ -730,7 +929,176 @@ def _bank_before(t: str, start: int) -> str:
     return m[1] if m else ""
 
 
-def _contacts(t: str) -> list[ContactHit]:
+# ── 다른 나라 번호 ──
+
+# '+국가번호' 뒤의 수 개수(나라 안의 맨 앞 0 은 빼고)와 첫 수.
+_INTL_DIGITS = {"1": (10, 10, "23456789"), "34": (9, 9, "6789"), "52": (10, 11, "123456789"),
+                "81": (9, 10, "123456789"), "86": (9, 11, "123456789"),
+                "852": (8, 8, "2345679"), "853": (8, 8, "2345689"), "886": (8, 9, "23456789")}
+_INTL_HEAD = re.compile(r"(?<![0-9A-Za-z+])\+(1|34|52|81|86|852|853|886)")
+_INTL_PART = re.compile(r"[\- .]?(\(0\)|\([0-9]{1,5}\)|[0-9]{1,12})")
+_INTL_PARTS = 7
+_PH_EDGE = re.compile(_PH_R)
+
+
+def _intl_phones(t: str) -> list[ContactHit]:
+    """+82 를 뺀 '+국가번호' 꼴. 묶음을 차례로 읽고, 수 개수가 맞는 가장 긴 앞부분을 친다."""
+    out: list[ContactHit] = []
+    for m in _INTL_HEAD.finditer(t):
+        lo, hi, firsts = _INTL_DIGITS[m[1]]
+        parts: list[tuple[str, int]] = []
+        pos = m.end()
+        while len(parts) < _INTL_PARTS:
+            p = _INTL_PART.match(t, pos)
+            if p is None:
+                break
+            pos = p.end()
+            if p[1] == "(0)":
+                if parts:
+                    break
+                continue                    # '+81 (0)3-…' 의 (0) 은 나라 안에서만 누르는 0
+            parts.append((p[1].strip("()"), pos))
+        if parts and len(parts[0][0]) > 1 and parts[0][0][0] == "0":
+            parts[0] = (parts[0][0][1:], parts[0][1])
+        for k in range(len(parts), 0, -1):
+            groups = [g for g, _ in parts[:k]]
+            n = sum(len(g) for g in groups)
+            end = parts[k - 1][1]
+            if lo <= n <= hi and groups[0][0] in firsts and _PH_EDGE.match(t, end):
+                out.append(ContactHit(m.start(), end, PHONE, f"+{m[1]}-" + "-".join(groups)))
+                break
+    return out
+
+
+def _lens(g: list[str]) -> list[int]:
+    return [len(x) for x in g]
+
+
+def _jp_phone(g: list[str], sep: str) -> bool:
+    """일본: 휴대폰과 IP 전화 0X0-XXXX-XXXX, 시내 10자리(03-1234-5678, 045-123-4567,
+    0123-45-6789), 0120-XXX-XXX, 0800-XXX-XXXX."""
+    first, lens = g[0], _lens(g)
+    if first[:1] != "0" or first[:2] == "00":
+        return False
+    if len(g) == 1:
+        return lens == [11] and first[:3] in ("050", "070", "080", "090")
+    if first in ("050", "070", "080", "090"):
+        return lens == [3, 4, 4]
+    if first in ("0120", "0570", "0990"):
+        return lens == [4, 3, 3]
+    if first == "0800":
+        return lens == [4, 3, 4]
+    return len(g) == 3 and sum(lens) == 10 and lens[2] == 4
+
+
+def _cn_phone(g: list[str], sep: str) -> bool:
+    """중국 본토: 휴대폰 1[3-9]X-XXXX-XXXX(이어 쓴 11자리도), 지역 번호 0XX(X) 뒤 7~8자리,
+    400 800 대표 번호."""
+    first, lens = g[0], _lens(g)
+    if first[:1] == "1" and first[1:2] in "3456789":
+        return lens in ([3, 4, 4], [11])
+    if first in ("400", "800"):
+        return lens == [3, 3, 4]
+    if first[:1] == "0" and first[1:2] not in ("", "0") and lens[0] in (3, 4) and len(g) in (2, 3):
+        return sum(lens[1:]) in (7, 8) and min(lens[1:]) >= 3
+    return False
+
+
+def _tw_phone(g: list[str], sep: str) -> bool:
+    """대만: 휴대폰 09XX-XXX-XXX(이어 쓴 10자리도), 지역 번호 0[2-8] 뒤 모두 9~10자리,
+    0800-XXX-XXX."""
+    first, lens = g[0], _lens(g)
+    if first[:2] == "09":
+        return lens in ([4, 3, 3], [10])
+    if first == "0800":
+        return lens == [4, 3, 3]
+    if first[:1] == "0" and first[1:2] in tuple("2345678") and 2 <= lens[0] <= 4 \
+            and len(g) in (2, 3):
+        return sum(lens) in (9, 10) and min(lens[1:]) >= 3 and lens[-1] >= 4
+    return False
+
+
+def _hk_phone(g: list[str], sep: str) -> bool:
+    """홍콩: 지역 번호 없는 8자리를 빈칸으로 나눈 'XXXX XXXX'. '2020 2025' 같은 해는 뺀다."""
+    if _lens(g) != [4, 4] or sep != " " or g[0][0] not in "235679":
+        return False
+    return not (g[0][:2] in ("19", "20") and g[1][:2] in ("19", "20"))
+
+
+def _es_phone(g: list[str], sep: str) -> bool:
+    """스페인: 9자리. 612 345 678, 612 34 56 78, 91 123 45 67."""
+    first, lens = g[0], _lens(g)
+    if lens in ([3, 3, 3], [3, 2, 2, 2]):
+        return first[0] in "6789"
+    return lens == [2, 3, 2, 2] and first[0] in "89"
+
+
+def _mx_phone(g: list[str], sep: str) -> bool:
+    """멕시코: 10자리. 55 1234 5678, 222 123 4567."""
+    return _lens(g) in ([2, 4, 4], [3, 3, 4]) and g[0][0] in "23456789"
+
+
+def _us_phone(g: list[str], sep: str) -> bool:
+    """미국, 캐나다: 212-555-1234. 지역 번호는 2~9 로 시작한다."""
+    return _lens(g) == [3, 3, 4] and g[0][0] in "23456789"
+
+
+_PHONE_CHECKS = {"JP": _jp_phone, "CN": _cn_phone, "TW": _tw_phone, "HK": _hk_phone,
+                 "ES": _es_phone, "MX": _mx_phone, "US": _us_phone}
+_PHONE_COUNTRIES = {"ja": ("JP",), "en": ("US",), "zh-hans": ("CN",), "zh-hant": ("TW", "HK"),
+                    "es": ("ES", "MX")}
+# '-', '.', 빈칸 가운데 하나로만 이은 수 묶음(이어 쓴 수 하나도).
+_PH_RUN = re.compile(
+    r"(?<![0-9A-Za-z+\-.,/()])([0-9]{1,11})(?:([\-. ])[0-9]{1,8}(?:\2[0-9]{1,8}){0,3})?")
+# 괄호를 쓴 꼴: (03)1234-5678, (55) 1234 5678, (010)12345678, 03(1234)5678.
+_PH_PAREN = re.compile(
+    r"(?<![0-9A-Za-z])\([0-9]{2,5}\)[ ]?[0-9]{1,8}(?:[\- ][0-9]{4})?"
+    r"|(?<![0-9A-Za-z+\-.,/])[0-9]{2,5}\([0-9]{1,4}\)[0-9]{4}")
+_DIGITS = re.compile(r"[0-9]+")
+
+
+def _phone_checks(lang: str) -> tuple:
+    key = (lang or "").lower().replace("_", "-")
+    if key.startswith("zh"):
+        hant = any(k in key for k in ("hant", "-tw", "-hk", "-mo"))
+        key = "zh-hant" if hant else "zh-hans"
+    else:
+        key = key.split("-")[0]
+    return tuple(_PHONE_CHECKS[c] for c in _PHONE_COUNTRIES.get(key, ()))
+
+
+def _local_phones(t: str, checks: tuple) -> list[ContactHit]:
+    """앱 언어의 나라 안 꼴. 앞에 은행 이름이 있으면 계좌로 남긴다."""
+    out: list[ContactHit] = []
+
+    def take(start: int, end: int, groups: list[str], sep: str) -> bool:
+        edge = t[end:end + 2]
+        if edge[:1].isdigit() or (edge[:1] in ("-", ".", sep) and edge[1:2].isdigit()):
+            return False
+        if not any(check(groups, sep) for check in checks) or _bank_before(t, start):
+            return False
+        out.append(ContactHit(start, end, PHONE, "-".join(groups)))
+        return True
+
+    pos = 0
+    while (m := _PH_RUN.search(t, pos)) is not None:
+        sep = m[2] or ""
+        # 빈칸으로 이은 꼴은 앞에 수가 있으면 수 목록일 수 있다('12 612 34 56 78').
+        loose = sep == " " and m.start() >= 2 and t[m.start() - 1] == " " \
+            and t[m.start() - 2].isdigit()
+        if not loose and take(m.start(), m.end(), m[0].split(sep) if sep else [m[0]], sep):
+            pos = m.end()
+        elif sep:
+            # 마지막 묶음은 다른 이음표로 이어질 수 있다('2026 03-1234-5678').
+            pos = max(m.start() + 1, m.start() + m[0].rfind(sep) + 1)
+        else:
+            pos = m.end()
+    for m in _PH_PAREN.finditer(t):
+        take(m.start(), m.end(), _DIGITS.findall(m[0]), "(")
+    return out
+
+
+def _contacts(t: str, lang: str = "ko") -> list[ContactHit]:
     found: list[ContactHit] = []
     for m in _MOBILE.finditer(t):
         found.append(ContactHit(m.start(), m.end(), PHONE, f"{m[1]}-{m[3]}-{m[4]}"))
@@ -742,6 +1110,11 @@ def _contacts(t: str) -> list[ContactHit]:
         found.append(ContactHit(m.start(), m.end(), PHONE, f"{m[1]}-{m[2]}"))
     for m in _INTL.finditer(t):
         found.append(ContactHit(m.start(), m.end(), PHONE, f"+82-{m[1]}-{m[2]}-{m[3]}"))
+    if "+" in t:
+        found += _intl_phones(t)
+    checks = _phone_checks(lang)
+    if checks:
+        found += _local_phones(t, checks)
     for m in _EMAIL.finditer(t):
         local, _, domain = m[0].rpartition("@")
         found.append(ContactHit(m.start(), m.end(), EMAIL, f"{local}@{domain.lower()}"))
@@ -762,9 +1135,11 @@ def _contacts(t: str) -> list[ContactHit]:
     return found
 
 
-def find_contacts(text: str) -> list[ContactHit]:
-    """전화번호, 이메일, 계좌번호. 글의 차례로."""
-    return _contacts(text.translate(_HALF))
+def find_contacts(text: str, lang: str = "ko") -> list[ContactHit]:
+    """전화번호, 이메일, 계좌번호. 글의 차례로.
+
+    ``lang`` 은 앱 언어다. 그 나라 안의 전화번호 꼴을 읽을지 정한다."""
+    return _contacts(text.translate(_HALF), lang)
 
 
 # ── #태그 ──

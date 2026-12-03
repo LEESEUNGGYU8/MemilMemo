@@ -500,3 +500,27 @@ def test_a_widget_moves_with_the_text_right_away(window, qapp):
     pos = wobj.find_objects(sticky._text.document())[0][1]
     want = sticky._widget_object_rect(pos, *sticky._widget_sizes[wid])
     assert block.y() == want.y() > top
+
+
+@pytest.mark.parametrize("lang", i18n.SUPPORTED_LANGUAGES)
+def test_gallery_names_are_never_cut(lang):
+    """고르는 판의 위젯 이름은 말줄임 없이 다 보인다. 긴 이름('Escalera de la suerte')은
+    두 줄로 나뉘고, 그때는 모든 칸이 같은 높이로 함께 높아진다."""
+    from app.ui.sticky_note import WidgetGallery
+    kinds = ["vote", "order", "ladder", "dday", "calendar", "graph", "omok"]
+    before = i18n.current_language()
+    i18n.set_language(lang)
+    try:
+        # 앱처럼 그 언어의 글꼴로 잰다(시험 화면에는 Segoe UI 가 없어 네모로 잰다).
+        from PySide6.QtGui import QFont
+        gallery = WidgetGallery(kinds)
+        gallery.setFont(QFont(theme.load_application_fonts(lang)))
+        heights = {b.height() for b in gallery.tiles.values()}
+        assert len(heights) == 1, (lang, heights)
+        for b in gallery.tiles.values():
+            lines = b.label_lines(b.width() - 8)
+            assert " ".join(lines) == b.text(), (lang, b.text(), lines)
+            assert b.height() >= 70 + (len(lines) - 1) * b.LINE_HEIGHT
+        gallery.deleteLater()
+    finally:
+        i18n.set_language(before)

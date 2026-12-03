@@ -9,7 +9,7 @@ from . import packaging
 APP_NAME = "SyncNotes"
 # 앱 버전의 단일 출처. 자동 업데이트가 이 값을 GitHub 릴리스 태그와 비교한다.
 # 메밀메모로 이름을 바꾸면서 1.0.0 부터 다시 센다(SyncNotes 는 1.0.7 까지였다).
-APP_VERSION = "1.1.0"
+APP_VERSION = "1.2.0"
 # 닉네임의 길이 상한. 참여한 PC 마다 이 이름을 적어 두므로 끝없이 길면 안 된다.
 MAX_NICKNAME_LENGTH = 64
 
@@ -49,6 +49,9 @@ RESOURCE_DIR = _PROJECT_ROOT / "Resources"
 _FONT_DIR = RESOURCE_DIR / "Font" / "Pretendard"
 FONT_PATH = _FONT_DIR / "PretendardVariable.ttf"
 FONT_PATH_JP = _FONT_DIR / "PretendardJPVariable.ttf"
+# 중국어 화면용. tools/make_cjk_fonts.py 로 줄인 Noto Sans(간체 GB 2312, 번체 Big5).
+FONT_PATH_SC = RESOURCE_DIR / "Font" / "Noto" / "NotoSansSC-Subset.ttf"
+FONT_PATH_TC = RESOURCE_DIR / "Font" / "Noto" / "NotoSansTC-Subset.ttf"
 FONT_FALLBACK_FAMILY = "Pretendard"
 ICON_PATH = RESOURCE_DIR / "Image" / "Icon.png"
 

@@ -1,7 +1,7 @@
 """i18n 키 정합성 검사.
 
 코드에서 t("...") 로 참조한 모든 키가 app/locales/ko.py(기준 언어)에
-존재하는지, 그리고 en/ja 사전이 ko 와 같은 키 집합을 갖는지 확인한다.
+존재하는지, 그리고 다른 언어 사전이 ko 와 같은 키 집합을 갖는지 확인한다.
 누락 시 0이 아닌 종료 코드를 반환한다(CI/사전 점검용)."""
 from __future__ import annotations
 
@@ -34,7 +34,7 @@ def used_keys() -> set[str]:
 
 def dict_keys(lang: str) -> set[str]:
     from importlib import import_module
-    mod = import_module(f"app.locales.{lang}")
+    mod = import_module(f"app.locales.{lang.lower().replace('-', '_')}")
     return set(mod.STRINGS.keys())
 
 
@@ -42,8 +42,8 @@ def main() -> int:
     sys.path.insert(0, str(ROOT))
     used = used_keys()
     ko = dict_keys("ko")
-    en = dict_keys("en")
-    ja = dict_keys("ja")
+    from app.i18n import SUPPORTED_LANGUAGES
+    others = {lang: dict_keys(lang) for lang in SUPPORTED_LANGUAGES if lang != "ko"}
 
     problems = 0
     missing_in_ko = sorted(used - ko)
@@ -53,7 +53,7 @@ def main() -> int:
         for k in missing_in_ko:
             print("  -", k)
 
-    for lang, ks in (("en", en), ("ja", ja)):
+    for lang, ks in others.items():
         miss = sorted(ko - ks)
         extra = sorted(ks - ko)
         if miss:
@@ -70,7 +70,8 @@ def main() -> int:
     if unused:
         print(f"[ko 사전에 있으나 코드에서 안 쓰임] {len(unused)}개 (경고)")
 
-    print(f"\n요약: 코드 사용 키 {len(used)} / ko {len(ko)} / en {len(en)} / ja {len(ja)}")
+    sizes = " / ".join(f"{lang} {len(ks)}" for lang, ks in others.items())
+    print(f"\n요약: 코드 사용 키 {len(used)} / ko {len(ko)} / {sizes}")
     if problems:
         print(f"문제 {problems}건")
         return 1

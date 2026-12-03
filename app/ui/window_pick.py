@@ -23,7 +23,8 @@ from PySide6.QtWidgets import (
 from .. import i18n
 from .. import window_attach as wa
 from . import window_frame
-from .theme import refresh_style
+from .pick_list import BAR_QSS
+from .theme import RoundedScrollBar, check_qss, refresh_style
 
 
 def program_name(win: wa.WindowInfo) -> str:
@@ -104,8 +105,10 @@ class WindowPickDialog(QDialog):
         self._list.setMinimumSize(400, 200)
         self._list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self._list.setItemDelegate(_Row(self._list))
+        # 둥근 막대를 줄의 칠과 띄워 단다(DESIGN.md '스크롤 막대').
+        self._list.setVerticalScrollBar(RoundedScrollBar())
         self._list.setStyleSheet("QListWidget { border: 1px solid #E3E3E3; border-radius: 8px;"
-                                 " padding: 2px; outline: none; }")
+                                 " padding: 2px; outline: none; }" + BAR_QSS)
         for win in self._windows:
             item = QListWidgetItem(win.title)
             item.setData(Qt.UserRole, (win.title, program_name(win)))
@@ -129,12 +132,16 @@ class WindowPickDialog(QDialog):
         self._title.textEdited.connect(lambda _t: self._by_title.setChecked(True))
         root.addWidget(self._by_title)
         indent = QHBoxLayout()
-        indent.setContentsMargins(24, 0, 0, 0)
+        # 칸을 고르기 단추의 글과 같은 세로줄에 둔다: 테두리 자리 1 + 안쪽 3 + 동그라미 18
+        # + 사이 8(theme 의 QRadioButton 과 check_qss).
+        indent.setContentsMargins(30, 0, 0, 0)
         indent.addWidget(self._title)
         root.addLayout(indent)
         root.addWidget(self._by_program)
         for w in (self._by_title, self._title, self._by_program):
             w.setVisible(bool(self._windows))
+        # 고르기 단추는 운영체제의 강조색(파랑)이 아니라 앱의 먹색 모양(DESIGN.md).
+        self.setStyleSheet(check_qss())
 
         buttons = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel, parent=self)
         ok = buttons.button(QDialogButtonBox.Ok)

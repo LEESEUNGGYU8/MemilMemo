@@ -494,13 +494,38 @@ class _GalleryTile(QAbstractButton):
         side = 26
         top = 12
         self._icon.paint(p, QRect((self.width() - side) // 2, top, side, side))
+        p.setFont(self._label_font())
+        p.setPen(QColor("#1F1F1F"))
+        y = top + side + 6
+        for line in self.label_lines(self.width() - 8):
+            p.drawText(QRect(4, y, self.width() - 8, 18), Qt.AlignHCenter | Qt.AlignTop, line)
+            y += self.LINE_HEIGHT
+
+    LINE_HEIGHT = 15
+
+    def _label_font(self) -> QFont:
         f = QFont(self.font())
         f.setPixelSize(12)
-        p.setFont(f)
-        p.setPen(QColor("#1F1F1F"))
-        p.drawText(QRect(4, top + side + 6, self.width() - 8, 18),
-                   Qt.AlignHCenter | Qt.AlignTop,
-                   p.fontMetrics().elidedText(self.text(), Qt.ElideRight, self.width() - 8))
+        return f
+
+    def label_lines(self, width: int) -> list[str]:
+        """이름을 칸 폭에 맞춘 한두 줄. 'Escalera de la suerte'처럼 긴 이름은 낱말
+        사이에서 두 줄로 나누고, 그래도 넘치는 둘째 줄만 말줄임한다."""
+        fm = QFontMetrics(self._label_font())
+        text = self.text()
+        if fm.horizontalAdvance(text) <= width:
+            return [text]
+        words = text.split(" ")
+        first = ""
+        for i in range(1, len(words)):
+            head = " ".join(words[:i])
+            if fm.horizontalAdvance(head) > width:
+                break
+            first = head
+        if not first:
+            return [fm.elidedText(text, Qt.ElideRight, width)]
+        rest = text[len(first):].strip()
+        return [first, fm.elidedText(rest, Qt.ElideRight, width)]
 
     def enterEvent(self, event) -> None:
         self.update()
@@ -528,10 +553,15 @@ class WidgetGallery(QWidget):
         for i, name in enumerate(kinds):
             b = _GalleryTile(svg_icon("w_" + name, size=26, color="#2B2B2B"),
                              wtexts.tr("kind." + name), self)
-            b.setFixedSize(self.TILE)
             b.clicked.connect(lambda _c=False, k=name: self.picked.emit(k))
             grid.addWidget(b, i // self.COLS, i % self.COLS)
             self.tiles[name] = b
+        # 이름이 두 줄인 칸이 하나라도 있으면 모든 칸을 한 줄만큼 높인다(칸 높이를 맞춘다).
+        lines = max((len(b.label_lines(self.TILE.width() - 8)) for b in self.tiles.values()),
+                    default=1)
+        size = QSize(self.TILE.width(), self.TILE.height() + (lines - 1) * _GalleryTile.LINE_HEIGHT)
+        for b in self.tiles.values():
+            b.setFixedSize(size)
 
 
 class _FlashRing(QWidget):
@@ -2516,8 +2546,8 @@ class StickyNoteWidget(QWidget):
         outer.setSpacing(4)
         grid = QGridLayout()
         grid.setContentsMargins(0, 0, 0, 0)
-        grid.setHorizontalSpacing(6)
-        grid.setVerticalSpacing(6)
+        grid.setHorizontalSpacing(2)
+        grid.setVerticalSpacing(2)
         current = (self.color or "").upper()
 
         def swatch(hex_color: str, tip: str) -> QToolButton:
@@ -2554,7 +2584,7 @@ class StickyNoteWidget(QWidget):
             outer.addWidget(font_colors.caption(i18n.t("sticky.font_color_recent")))
             line = QHBoxLayout()
             line.setContentsMargins(0, 0, 0, 0)
-            line.setSpacing(6)
+            line.setSpacing(2)
             for hex_color in recents:
                 line.addWidget(swatch(hex_color, hex_color))
             line.addStretch(1)

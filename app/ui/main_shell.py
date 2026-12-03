@@ -661,7 +661,7 @@ class _TextButton(QPushButton):
         self.setCursor(Qt.PointingHandCursor)
         self.setStyleSheet(
             "QPushButton { background: transparent; border: 1px solid #D5D5D5; "
-            "border-radius: 6px; padding: 2px 8px; color: #1F1F1F; font-size: 11.5px; "
+            "border-radius: 6px; padding: 2px 8px; color: #1F1F1F; font-size: 12px; "
             "font-weight: 600; min-height: 0; }"
             "QPushButton:hover { background: #F2F2F2; }")
 

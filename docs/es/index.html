@@ -1,0 +1,302 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MemilMemo | Notas adhesivas compartidas entre los PC de la oficina</title>
+<meta name="description" content="Notas de escritorio compartidas entre los PC de la oficina. Se sincronizan solo dentro de tu red local, sin conexión a internet.">
+<meta name="theme-color" content="#FFF8DC">
+<meta property="og:type" content="website">
+<meta property="og:title" content="MemilMemo">
+<meta property="og:description" content="Notas de escritorio compartidas entre los PC de la oficina. Se sincronizan solo dentro de tu red local, sin conexión a internet.">
+<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/es/hero.png?v=1.2.0">
+<meta property="og:url" content="https://leeseunggyu8.github.io/MemilMemo/es/">
+<meta property="og:locale" content="es_ES">
+<meta property="og:site_name" content="MemilMemo">
+<meta property="og:image:width" content="1600">
+<meta property="og:image:height" content="790">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://leeseunggyu8.github.io/MemilMemo/es/">
+<link rel="alternate" hreflang="ko" href="https://leeseunggyu8.github.io/MemilMemo/">
+<link rel="alternate" hreflang="en" href="https://leeseunggyu8.github.io/MemilMemo/en/">
+<link rel="alternate" hreflang="ja" href="https://leeseunggyu8.github.io/MemilMemo/ja/">
+<link rel="alternate" hreflang="zh-Hans" href="https://leeseunggyu8.github.io/MemilMemo/zh-hans/">
+<link rel="alternate" hreflang="zh-Hant" href="https://leeseunggyu8.github.io/MemilMemo/zh-hant/">
+<link rel="alternate" hreflang="es" href="https://leeseunggyu8.github.io/MemilMemo/es/">
+<link rel="alternate" hreflang="x-default" href="https://leeseunggyu8.github.io/MemilMemo/en/">
+<link rel="icon" type="image/png" href="../images/icon-64.png">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!-- The look is shared by every language page: assets/site.css. -->
+<link rel="stylesheet" href="../assets/site.css">
+<script>document.documentElement.classList.add("js");</script>
+<!-- 검색 엔진이 읽는 앱 정보(schema.org). 그림 주소의 ?v= 는 위의 og:image 와 같이 바꾼다. -->
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "MemilMemo",
+  "alternateName": [
+    "메밀메모",
+    "メミメモ",
+    "荞麦便签",
+    "蕎麥便利貼"
+  ],
+  "description": "Notas de escritorio compartidas entre los PC de la oficina. Se sincronizan solo dentro de tu red local, sin conexión a internet.",
+  "url": "https://leeseunggyu8.github.io/MemilMemo/es/",
+  "inLanguage": "es",
+  "applicationCategory": "BusinessApplication",
+  "operatingSystem": "Windows 10, Windows 11",
+  "image": "https://leeseunggyu8.github.io/MemilMemo/images/icon.png",
+  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/es/hero.png?v=1.2.0",
+  "downloadUrl": "https://github.com/LEESEUNGGYU8/MemilMemo/releases/latest/download/MemilMemo-Setup.exe",
+  "installUrl": "https://apps.microsoft.com/detail/9MVF2H21PKRJ",
+  "offers": {
+    "@type": "Offer",
+    "price": "0",
+    "priceCurrency": "USD"
+  },
+  "author": {
+    "@type": "Person",
+    "name": "LEESEUNGGYU8",
+    "url": "https://github.com/LEESEUNGGYU8"
+  },
+  "sameAs": [
+    "https://apps.microsoft.com/detail/9MVF2H21PKRJ",
+    "https://github.com/LEESEUNGGYU8/MemilMemo"
+  ]
+}
+</script>
+</head>
+<body>
+  <!-- Buttons and the resize grip of the app's note window, used by the cards under "Getting started". -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-color" viewBox="0 0 18 18"><circle cx="9" cy="9" r="7" fill="var(--memo)" stroke="rgba(0,0,0,0.43)"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-fold" viewBox="0 0 24 24"><path d="M5 7.5h10.5L20.5 12.5V15.5a1.5 1.5 0 0 1-1.5 1.5H5a1.5 1.5 0 0 1-1.5-1.5V9A1.5 1.5 0 0 1 5 7.5z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/><path d="M15.5 7.5v5h5" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <symbol id="i-grip" viewBox="0 0 22 22"><path d="M17 13l-4 4M17 8.5 8.5 17M17 4 4 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2" fill="none"/><path d="M12 11v6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.3" fill="currentColor"/></symbol>
+  </svg>
+  <div class="wrap">
+    <header>
+      <a class="brand" href="./" aria-label="Inicio de MemilMemo">
+        <img src="../images/icon-64.png" alt="" width="36" height="36">
+        <span>MemilMemo</span>
+      </a>
+      <nav aria-label="Secciones">
+        <a href="#features">Funciones</a>
+        <a href="#faq">Preguntas</a>
+        <a href="guide.html">Guía de uso</a>
+        <a href="https://github.com/LEESEUNGGYU8/MemilMemo">GitHub</a>
+      </nav>
+      <nav class="langs" aria-label="Idioma">
+        <a href="../" lang="ko" hreflang="ko">한국어</a>
+        <a href="../en/" lang="en" hreflang="en">English</a>
+        <a href="../ja/" lang="ja" hreflang="ja">日本語</a>
+        <a href="../zh-hans/" lang="zh-Hans" hreflang="zh-Hans">简体中文</a>
+        <a href="../zh-hant/" lang="zh-Hant" hreflang="zh-Hant">繁體中文</a>
+        <a href="./" lang="es" hreflang="es" aria-current="true">Español</a>
+      </nav>
+    </header>
+
+    <main>
+      <div class="hero">
+        <div>
+          <h1><span class="nb">Notas de escritorio</span> <span class="nb mark">compartidas entre</span> <span class="nb">los PC de la oficina</span></h1>
+          <p class="lead"><span class="nb">Se sincronizan solo dentro de tu red local,</span> <span class="nb">sin conexión a internet.</span></p>
+          <div class="cta">
+            <a class="download" href="https://github.com/LEESEUNGGYU8/MemilMemo/releases/latest/download/MemilMemo-Setup.exe">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4v11"/><path d="m7 11 5 5 5-5"/><path d="M5 20h14"/></svg>
+              Descargar última versión
+            </a>
+            <!-- The badge artwork is Microsoft's, used as given (no recoloring, same proportions). -->
+            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?referrer=appbadge&amp;mode=full">
+              <img src="https://get.microsoft.com/images/es%20dark.svg" width="161" height="44" alt="Descargar desde Microsoft Store">
+            </a>
+          </div>
+        </div>
+        <div class="vis">
+          <!-- assets/scene.js draws the moving scene here. Its text is at the bottom of this file. -->
+          <figure class="shot" id="scene" role="img" aria-label="Dos PC que usan las mismas notas a la vez y, después, un escritorio donde las notas se pliegan en pestañas e iconos, se acoplan al borde de la pantalla y se mueven a una carpeta">
+            <noscript><img src="../images/es/hero.png?v=1.2.0" width="1600" height="790" alt="Notas en el escritorio y la ventana principal"></noscript>
+          </figure>
+          <ol class="trail" id="trail" aria-hidden="true">
+            <li>Compartir</li>
+            <li>Marcar tareas</li>
+            <li>Plegar en pestaña</li>
+            <li>Acoplar al borde</li>
+            <li>Plegar en icono</li>
+            <li>Seleccionar arrastrando</li>
+            <li>Mover a una carpeta</li>
+            <li>Desplegar</li>
+          </ol>
+        </div>
+      </div>
+
+      <section aria-labelledby="start">
+        <h2 id="start" class="reveal">Primeros pasos</h2>
+        <ol class="steps">
+          <li class="memo reveal">
+            <div class="memo-bar" aria-hidden="true"><svg><use href="#i-color"/></svg><svg><use href="#i-clock"/></svg><svg><use href="#i-fold"/></svg><svg><use href="#i-more"/></svg><svg><use href="#i-close"/></svg></div>
+            <div class="memo-text"><b>Instalar</b><span>Descarga el instalador y ejecútalo.</span></div>
+            <svg class="memo-grip" aria-hidden="true"><use href="#i-grip"/></svg>
+          </li>
+          <li class="memo reveal" style="--d:.07s">
+            <div class="memo-bar" aria-hidden="true"><svg><use href="#i-color"/></svg><svg><use href="#i-clock"/></svg><svg><use href="#i-fold"/></svg><svg><use href="#i-more"/></svg><svg><use href="#i-close"/></svg></div>
+            <div class="memo-text"><b>Compartir</b><span>Empieza a compartir en un PC.</span></div>
+            <svg class="memo-grip" aria-hidden="true"><use href="#i-grip"/></svg>
+          </li>
+          <li class="memo reveal" style="--d:.14s">
+            <div class="memo-bar" aria-hidden="true"><svg><use href="#i-color"/></svg><svg><use href="#i-clock"/></svg><svg><use href="#i-fold"/></svg><svg><use href="#i-more"/></svg><svg><use href="#i-close"/></svg></div>
+            <div class="memo-text"><b>Unirse</b><span>Únete desde los demás PC con la dirección del PC compartido.</span></div>
+            <svg class="memo-grip" aria-hidden="true"><use href="#i-grip"/></svg>
+          </li>
+        </ol>
+        <p class="note reveal"><span class="note-face"><svg aria-hidden="true"><use href="#i-info"/></svg><span>Si Windows muestra 'Windows protegió su PC', selecciona 'Más información' y luego <b class="nb">Ejecutar de todas formas</b>.</span></span></p>
+      </section>
+
+      <section aria-labelledby="features" id="features-section">
+        <h2 id="features" class="reveal">Funciones principales</h2>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>Historial de cambios en tiempo real y restauración</h3>
+            <p>Muestra quién está editando una nota y la restaura a cualquier punto anterior del historial de cambios.</p>
+          </div>
+          <figure class="shot"><img src="../images/es/together.png?v=1.2.0" width="1700" height="700" loading="lazy" alt="La ventana de participantes, la ventana del historial de cambios y una nota que otra persona está editando"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
+            <h3>Anuncios, confirmación de lectura y @menciones</h3>
+            <p>Convierte cualquier nota en un anuncio para ver quién la ha leído y menciona a los participantes.</p>
+          </div>
+          <figure class="shot"><img src="../images/es/notice.png?v=1.2.0" width="1272" height="704" loading="lazy" alt="Un anuncio fijado al principio de la lista, la lista de quienes lo leyeron y un aviso de @mención"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>Recordatorios y desmarcado programado</h3>
+            <p>Pon un recordatorio en una nota para avisar a quien elijas a la hora y con la frecuencia que quieras.</p>
+          </div>
+          <figure class="shot"><img src="../images/es/reminders.png?v=1.2.0" width="1440" height="647" loading="lazy" alt="La ventana de recordatorio de una nota, un aviso de recordatorio en la esquina de la pantalla y una nota con una campana"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
+            <h3>Listas de tareas y formato</h3>
+            <p>Admite casillas, viñetas, colores de texto, resaltado, imágenes y tablas.</p>
+          </div>
+          <figure class="shot"><img src="../images/es/editing.png?v=1.2.0" width="1480" height="680" loading="lazy" alt="Una nota en edición, los menús de formato y el visor de imágenes"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>Widgets dentro de las notas</h3>
+            <p>Crea distintos widgets dentro de una nota y úsalos en equipo.</p>
+          </div>
+          <figure class="shot"><img src="../images/es/widgets.png?v=1.2.0" width="1244" height="630" loading="lazy" alt="Notas con widgets de encuesta, calendario y gráfico"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
+            <h3>Vínculos a archivos y carpetas</h3>
+            <p>Añade a una nota vínculos a archivos y carpetas compartidos, cada uno con el icono de su tipo.</p>
+          </div>
+          <figure class="shot"><img src="../images/es/links.png?v=1.2.0" width="1120" height="470" loading="lazy" alt="Una nota con vínculos marcados con iconos según el tipo de archivo y la ventana para insertar vínculos"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>Plegar notas y acoplarlas al borde de la pantalla</h3>
+            <p>Pliega una nota en una pestaña o un icono, y arrástrala al borde de la pantalla para acoplarla. Al desplegarla, vuelve a donde estaba.</p>
+          </div>
+          <figure class="shot"><img src="../images/es/fold.gif?v=1.2.0" width="560" height="380" loading="lazy" alt="Una nota que se pliega en una pestaña y se acopla al borde de la pantalla"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
+            <h3>Plegar en iconos del escritorio</h3>
+            <p>Las notas y carpetas plegadas en iconos se alinean con los demás iconos del escritorio, con el mismo tamaño y espaciado.</p>
+          </div>
+          <figure class="shot"><img src="../images/es/desktop-icons.png?v=1.2.0" width="1328" height="656" loading="lazy" alt="Iconos de notas y de carpetas del mismo tamaño junto a los iconos Este equipo, Papelera de reciclaje y Red, con una nota abierta al lado"></figure>
+        </div>
+
+        <dl class="more">
+          <div class="reveal"><dt>Carpetas, etiquetas y búsqueda</dt><dd>Organiza las notas con carpetas y #etiquetas, y encuéntralas al instante en la ventana de búsqueda.</dd></div>
+          <div class="reveal" style="--d:.05s"><dt>Notas privadas</dt><dd>Haz que solo tú veas una nota o una carpeta.</dd></div>
+          <div class="reveal" style="--d:.1s"><dt>Vistas de lista</dt><dd>Elige lista o cuadrícula, en tres tamaños.</dd></div>
+          <div class="reveal"><dt>Usar solo en este PC</dt><dd>Úsalo en este PC sin compartir. Puedes empezar a compartir más adelante.</dd></div>
+          <div class="reveal" style="--d:.05s"><dt>Notas nuevas al instante</dt><dd>Crea una nota desde el menú contextual del escritorio, la barra de tareas o un atajo, o a partir del texto y las imágenes del Portapapeles.</dd></div>
+          <div class="reveal" style="--d:.1s"><dt>Cálculos y totales</dt><dd>Completa el resultado de una línea que termina en '=' y muestra la suma y el promedio de los números seleccionados.</dd></div>
+          <div class="reveal"><dt>Impresión y PDF</dt><dd>Consulta la vista previa antes de imprimir o guarda en PDF.</dd></div>
+          <div class="reveal" style="--d:.05s"><dt>Copia de seguridad automática y restauración</dt><dd>Hace copias de seguridad con la frecuencia que elijas y restaura desde una copia.</dd></div>
+          <div class="reveal" style="--d:.1s"><dt>Idiomas</dt><dd>La aplicación está disponible en coreano, inglés, japonés, chino simplificado y tradicional, y español.</dd></div>
+        </dl>
+      </section>
+
+      <section class="faq" aria-labelledby="faq">
+        <h2 id="faq" class="reveal">Preguntas frecuentes</h2>
+        <div class="reveal">
+          <details>
+            <summary>Conexión a internet</summary>
+            <p>MemilMemo no usa internet para su funcionamiento normal. Solo necesita conexión a internet para buscar versiones nuevas y actualizarse.</p>
+          </details>
+          <details>
+            <summary>Dónde se guardan las notas</summary>
+            <p>El PC que empieza a compartir guarda los originales, y cada PC que se une guarda una copia de parte de las notas. Ningún dato de las notas se guarda en un servidor externo.</p>
+          </details>
+          <details>
+            <summary>Si el PC compartido está apagado</summary>
+            <p>Los demás PC pueden seguir escribiendo notas nuevas y editando las existentes a partir de su copia. Cuando el PC compartido vuelve a encenderse, se reconectan y se sincronizan automáticamente.</p>
+          </details>
+          <details>
+            <summary>Aviso del firewall</summary>
+            <p>En el PC que empieza a compartir, el Firewall de Windows puede preguntar si quieres permitir el acceso. Permítelo para redes privadas.</p>
+          </details>
+          <details>
+            <summary>Precio</summary>
+            <p>MemilMemo es software gratuito. No tiene anuncios dentro de la aplicación ni funciones de pago, y nunca te pide dinero.</p>
+          </details>
+          <details>
+            <summary>Sistemas compatibles</summary>
+            <p>MemilMemo funciona en PC con Windows 10 u 11.</p>
+          </details>
+        </div>
+      </section>
+    </main>
+
+    <footer>
+      <span>MemilMemo</span>
+      <a href="https://github.com/LEESEUNGGYU8/MemilMemo/releases">Notas de la versión</a>
+      <a href="https://github.com/LEESEUNGGYU8/MemilMemo/issues">Soporte</a>
+      <a href="https://github.com/LEESEUNGGYU8/MemilMemo/blob/main/LICENSE.txt">Licencia</a>
+      <a href="guide.html">Guía de uso</a>
+      <a href="privacy.html">Política de privacidad</a>
+    </footer>
+  </div>
+
+<script>
+// Text shown inside the scene at the top. assets/scene.js draws the shapes and the motion.
+window.MEMIL_SCENE = {
+  me: "Lucía", peer: "Javier",
+  pcMe: "PC de Lucía", pcPeer: "PC de Javier", lan: "Red local",
+  editing: "Editando", editingBy: "Javier edita",
+  newNote: "Agregar nueva nota", newFolder: "Agregar carpeta de notas",
+  icons: { pc: "Este equipo", bin: "Papelera de reciclaje", net: "Red", folder: "Trabajo", info: "Datos de la oficina" },
+  lunch: {
+    title: "Pedido de comida",
+    lines: ["Ensalada 2 (Lucía, Sofía)", "Pido a las 13:30"],
+    added: "Pasta 1 (Javier)",
+  },
+  todo: {
+    title: "Tareas de esta semana",
+    lines: ["Emitir facturas", "Imprimir etiquetas", "Ordenar comprobantes", "Pedir tóner"],
+  },
+};
+</script>
+<script src="../assets/scene.js" defer></script>
+<script src="../assets/site.js" defer></script>
+</body>
+</html>

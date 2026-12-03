@@ -475,7 +475,7 @@ def test_the_more_menu_is_snug_and_starts_with_showing_or_hiding(qapp):
     card.set_folder_context([("f1", "업무")])
     menu = card.build_menu()
     texts = [a.text() for a in menu.actions()]
-    assert texts[0] == "바탕화면에 보이기"
+    assert texts[0] == "바탕화면에 표시"
     # 하위 메뉴가 build_menu 를 벗어난 뒤에도 남아 있다.
     move = next(a.menu() for a in menu.actions() if a.menu() is not None)
     assert [a.text() for a in move.actions() if not a.isSeparator()] == ["미분류", "업무"]

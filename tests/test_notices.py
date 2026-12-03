@@ -308,7 +308,7 @@ def test_someone_elses_notice_is_read_only_and_says_who_may_edit(ui):
     assert win._cards_layout.itemAt(0).widget() is win._cards["rule"]   # 맨 위
     sticky._request_edit()
     assert ("lock", "rule") not in client.sent
-    assert sticky._lock_label.text() == "지우님만 고칠 수 있습니다"
+    assert sticky._lock_label.text() == "지우님만 수정할 수 있습니다"
     win._stickies["plain"]._request_edit()
     assert ("lock", "plain") in client.sent
 
@@ -353,13 +353,13 @@ def test_the_maker_can_make_a_notice_from_the_more_menu(ui, monkeypatch):
     shown = []
     monkeypatch.setattr(edit_menu, "run_menu", lambda menu, pos: shown.append(menu))
     sticky._show_more_menu()
-    make_it = next(a for a in shown[-1].actions() if a.text() == "공지로 만들기")
+    make_it = next(a for a in shown[-1].actions() if a.text() == "공지로 설정")
     make_it.trigger()
     assert ("notice", "plain", True) in client.sent
     client._dispatch("notice_changed", {"note_id": "plain", "owner": GUEST, "by": GUEST})
     assert sticky.notice_owner() == GUEST
     sticky._show_more_menu()
-    assert any(a.text() == "공지 풀기" for a in shown[-1].actions())
+    assert any(a.text() == "공지 해제" for a in shown[-1].actions())
 
 
 def test_an_old_host_offers_no_notice(ui, monkeypatch):
@@ -367,7 +367,7 @@ def test_an_old_host_offers_no_notice(ui, monkeypatch):
     shown = []
     monkeypatch.setattr(edit_menu, "run_menu", lambda menu, pos: shown.append(menu))
     win._stickies["plain"]._show_more_menu()
-    assert not any(a.text() == "공지로 만들기" for a in shown[-1].actions())
+    assert not any(a.text() == "공지로 설정" for a in shown[-1].actions())
 
 
 def test_mentions_show_a_toast_now_and_from_the_welcome(ui, monkeypatch):
