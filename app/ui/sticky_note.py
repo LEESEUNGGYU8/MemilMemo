@@ -8,11 +8,12 @@ from typing import Any
 
 from PySide6.QtCore import (
     QCoreApplication, QEasingCurve, QEvent, QMimeData, QObject, QPoint, QPointF,
-    QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal, QUrl,
+    QRect, QRectF, QSize, Qt, QTimer, QVariantAnimation, Signal,
 )
 from PySide6.QtGui import (
     QBrush,
     QColor,
+    QContextMenuEvent,
     QCursor,
     QFont,
     QFontMetrics,
@@ -32,9 +33,8 @@ from PySide6.QtGui import (
     QTextFrameFormat,
     QTextImageFormat,
     QTextLength,
-    QTextTableFormat,
+    QTextTable, QTextTableFormat,
     QImage,
-    QTextDocument,
 )
 from PySide6.QtWidgets import (
     QAbstractButton,
@@ -56,7 +56,7 @@ from PySide6.QtWidgets import (
     QWidgetAction,
 )
 
-from .. import config, desktop_icons, html_guard, i18n
+from .. import config, desktop_icons, html_guard, i18n, sheet_paste
 from .. import file_links as fl
 from ..image_export import (
     open_data_url_externally, parse_data_url, sniff_extension,
@@ -71,6 +71,7 @@ from .link_icons import link_icon
 from .link_open import open_link, reveal_in_folder
 from .menu_item import add_centered_menu_action
 from .note_card import note_title_and_lines
+from .note_find import NoteFindBar
 from .rich_text import (
     BULLET_CODES,
     CHECKBOX_HEIGHT,
@@ -594,6 +595,7 @@ class StickyNoteWidget(QWidget):
     commitEdit = Signal(str, str, str, int, int, int)  # id, html, color, w, h, version
     deleteRequested = Signal(str)
     hideRequested = Signal(str)
+    duplicateRequested = Signal(str)
     historyRequested = Signal(str)
     privateToggleRequested = Signal(str, bool)  # note_id, new_private
     positionChanged = Signal(str, int, int)
@@ -619,7 +621,8 @@ class StickyNoteWidget(QWidget):
     # 프로그램 창에 붙이기(실험): 붙여 달라, 떼어 달라.
     attachRequested = Signal(str)
     # 창 끝으로 끌어다 놓았다: (메모 id, 붙을 창의 핸들).
-    attachDropped = Signal(str, int)
+    # 핸들은 2^31 을 넘을 수 있어 int 로 두지 않는다.
+    attachDropped = Signal(str, object)
     detachRequested = Signal(str)
     # 인쇄(메모 id, "print" 또는 "pdf").
     printRequested = Signal(str, str)
@@ -808,6 +811,8 @@ class StickyNoteWidget(QWidget):
         self._text = RichTextEdit(self)
         self._text.set_attach_modes(getattr(settings, "attach_modes", None))
         self._text.attachedRange.connect(self._on_attached_range)
+        self._text.sheetCut.connect(lambda rows, cols: self._flash_status(
+            i18n.t("attach.sheet_cut", rows=rows, cols=cols), 6000))
         # 보기 상태의 본문에서 날짜와 연락처를 찾는다(글이 바뀐 뒤 잠깐 있다가).
         self._smart_timer = QTimer(self)
         self._smart_timer.setSingleShot(True)
@@ -847,6 +852,9 @@ class StickyNoteWidget(QWidget):
         self._text.setFont(default_font)
         self._text.document().setDefaultFont(default_font)
         self._apply_content_to_view(self._content)
+        # 본문의 우클릭 메뉴는 여기서 띄운다. 앱 전체의 글 상자 메뉴가 먼저 받지 않게 한다.
+        # 속성을 다는 것도 이벤트이므로, 아래의 거름을 걸기 전에 한다.
+        edit_menu.keep_own_menu(self._text)
         self._text.viewport().installEventFilter(self)
         self._text.installEventFilter(self)
         self._text.cursorPositionChanged.connect(self._refresh_format_buttons)
@@ -904,10 +912,16 @@ class StickyNoteWidget(QWidget):
         self._widget_views: dict = {}
         self._widget_fixing = False
         self._widget_delete_pending: list[str] = []
+        # 편집을 받으면 할 첨부 방식 바꾸기.
+        self._pending_switches: list = []
+        self._text.switch_gate = self._may_switch
         # 본문의 위젯 칸 크기(위젯 id: (폭, 높이))와 저장용 그림(같은 모습이면 다시 그리지 않는다).
         self._widget_sizes: dict[str, tuple[int, int]] = {}
         self._widget_shots: dict[str, tuple] = {}
         self._widget_room: set[str] = set()
+        # 동영상과 슬라이드를 추가하는 것(media_add.MediaAdder). 없으면 링크로 건다.
+        self._media = None
+        self._pending_redraw = False
         # 부모는 문서(본문 칸에 자식을 붙이면 메모의 이벤트 거르개가 만들기 전에 불린다).
         self._widget_handler = wobj.WidgetObjectHandler(
             self._text.document(), self._widget_sizes.get,
@@ -947,6 +961,9 @@ class StickyNoteWidget(QWidget):
             fb.addWidget(b)
         fb.addStretch(1)
         fb.addSpacing(_NoteGrip.SIZE)        # 손잡이가 올라앉는 자리
+        # 메모 안에서 검색하는 줄(Ctrl+F). 열었을 때만 본문 아래에 보인다.
+        self._find_bar = NoteFindBar(self._text, self)
+        root.addWidget(self._find_bar)
         # 본문 아래 칸: 가는 선, 고른 글의 합계, 같은 줄 모아 세기.
         self._extra_rule = QFrame(self)
         self._extra_rule.setFixedHeight(1)
@@ -980,6 +997,7 @@ class StickyNoteWidget(QWidget):
             QShortcut(QKeySequence("Ctrl+Shift+L"), self, self._toggle_list),
             QShortcut(QKeySequence("Ctrl+Shift+H"), self, self._toggle_highlight),
             QShortcut(QKeySequence("Ctrl+K"), self, self._insert_link),
+            QShortcut(QKeySequence.Find, self, self.open_find),
         ]
         # 링크 위에서 손가락 커서와 말풍선을 보이려면 누르지 않은 움직임도 받아야 한다.
         self._text.viewport().setMouseTracking(True)
@@ -1371,12 +1389,21 @@ class StickyNoteWidget(QWidget):
         self._pending_lock = False
         pending_check, self._pending_check = self._pending_check, None
         uncheck, self._pending_uncheck = self._pending_uncheck, False
+        switching = bool(self._pending_switches)
         if (uncheck and pending_check is None and self._pending_drop is None
-                and not self._pending_links and self._pending_mime is None):
+                and not self._pending_links and self._pending_mime is None and not switching):
             # 체크 해제 예약: 편집 화면으로 바꾸지 않고 고친 뒤 바로 놓는다.
             # 접힌 메모도 그대로 접힌 채로 둔다.
             self._abandon_grant = False
             self._uncheck_and_release()
+            return
+        redraw, self._pending_redraw = self._pending_redraw, False
+        if (redraw and pending_check is None and not uncheck and self._pending_drop is None
+                and not self._pending_links and self._pending_mime is None
+                and not self._widget_delete_pending and not switching):
+            # 위젯 그림만 바꿔 저장하고 바로 놓는다(접힌 메모도 그대로 접힌 채로 둔다).
+            self._abandon_grant = False
+            self._redraw_and_release()
             return
         if self._abandon_grant or self._folded or self._fold_busy():
             # 이미지 뷰어를 열거나 메모를 접는 사이에 허용이 도착했다. 변경 없이
@@ -1386,6 +1413,7 @@ class StickyNoteWidget(QWidget):
             self._pending_drop = None
             self._pending_links = []
             self._pending_mime = None
+            self._drop_pending_switch()
             self.releaseLock.emit(self.note_id)
             return
         self._edit_mode = True
@@ -1405,6 +1433,9 @@ class StickyNoteWidget(QWidget):
         self._apply_pending_drop()
         self._apply_pending_links()
         self._apply_pending_widget_deletes()
+        self._apply_pending_switch()
+        if not self._edit_mode:
+            return                      # 바꾼 것만 보내고 편집을 끝냈다
         if uncheck:
             self._uncheck_blocks()
         if pending_check is not None:
@@ -1414,6 +1445,40 @@ class StickyNoteWidget(QWidget):
                     MARKER_CHECK0, MARKER_CHECK1):
                 self._toggle_checkbox_block(block)
             self._commit_and_release()
+
+    # ── 메모 안에서 검색 ──
+
+    def open_find(self, query: str | None = None) -> None:
+        """본문 아래에 검색 줄을 연다(Ctrl+F). 접힌 메모에서는 열지 않는다."""
+        if self._folded or self._fold_busy():
+            return
+        self._find_bar.open(query)
+
+    def find_bar(self) -> NoteFindBar:
+        return self._find_bar
+
+    def show_found(self, query: str, tries: int = 0) -> bool:
+        """검색에서 연 메모: 찾던 글이 본문에 있으면 검색 줄을 열어 그 자리를 보인다.
+        찾던 말 전체가 없으면 띄어 쓴 낱말 가운데 본문에 있는 첫 낱말로 찾는다. 본문에 없는
+        말(초성, 제목이나 폴더 이름으로 찾은 때)이면 아무것도 하지 않는다."""
+        if self._teardown:
+            return False
+        if self._folded or self._fold_busy():
+            # 펴지는 중이다. 다 펴진 뒤에 연다(본문 크기가 정해져야 그 자리로 굴릴 수 있다).
+            if tries < 40:
+                QTimer.singleShot(50, lambda: self.show_found(query, tries + 1))
+            return False
+        text = (query or "").strip()
+        doc = self._text.document()
+        for word in [text] + [t for t in text.split() if t != text]:
+            if word and not doc.find(word, 0).isNull():
+                self._find_bar.open(word)
+                return True
+        return False
+
+    def content_now(self) -> str:
+        """지금 보이는 본문. 편집 중이면 아직 보내지 않은 글까지다."""
+        return self._current_content() if self._edit_mode else (self._content or "")
 
     def _edit_snapshot(self) -> tuple[str, str, int, int]:
         return (self._current_content(), self.color,
@@ -1434,6 +1499,8 @@ class StickyNoteWidget(QWidget):
             kept.setImageData(source.imageData())
         if source.hasText():
             kept.setText(source.text())
+        if source.hasHtml():
+            kept.setHtml(source.html())
         self._pending_drop = kept
         self._pending_drop_pos = self._text.cursorForPosition(
             event.position().toPoint()).position()
@@ -1683,6 +1750,13 @@ class StickyNoteWidget(QWidget):
         """파일을 글이나 표로 첨부했다. 그 범위의 저장용 목록 표시를 화면용으로."""
         self._convert_loaded_markers(start, end)
         self._text.sync_link_icons()
+        # 표가 본문 폭을 넘으면 메모를 넓힌다(붙여넣은 셀 범위, CSV).
+        QTimer.singleShot(0, self._widen_after_attach)
+
+    def _widen_after_attach(self) -> None:
+        if self._edit_mode and any(isinstance(f, QTextTable) for f in
+                                   self._text.document().rootFrame().childFrames()):
+            self._widen_for_table()
 
     def set_attach_modes(self, overrides: dict | None) -> None:
         self._text.set_attach_modes(overrides)
@@ -1749,6 +1823,7 @@ class StickyNoteWidget(QWidget):
         self._pending_check = None
         self._pending_drop = None
         self._pending_links = []
+        self._drop_pending_switch()
         self._abandon_grant = False
         self._text.setReadOnly(True)
         self._set_lock_text(i18n.t("sticky.lock_editing_by", holder=holder))
@@ -1770,6 +1845,8 @@ class StickyNoteWidget(QWidget):
         self._widget_btn.setEnabled(enabled and self._widgets_ok)
         self._format_bar.setVisible(
             enabled and not getattr(self, "_folded", False))
+        # 서식 줄이 없으면 검색 줄이 메모의 맨 아래다. 크기 조절 손잡이 자리를 비운다.
+        self._find_bar.set_right_inset(0 if enabled else _NoteGrip.SIZE - 4)
         self._fit_edit_size(enabled)
         self._place_grip()
 
@@ -1955,6 +2032,7 @@ class StickyNoteWidget(QWidget):
         self._pending_check = None
         self._pending_drop = None
         self._pending_links = []
+        self._drop_pending_switch()
 
     def unsent_edit(self) -> str | None:
         """호스트에 닿았는지 확인되지 않은 편집 내용. 없으면 None."""
@@ -1978,6 +2056,7 @@ class StickyNoteWidget(QWidget):
                                     else i18n.t("widget.host_old"))
         for block in self._widget_views.values():
             block.set_readonly(not self._widgets_ok)
+        self._refresh_media_modes()
         self._widget_timer.start()
 
     def set_widget_data(self, widget_id: str, data: dict) -> None:
@@ -1985,8 +2064,10 @@ class StickyNoteWidget(QWidget):
         block = self._widget_views.get(widget_id)
         if block is not None:
             block.set_data(data)
+            self.refresh_media(widget_id)
             if not self._widgets_ok:
                 block.set_readonly(True)
+            self._refresh_media_modes()
         self._widget_timer.start()
 
     def widget_views(self) -> dict:
@@ -1999,7 +2080,8 @@ class StickyNoteWidget(QWidget):
         out = []
         for name in widgets.kinds():
             kind = widgets.get(name)
-            if kind is not None and (not kind.is_game or self._widget_games):
+            if kind is not None and kind.in_gallery and (
+                    not kind.is_game or self._widget_games):
                 out.append(name)
         return out
 
@@ -2036,6 +2118,20 @@ class StickyNoteWidget(QWidget):
             return None
         data = kind.new_data(self._my_nickname)
         wid = widgets.new_id()
+        self._put_widget_char(wid)
+        self._widget_data[wid] = data
+        self.widgetCreated.emit(self.note_id, wid, data)
+        self._sync_widget_views()
+        block = self._widget_views.get(wid)
+        if block is not None and wants_setup(name):
+            block.open_setup(first=True)
+            self._sync_widget_views()
+        # 기본 크기 메모에서도 위젯이 잘리지 않게 메모를 키운다.
+        self._make_room_for_widget(wid)
+        return wid
+
+    def _put_widget_char(self, wid: str) -> None:
+        """커서가 있는 줄 아래(빈 줄이면 그 줄)에 위젯 칸을 넣는다."""
         cursor = self._text.textCursor()
         cursor.clearSelection()
         plain = RichTextEdit._plain_format(cursor.charFormat())
@@ -2058,16 +2154,161 @@ class StickyNoteWidget(QWidget):
             cursor.endEditBlock()
         self._text.setTextCursor(cursor)
         self._text.setCurrentCharFormat(plain)
+
+    # ── 동영상과 슬라이드 ──
+
+    def set_media(self, adder) -> None:
+        self._media = adder
+        self._text.media_insert = self._insert_media if adder is not None else None
+        self._text.media_cancel = adder.cancel if adder is not None else None
+        for wid, block in self._widget_views.items():
+            self._bind_media(wid, block)
+
+    def _bind_media(self, wid: str, block) -> None:
+        if self._media is not None and block.is_media():
+            block.set_hub(self._media.hub)
+            block.set_work(*self._media.work_of(wid, block.data()))
+            block.set_mode_ok(self._can_change_mode(wid, block))
+
+    def _can_change_mode(self, wid: str, block) -> bool:
+        """'첨부 방식'은 파일을 넣은 사람에게만 보인다(링크가 가리킬 파일이 그 PC 에 있다)."""
+        return (self._media is not None and self._widgets_ok and not self._notice_blocks_me()
+                and (block.kind.is_owner(block.data(), self._my_nickname)
+                     or bool(self._media.source_of(wid, block.data()))))
+
+    def _refresh_media_modes(self) -> None:
+        for wid, block in self._widget_views.items():
+            if block.is_media():
+                block.set_mode_ok(self._can_change_mode(wid, block))
+
+    def _change_media_mode(self, wid: str, mode: str) -> None:
+        """위젯의 상단바에서 다른 첨부 방식을 선택했다(지금은 링크뿐이다). 원래 파일이 그
+        자리에 없으면 저장할 곳을 물어 저장하고 그 파일을 잇는다."""
+        import os
+        from .. import file_insert
+        block = self._widget_views.get(wid)
+        if block is None or self._media is None or mode != file_insert.M_LINK:
+            return
+        data = block.data()
+        path = self._media.source_of(wid, data)
+        if path and (fl.is_unc(path) or os.path.isfile(path)):
+            self._switch_when_editing(lambda: self._link_widget(wid, path))
+        elif data.get("file"):
+            self._save_media_file(data, lambda dest: self._switch_when_editing(
+                lambda: self._link_widget(wid, dest)))
+        else:
+            from ..widgets.texts import tr
+            self._flash_status(tr("media.missing"), 4000)
+
+    def _link_widget(self, wid: str, path: str) -> None:
+        """본문의 위젯을 ``path`` 의 링크로 바꾼다."""
+        pos = next((p for found, p, _f in wobj.find_objects(self._text.document())
+                    if found == wid), None)
+        if pos is not None:
+            self._text.widget_to_link(pos, path)
+            self._remove_widget_view(wid)
+
+    def _may_switch(self, mode: str) -> bool:
+        """방금 첨부한 것의 방식을 지금 바꿔도 되는가. 편집이 끝난 뒤이면(탐색기에서 끌어다
+        놓으면 넣자마자 끝난다) 편집을 받아서 바꾼다."""
+        if self._edit_mode:
+            return True
+        self._switch_when_editing(lambda: self._text._switch_attachment(mode))
+        return False
+
+    def _switch_when_editing(self, change) -> None:
+        """첨부 방식을 바꾸는 일. 편집 중이면 바로, 아니면 편집을 받은 뒤에 한다."""
+        self._pending_switches.append(change)
+        if self._edit_mode:
+            self._apply_pending_switch()
+            return
+        if self.is_locked_by_other():
+            self._drop_pending_switch()
+            self._show_overlay(i18n.t("sticky.lock_overlay", holder=self._lock_holder))
+            return
+        self._request_edit()
+        if not self._pending_lock and not self._edit_mode:
+            self._drop_pending_switch()
+
+    def _drop_pending_switch(self) -> None:
+        self._pending_switches = []
+
+    def _apply_pending_switch(self) -> None:
+        """편집을 받았다. 기다리던 첨부 방식 바꾸기를 한다."""
+        changes = self._pending_switches
+        self._drop_pending_switch()
+        if not changes:
+            return
+        for change in changes:
+            change()
+        if not self.isActiveWindow():
+            # 다른 창을 쓰는 중이다. 바꾼 것만 보내고 잠금을 놓는다(끌어다 놓을 때와 같다).
+            self._commit_and_release()
+        elif self._pending_commit is None:
+            self._autosave_while_editing()
+
+    def _insert_media(self, path: str, name: str) -> str | None:
+        """동영상이나 슬라이드를 위젯으로 넣고 준비를 시작한다. 지금 넣을 수 없으면 까닭을 한
+        줄로 알리고 None(부르는 쪽이 링크로 건다)."""
+        import os
+        from .. import media_files, widgets
+        if self._media is None or not self._edit_mode:
+            return None
+        if not self._widgets_ok or not self._media.can_add():
+            self._flash_status(i18n.t("attach.media_offline" if self._offline
+                                      else "attach.media_host_old"), 4000)
+            return None
+        if (media_files.ext_of(path) in media_files.PPT_EXTS
+                and not media_files.has_powerpoint()):
+            self._flash_status(i18n.t("attach.no_powerpoint"), 4000)
+            return None
+        data = widgets.get(name).new_data(self._my_nickname, name=os.path.basename(path))
+        wid = widgets.new_id()
+        self._put_widget_char(wid)
         self._widget_data[wid] = data
         self.widgetCreated.emit(self.note_id, wid, data)
-        self._sync_widget_views()
-        block = self._widget_views.get(wid)
-        if block is not None and wants_setup(name):
-            block.open_setup(first=True)
-            self._sync_widget_views()
-        # 기본 크기 메모에서도 위젯이 잘리지 않게 메모를 키운다.
-        self._make_room_for_widget(wid)
+        self._media.start(self.note_id, wid, name, path)
+        # 여러 파일을 한 묶음으로 넣는 중일 수 있다. 묶음이 끝난 뒤에 자리를 잡는다.
+        self._widget_room.add(wid)
+        self._widget_timer.start()
         return wid
+
+    def refresh_media(self, wid: str) -> None:
+        """그 위젯의 진행이 바뀌었다."""
+        block = self._widget_views.get(wid)
+        if block is not None and self._media is not None:
+            block.set_work(*self._media.work_of(wid, block.data()))
+
+    def save_widget_pictures(self) -> None:
+        """본문에 남긴 위젯 그림을 지금 모습으로 바꿔 저장한다(추가하는 동안의 그림이 본문에
+        남아 있으면 옛 버전과 인쇄에서 그 그림이 보인다). 고칠 수 없으면 다음 편집 때 바뀐다."""
+        if self._edit_mode:
+            self._autosave_while_editing()
+            return
+        if self._pending_lock or self.is_locked_by_other() or self._offline \
+                or self._notice_blocks_me():
+            return
+        self._pending_redraw = True
+        self._request_edit()
+        if not self._pending_lock:
+            self._pending_redraw = False
+
+    def _redraw_and_release(self) -> None:
+        self._edit_baseline = (self._content, self.color, self.width(), self.height())
+        self._edit_mode = True
+        self._commit_and_release()
+
+    def _save_media_file(self, data: dict, done=None) -> None:
+        """'파일 저장…'. ``done`` 은 저장한 경로를 받는다."""
+        if self._media is None:
+            return
+        from .media_save import save_media
+        self._opening_dialog = True
+        try:
+            save_media(self, self._media.hub, data,
+                       lambda text: self._flash_status(text, 4000), done)
+        finally:
+            QTimer.singleShot(0, self._end_opening_dialog)
 
     def delete_widget(self, wid: str) -> None:
         """본문에서 위젯을 뺀다(본문을 고치므로 편집을 받은 뒤에)."""
@@ -2091,13 +2332,20 @@ class StickyNoteWidget(QWidget):
                 cursor.deleteChar()
             cursor.endEditBlock()
             break
+        self._remove_widget_view(wid)
+        if self._pending_commit is None:
+            self._autosave_while_editing()
+
+    def _remove_widget_view(self, wid: str) -> None:
+        """본문에서 뺀 위젯의 화면을 치우고 하던 준비를 멈춘다."""
         block = self._widget_views.pop(wid, None)
         if block is not None:
+            if self._media is not None and block.is_media():
+                self._media.cancel(wid)
+            block.shut_down()
             block.hide()
             block.deleteLater()
         self._widget_sizes.pop(wid, None)
-        if self._pending_commit is None:
-            self._autosave_while_editing()
 
     def _widget_copy_picture(self, wid: str) -> str:
         """복사하는 위젯의 그림(data URL). 다른 메모에 붙이면 이 그림이 들어간다."""
@@ -2166,12 +2414,18 @@ class StickyNoteWidget(QWidget):
         elif rect.top() < 0:
             bar.setValue(bar.value() + rect.top() - 8)
 
-    def _widget_png(self, kind, data: dict, wid: str, width: int) -> bytes:
-        """저장용 위젯 그림(위젯 id 와 이름을 품은 PNG). 보는 사람과 상관없는 모습이다."""
+    def _widget_view(self) -> dict:
+        """그림을 그릴 때의 화면 상태: 동영상과 슬라이드의 첫 장면을 얻는 곳."""
+        return {"hub": self._media.hub} if self._media is not None else {}
+
+    def _widget_png(self, kind, data: dict, wid: str, width: int) -> tuple[bytes, int, int]:
+        """저장용 위젯 그림(위젯 id 와 이름을 품은 PNG)과 본문에서의 크기. 보는 사람과
+        상관없는 모습이다."""
         from datetime import date
         from .. import widgets
-        img = kind.render(data, width, viewer="", today=date.today(), background=self.color)
-        return widgets.to_png(img, wid, label=widgets.label_of(data))
+        img, (w, h) = kind.body_image(data, width, today=date.today(), background=self.color,
+                                      view=self._widget_view())
+        return widgets.to_png(img, wid, label=widgets.label_of(data)), w, h
 
     def _widget_picture(self, wid: str, fmt) -> tuple[str, int, int]:
         """저장할 때 위젯 칸 대신 적을 그림: (data URL, 폭, 높이). 같은 모습이면 앞서
@@ -2182,7 +2436,7 @@ class StickyNoteWidget(QWidget):
         data = self._widget_data.get(wid)
         kind = widgets.usable_kind(data) if data is not None else None
         size = self._widget_sizes.get(wid)
-        if kind is not None:
+        if kind is not None and kind.can_render(data, self._widget_view()):
             width = size[0] if size else self._widget_fit_width()
             try:
                 key = (json.dumps(data, sort_keys=True, ensure_ascii=False), width,
@@ -2192,10 +2446,9 @@ class StickyNoteWidget(QWidget):
             cached = self._widget_shots.get(wid)
             if key is not None and cached is not None and cached[0] == key:
                 return cached[1]
-            png = self._widget_png(kind, data, wid, width)
-            image = QImage.fromData(png)
-            if not image.isNull():
-                out = (widgets.to_data_url(png), image.width(), image.height())
+            png, w, h = self._widget_png(kind, data, wid, width)
+            if not QImage.fromData(png).isNull():
+                out = (widgets.to_data_url(png), w, h)
                 if key is not None:
                     self._widget_shots[wid] = (key, out)
                 return out
@@ -2260,6 +2513,14 @@ class StickyNoteWidget(QWidget):
         finally:
             self._placing_widgets = False
 
+    def _on_widget_size(self, block) -> None:
+        """위젯의 크기가 바뀌었다. 손으로 끄는 동안에는 그때마다 바로 맞춘다(미루면 손이 멈출
+        때까지 그대로 있다가 한꺼번에 바뀐다)."""
+        if block.preview_width:
+            self._sync_widget_views()
+        else:
+            self._widget_timer.start()
+
     def _sync_widget_views(self) -> None:
         """본문의 위젯 칸마다 그 자리에 위젯을 놓는다. 위젯의 폭이나 높이가 바뀌면 칸의
         크기만 고친다(본문은 그대로다). 데이터를 모르는 위젯은 저장된 그림이 보인다.
@@ -2290,10 +2551,13 @@ class StickyNoteWidget(QWidget):
                                     can_delete=not self._notice_blocks_me(), parent=viewport)
                 block.opRequested.connect(
                     lambda op, w=wid: self.widgetOp.emit(self.note_id, w, op))
-                block.sizeChanged.connect(self._widget_timer.start)
+                block.sizeChanged.connect(lambda b=block: self._on_widget_size(b))
                 block.roomWanted.connect(lambda w=wid: self._widget_room.add(w))
                 block.deleteRequested.connect(lambda w=wid: self.delete_widget(w))
+                block.saveRequested.connect(self._save_media_file)
                 self._widget_views[wid] = block
+                block.modeRequested.connect(lambda m, w=wid: self._change_media_mode(w, m))
+                self._bind_media(wid, block)
                 block.set_readonly(not self._widgets_ok)
                 dirty.append(pos)        # 저장된 그림 대신 위젯이 보이게 다시 그린다
             width = block.wanted_width() or fit
@@ -2306,6 +2570,9 @@ class StickyNoteWidget(QWidget):
         for wid in list(self._widget_sizes):
             if wid not in seen:
                 self._widget_sizes.pop(wid, None)
+        if self._edit_mode and self._media is not None:
+            # 위젯이 나타나기 전에 실행 취소로 뺀 것도 준비를 멈춘다.
+            self._media.keep_only(self.note_id, seen)
         if dirty:
             self._widget_fixing = True
             try:
@@ -2326,6 +2593,7 @@ class StickyNoteWidget(QWidget):
         for wid in list(self._widget_views):
             if wid not in seen:
                 view = self._widget_views.pop(wid)
+                view.shut_down()
                 view.hide()
                 view.deleteLater()
 
@@ -2372,6 +2640,7 @@ class StickyNoteWidget(QWidget):
             " font-size: 11px; padding: 0px 3px; }"
             f"QToolButton:hover {{ background: {hover}; border-radius: 4px; }}")
         line = "rgba(255, 255, 255, 0.16)" if dark else "rgba(0, 0, 0, 0.08)"
+        self._find_bar.set_ink(ink, dark)
         self._extra_rule.setStyleSheet(f"background: {line}; border: none;")
         self._extra_ink = (ink, soft)
         style = (f"color: {ink}; font-size: 11px; background: transparent;"
@@ -2414,6 +2683,9 @@ class StickyNoteWidget(QWidget):
         self._read_chip.setVisible(bool(read_text))
         self._read_chip.setToolTip(read_text)
         self._fit_chips()
+        for block in self._widget_views.values():
+            block.can_delete = not self._notice_blocks_me()
+        self._refresh_media_modes()
 
     def notice_owner(self) -> str | None:
         return self._notice_owner
@@ -2437,6 +2709,7 @@ class StickyNoteWidget(QWidget):
         if self._edit_mode or self._pending_lock:
             # 뷰어를 연 뒤 응답이 오기 전에 다시 눌렀다면 편집하려는 뜻이다.
             self._abandon_grant = False
+            self._pending_redraw = False
             return
         if self._lock_holder and self._lock_holder != self._my_nickname:
             return
@@ -2750,8 +3023,10 @@ class StickyNoteWidget(QWidget):
             lambda: self.printRequested.emit(self.note_id, "print"))
         add("download", i18n.t("print.menu_pdf"),
             lambda: self.printRequested.emit(self.note_id, "pdf"))
+        menu.addSeparator()
+        add("copy", i18n.t("common.duplicate"),
+            lambda: self.duplicateRequested.emit(self.note_id))
         if not self._notice_blocks_me():
-            menu.addSeparator()
             add("trash", i18n.t("sticky.more_delete"),
                 lambda: self.deleteRequested.emit(self.note_id))
         start = self._opacity
@@ -2782,7 +3057,7 @@ class StickyNoteWidget(QWidget):
         slider = QSlider(Qt.Horizontal, box)
         slider.setRange(0, (100 - config.MIN_NOTE_OPACITY) // 5)
         slider.setPageStep(2)
-        slider.setFixedWidth(120)
+        slider.setFixedWidth(90)
         slider.setAccessibleName(i18n.t("sticky.more_transparency"))
         slider.setValue((100 - self._opacity) // 5)
         value = QLabel(box)
@@ -2797,6 +3072,8 @@ class StickyNoteWidget(QWidget):
         show(slider.value())
         row.addWidget(label)
         row.addSpacing(10)
+        # 다른 항목이 더 길어 메뉴가 넓어지면 남는 폭은 이름과 막대 사이에 준다.
+        row.addStretch(1)
         row.addWidget(slider)
         row.addSpacing(10)
         row.addWidget(value)
@@ -3182,6 +3459,8 @@ class StickyNoteWidget(QWidget):
                 i18n.t("sticky.menu_copy_all"),
                 lambda: QApplication.clipboard().setText(plain),
                 enabled=bool(plain))
+        add_centered_menu_action(
+            menu, svg_icon("search", color=ink), i18n.t("sticky.more_find"), self.open_find)
         # 서식 복사: 글자 서식 전체와 글머리 기호를 떠서 다른 메모에도 입힌다.
         # 뜨는 것은 보기 상태에서도 되고, 입히는 것은 편집 중일 때만 된다.
         menu.addSeparator()
@@ -3208,6 +3487,22 @@ class StickyNoteWidget(QWidget):
                                      lambda: self.fold(style=nf.FOLD_ICON))
         edit_menu.run_menu(menu, global_pos)
         menu.deleteLater()
+
+    def _show_key_menu(self) -> None:
+        """키보드의 메뉴 키로 여는 메뉴. 글자 커서 자리를 우클릭한 것과 같고, 커서가
+        있는 줄을 가리지 않게 그 아래에 뜬다."""
+        if self._edit_mode:
+            self._text.ensureCursorVisible()
+        pos, at = edit_menu.caret_spot(self._text)
+        cursor = self._text.textCursor()
+        if self._edit_mode and not cursor.hasSelection():
+            # 링크 메뉴는 커서가 링크 글자 사이에 있을 때만. 주소를 막 입력한 뒤처럼
+            # 끝에 닿아 있을 때는 붙여넣기가 있는 본문 메뉴가 맞다.
+            link = self._text.link_at_cursor()
+            if link is not None and link[0] < cursor.position() < link[1]:
+                self._show_link_menu(link[2], at, cursor.position())
+                return
+        self._show_text_menu(pos, at)
 
     def _format_cursor(self, pos: QPoint | None) -> QTextCursor:
         """서식을 뜨거나 입힐 자리. 고른 글이 있으면 그것, 없으면 누른 자리다."""
@@ -3698,6 +3993,12 @@ class StickyNoteWidget(QWidget):
             self._attach_menu, svg_icon("image"),
             i18n.t("sticky.menu_attach_image"), self._attach_image)
         add_centered_menu_action(
+            self._attach_menu, svg_icon("video"),
+            i18n.t("sticky.menu_attach_video"), lambda: self._attach_media("video"))
+        add_centered_menu_action(
+            self._attach_menu, svg_icon("slides"),
+            i18n.t("sticky.menu_attach_slides"), lambda: self._attach_media("slides"))
+        add_centered_menu_action(
             self._attach_menu, svg_icon("link"),
             i18n.t("sticky.menu_attach_link"), self._insert_link)
         add_centered_menu_action(
@@ -3778,7 +4079,7 @@ class StickyNoteWidget(QWidget):
         if index < 0:
             return True
         if index >= table.rows() * table.columns():
-            if table.rows() >= TABLE_MAX_ROWS:
+            if table.rows() >= sheet_paste.MAX_ROWS:
                 return True
             table.appendRows(1)
         row, col = divmod(index, table.columns())
@@ -3798,8 +4099,8 @@ class StickyNoteWidget(QWidget):
         sub = edit_menu.new_menu(menu)
         sub.setTitle(i18n.t("sticky.menu_table"))
         sub.setIcon(svg_icon("table", color=ink))
-        more_rows = table.rows() < TABLE_MAX_ROWS
-        more_cols = table.columns() < TABLE_MAX_COLS
+        more_rows = table.rows() < sheet_paste.MAX_ROWS
+        more_cols = table.columns() < sheet_paste.MAX_COLS
         for key, run, ok in (
                 ("sticky.table_row_above", lambda: table.insertRows(row, 1), more_rows),
                 ("sticky.table_row_below", lambda: table.insertRows(row + 1, 1), more_rows),
@@ -3885,7 +4186,8 @@ class StickyNoteWidget(QWidget):
             self._abandon_grant = True
         open_link(self, href)
 
-    def _show_link_menu(self, href: str, global_pos: QPoint) -> None:
+    def _show_link_menu(self, href: str, global_pos: QPoint, at: int) -> None:
+        """링크의 메뉴. ``at`` 은 그 링크가 있는 문서 위치."""
         menu = edit_menu.new_menu(self)
         ink = "#3A3A3A"
         add_centered_menu_action(
@@ -3903,6 +4205,22 @@ class StickyNoteWidget(QWidget):
             add_centered_menu_action(
                 menu, svg_icon("edit", color=ink), i18n.t("link.menu_edit"),
                 self._insert_link)
+        modes = ([] if self.is_locked_by_other() or self._notice_blocks_me()
+                 else self._text.link_modes(href))
+        if modes:
+            if not self._edit_mode:
+                menu.addSeparator()
+            sub = edit_menu.new_menu(menu)
+            sub.setTitle(i18n.t("attach.mode_button"))
+            sub.setIcon(svg_icon("attach", color=ink))
+            for mode in modes:
+                now = mode == "link"
+                add_centered_menu_action(
+                    sub, None, i18n.t("attach.mode_" + mode),
+                    None if now else lambda _c=False, m=mode: self._switch_when_editing(
+                        lambda: self._text.switch_link(at, href, m)),
+                    checked=now)
+            menu.addMenu(sub)
         edit_menu.run_menu(menu, global_pos)
         menu.deleteLater()
 
@@ -3923,6 +4241,27 @@ class StickyNoteWidget(QWidget):
         finally:
             # 네이티브 대화상자가 닫히며 늦게 전달되는 비활성화 이벤트까지
             # 가드가 살아 있도록 이벤트 루프를 한 번 돌린 뒤 해제한다.
+            QTimer.singleShot(0, self._end_opening_dialog)
+
+    def _attach_media(self, name: str) -> None:
+        """동영상이나 슬라이드(PowerPoint, PDF)를 선택해 추가한다."""
+        if not self._edit_mode:
+            self._request_edit()
+            return
+        from .. import file_insert, media_files
+        exts = (media_files.VIDEO_EXTS if name == "video"
+                else media_files.PPT_EXTS | media_files.PDF_EXTS)
+        self._opening_dialog = True
+        try:
+            paths, _ = QFileDialog.getOpenFileNames(
+                self, i18n.t("sticky.menu_attach_" + name), "",
+                i18n.t("sticky.filter_" + name,
+                       exts=" ".join("*." + e for e in sorted(exts))))
+            if paths:
+                self._text.setFocus(Qt.OtherFocusReason)
+                self._text.attach_files(paths, file_insert.M_PLAYER if name == "video"
+                                        else file_insert.M_SLIDES)
+        finally:
             QTimer.singleShot(0, self._end_opening_dialog)
 
     def _end_opening_dialog(self) -> None:
@@ -3972,6 +4311,16 @@ class StickyNoteWidget(QWidget):
                 if self._try_toggle_checkbox_at(event.position().toPoint()):
                     event.accept()
                     return True
+        if obj is self._text and event.type() == QEvent.ContextMenu:
+            # 마우스의 우클릭은 뷰포트로 오고, 키보드의 메뉴 키(Shift+F10 도)는 초점을
+            # 가진 본문으로 온다. 받지 않으면 Qt 의 기본 메뉴(영어)가 뜬다.
+            if event.reason() == QContextMenuEvent.Keyboard:
+                self._show_key_menu()
+            else:
+                self._show_text_menu(
+                    self._text.viewport().mapFromGlobal(event.globalPos()),
+                    event.globalPos())
+            return True
         if obj is self._text and event.type() == QEvent.KeyPress:
             if self._edit_mode and self._mention_key(event):
                 return True
@@ -4040,11 +4389,11 @@ class StickyNoteWidget(QWidget):
         if et == QEvent.ContextMenu:
             href = self._text.anchorAt(event.pos())
             if href:
+                spot = self._text.cursorForPosition(event.pos())
                 if self._edit_mode:
                     # 우클릭한 링크에 커서를 두어 '링크 편집'이 그 링크를 고치게 한다.
-                    self._text.setTextCursor(
-                        self._text.cursorForPosition(event.pos()))
-                self._show_link_menu(href, event.globalPos())
+                    self._text.setTextCursor(spot)
+                self._show_link_menu(href, event.globalPos(), spot.position())
                 return True
         return False
 
@@ -4879,6 +5228,7 @@ class StickyNoteWidget(QWidget):
         기억해 두었다가 다시 펼 때 쓴다."""
         if self._fold_busy():
             return
+        self._find_bar.close_bar()
         if style in nf.FOLD_STYLES:
             self._fold_style = style
         if self._folded:

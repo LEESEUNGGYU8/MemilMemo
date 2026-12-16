@@ -46,6 +46,11 @@ MSG_SEEN = "seen"
 # 공유 PC 가 받은 차례대로 적용해 widget_changed 로 나눈다(본문 잠금과 따로).
 MSG_WIDGET_PUT = "widget_put"
 MSG_WIDGET_OP = "widget_op"
+# 1.3: 메모에 넣은 파일(동영상, 슬라이드)을 조각으로 나른다(app/network/blobs.py). 공유
+# PC 가 welcome 에 files 를 보낼 때만 쓴다.
+MSG_BLOB_PUT = "blob_put"
+MSG_BLOB_CHUNK = "blob_chunk"
+MSG_BLOB_GET = "blob_get"
 
 # 서버 → 클라이언트
 MSG_WELCOME = "welcome"
@@ -82,6 +87,10 @@ MSG_MENTIONED = "mentioned"
 # 위젯이 바뀌었다({"note_id", "widget_id", "data", "by"}), 거절({"widget_id", "error"}).
 MSG_WIDGET_CHANGED = "widget_changed"
 MSG_WIDGET_ERROR = "widget_error"
+MSG_BLOB_STATE = "blob_state"
+MSG_BLOB_DATA = "blob_data"
+MSG_BLOB_ERROR = "blob_error"
+MSG_BLOB_ARRIVED = "blob_arrived"
 
 
 @dataclass

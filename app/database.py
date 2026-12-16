@@ -4,6 +4,8 @@ import json
 import sqlite3
 from pathlib import Path
 
+from . import config, db_update
+from .attachments import hashes_in
 from .models import Folder, HistoryEntry, Note, new_id, now_ms
 from .reminders import shared_from_dict
 
@@ -111,8 +113,8 @@ CREATE TABLE IF NOT EXISTS note_mentions (
 
 # 인덱스를 테이블 생성과 분리해 둔다.
 # 구버전 notes 테이블에는 folder_id 컬럼이 없어,
-# _migrate 전에 그 컬럼을 참조하는 인덱스를 만들면 실패한다.
-# 그래서 '테이블 → _migrate → 인덱스' 순서를 지켜야 한다.
+# 열을 채우기 전에 그 컬럼을 참조하는 인덱스를 만들면 실패한다.
+# 그래서 '테이블 → 열 → 인덱스' 순서를 지켜야 한다(db_update 가 그렇게 한다).
 _SCHEMA_INDEXES = """
 CREATE INDEX IF NOT EXISTS idx_folders_owner ON folders(private_owner, deleted);
 CREATE INDEX IF NOT EXISTS idx_notes_folder ON notes(folder_id, deleted);
@@ -120,19 +122,9 @@ CREATE INDEX IF NOT EXISTS idx_hist_note ON note_history(note_id, session_end DE
 """
 
 
-def _table_columns(conn: sqlite3.Connection, table: str) -> set[str]:
-    rows = conn.execute(f"PRAGMA table_info({table})").fetchall()
-    return {row[1] for row in rows}
-
-
-def _migrate(conn: sqlite3.Connection) -> None:
-    """첫 릴리스 이후 추가된 컬럼들을 구버전 DB에 채워 넣는다."""
-    cols = _table_columns(conn, "notes")
-    if "folder_id" not in cols:
-        conn.execute("ALTER TABLE notes ADD COLUMN folder_id TEXT")
-    if "private_owner" not in cols:
-        conn.execute("ALTER TABLE notes ADD COLUMN private_owner TEXT")
-    conn.commit()
+# 첫 릴리스 이후 notes 에 더한 열들. 구버전 DB 에 채워 넣는다. 이 뒤로 notes 와
+# folders 에는 열을 더하지 않는다(위의 설명).
+_ADDED_COLUMNS = {("notes", "folder_id"): "TEXT", ("notes", "private_owner"): "TEXT"}
 
 
 class _Sentinel:
@@ -195,8 +187,13 @@ def snapshot_database(source: Path | str, dest: Path | str) -> None:
 
 
 class SqliteRepository:
-    def __init__(self, path: Path | str):
+    def __init__(self, path: Path | str, *, snapshot: bool = True):
+        """``snapshot`` 이 False 면 버전에 맞추기 전에 사본을 뜨지 않는다. 다른 파일에서
+        방금 떠 온 임시 파일을 열 때만 쓴다."""
         self.path = Path(path)
+        self._snapshot = snapshot
+        # 파일(app/attachments.py)의 해시 → 그 파일을 쓰는 메모들. 위젯이 바뀌면 다시 센다.
+        self._files_used: dict[str, set[str]] | None = None
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._conn = sqlite3.connect(str(self.path))
         try:
@@ -208,11 +205,11 @@ class SqliteRepository:
             raise
 
     def _prepare_schema(self) -> None:
-        self._conn.executescript(_SCHEMA_TABLES)
-        self._conn.commit()
-        _migrate(self._conn)
-        self._conn.executescript(_SCHEMA_INDEXES)
-        self._conn.commit()
+        """빠진 표와 열을 채운다. 사본 뜨기, 대조, 되돌리기는 ``db_update`` 가 맡는다."""
+        self.update_snapshot = db_update.bring_up_to_date(
+            self._conn, self.path, version=config.APP_VERSION,
+            tables_sql=_SCHEMA_TABLES, columns=_ADDED_COLUMNS,
+            indexes_sql=_SCHEMA_INDEXES, snapshot=self._snapshot)
 
     def close(self) -> None:
         self._conn.close()
@@ -275,15 +272,32 @@ class SqliteRepository:
     def restore_from(self, source: Path | str) -> None:
         """백업 파일의 내용으로 통째로 바꾼다(열려 있는 연결 그대로).
 
-        SQLite 가 한 번의 쓰기로 처리하므로 도중에 실패하면 원래 내용이 남는다.
-        옛 버전에서 만든 백업일 수 있어 끝나면 빠진 표와 열을 다시 채운다."""
-        src = _open_readonly(Path(source))
+        먼저 옆의 임시 파일에 떠서 온전한지 보고 이 버전에 맞춘 뒤, 그 결과를 한 번에
+        옮긴다. 그 전에 무엇이 잘못되면 지금 메모는 한 글자도 바뀌지 않고, 옮기는
+        도중에 실패해도 SQLite 가 원래 내용으로 되돌린다."""
+        staged = self.path.with_name(self.path.name + ".restore")
+        staged.unlink(missing_ok=True)
         try:
-            src.backup(self._conn)
+            snapshot_database(source, staged)
+            problem = check_database(staged)
+            if problem:
+                raise sqlite3.DatabaseError(problem)
+            ready = SqliteRepository(staged, snapshot=False)
+            try:
+                ready.renew_host_id()
+            finally:
+                ready.close()
+            src = _open_readonly(staged)
+            try:
+                src.backup(self._conn)
+            finally:
+                src.close()
+                self._files_used = None
         finally:
-            src.close()
-        self._prepare_schema()
-        self.renew_host_id()
+            try:
+                staged.unlink(missing_ok=True)
+            except OSError:
+                pass
 
     def list_notes(self, include_deleted: bool = False) -> list[Note]:
         q = "SELECT * FROM notes"
@@ -415,6 +429,7 @@ class SqliteRepository:
         for table in ("note_notices", "note_seen", "note_mentions", "note_widgets"):
             self._conn.execute(f"DELETE FROM {table} WHERE note_id = ?", (note_id,))
         self._conn.commit()
+        self._files_used = None
         return True
 
     # ── 공유 알림 ──
@@ -514,6 +529,18 @@ class SqliteRepository:
             "VALUES (?, ?, ?, ?)",
             (widget_id, note_id, json.dumps(data, ensure_ascii=False), now_ms()))
         self._conn.commit()
+        self._files_used = None
+
+    def files_used(self) -> dict[str, set[str]]:
+        """위젯이 가리키는 파일의 해시 → 그 파일을 쓰는 메모 id 들(휴지통의 메모까지).
+        데이터를 풀지 않고 모양으로 찾으므로 모르는 종류의 위젯이 쓰는 것도 빠지지 않는다."""
+        if self._files_used is None:
+            found: dict[str, set[str]] = {}
+            for row in self._conn.execute("SELECT note_id, data FROM note_widgets"):
+                for digest in hashes_in(row[1]):
+                    found.setdefault(digest, set()).add(str(row[0]))
+            self._files_used = found
+        return self._files_used
 
     def touch_participant(self, name: str) -> None:
         """이 공유에 붙은 적이 있는 사람(이름 부르기와 이름 고르기에 쓴다)."""

@@ -39,7 +39,7 @@ from urllib.parse import unquote, urlsplit
 from xml.etree import ElementTree as ET
 
 from . import file_links as fl
-from . import html_guard
+from . import html_guard, media_files
 
 # ── 종류와 방법 ──────────────────────────────────────────────────────────
 
@@ -48,14 +48,17 @@ TEXT = "text"
 MARKDOWN = "markdown"
 TABLE = "table"
 PDF = "pdf"
+VIDEO = "video"
+SLIDES = "slides"       # PowerPoint
 URL = "url"
 SHORTCUT = "shortcut"
 FOLDER = "folder"
+SHEET = "sheet"         # 파일이 아니라 복사해 붙인 셀 범위
 DOCUMENT = "document"
 MAIL = "mail"
 PROGRAM = "program"
 OTHER = "other"
-KINDS = (IMAGE, TEXT, MARKDOWN, TABLE, PDF, URL, SHORTCUT, FOLDER, DOCUMENT,
+KINDS = (IMAGE, VIDEO, SLIDES, TEXT, MARKDOWN, TABLE, PDF, URL, SHORTCUT, FOLDER, DOCUMENT,
          MAIL, PROGRAM, OTHER)
 
 M_IMAGE = "image"       # 그림으로(편집기가 넣는다)
@@ -67,15 +70,20 @@ M_TABLE = "table"       # 표로
 M_WEB = "web"           # 바로 가기가 가리키는 웹 주소로
 M_LIST = "list"         # 폴더 안의 파일 목록으로
 M_SUMMARY = "summary"   # 메일 요약으로
+M_PLAYER = "player"     # 메모 안 재생기로(편집기가 위젯으로 넣는다)
+M_SLIDES = "slides"     # 쪽을 넘기는 슬라이드로(편집기가 위젯으로 넣는다)
+# 편집기가 위젯으로 넣는 방법과 그 위젯의 종류.
+MEDIA_MODES = {M_PLAYER: "video", M_SLIDES: "slides"}
 
 # 종류마다 고를 수 있는 방법. 첫 것이 기본이다.
-# PDF 의 '첫 쪽 그림과 링크'는 빌드에 QtPdf 를 넣으면 여기와 _BUILDERS 에 더한다.
 _MODES: dict[str, tuple[str, ...]] = {
     IMAGE: (M_IMAGE, M_LINK),
     TEXT: (M_TEXT, M_LINK, M_BOTH),
     MARKDOWN: (M_RICH, M_TEXT, M_LINK),
     TABLE: (M_TABLE, M_TEXT, M_LINK),
-    PDF: (M_LINK,),
+    VIDEO: (M_PLAYER, M_LINK),
+    SLIDES: (M_SLIDES, M_LINK),
+    PDF: (M_LINK, M_SLIDES),
     URL: (M_WEB, M_LINK),
     SHORTCUT: (M_LINK,),
     FOLDER: (M_LINK, M_LIST),
@@ -96,6 +104,8 @@ _EXT_GROUPS = {
     MAIL: "eml",
 }
 _EXT_KIND = {ext: kind for kind, exts in _EXT_GROUPS.items() for ext in exts.split()}
+_EXT_KIND.update(dict.fromkeys(media_files.VIDEO_EXTS, VIDEO))
+_EXT_KIND.update(dict.fromkeys(media_files.PPT_EXTS, SLIDES))
 # file_links.runs_when_opened 에 더해, 내용을 읽지 않고 링크로만 거는 것.
 _PROGRAM_EXTS = frozenset("exe bat cmd ps1 vbs js msi com scr".split())
 
@@ -146,6 +156,9 @@ class Attachment:
     truncated: bool = False         # 앞부분만 넣었다
     target: str | None = None       # 바로 가기가 가리키는 경로
     error: str | None = None
+    widget: str = ""                # 위젯으로 넣었을 때의 위젯 id(편집기가 적는다)
+    # 파일이 아닌 것(붙여넣은 셀 범위): 같은 내용을 다른 방법으로 다시 만든다.
+    remake: Callable[[str], Attachment] | None = None
 
     @property
     def source(self) -> str:
@@ -226,6 +239,26 @@ def modes_for(kind: str) -> list[str]:
     return list(_MODES.get(kind, (M_LINK,)))
 
 
+def link_modes(path: str) -> tuple[str, list[str]]:
+    """링크로 걸어 둔 파일의 (종류, 다시 고를 수 있는 방법들). 이 PC 에서 닿지 않는 파일은
+    링크 하나뿐이다. 네트워크 경로는 이름만 보고, 본문에서 읽지 않는 방법만 준다(파일에
+    닿느라 화면이 멈추지 않는다)."""
+    if fl.is_unc(path):
+        kind = _EXT_KIND.get(_ext(path), OTHER)
+        return kind, [m for m in modes_for(kind) if m == M_LINK or m in MEDIA_MODES]
+    kind = kind_of_path(path)
+    return kind, modes_for(kind) if _exists(_norm(path)) else [M_LINK]
+
+
+def widget_modes(data: Mapping) -> tuple[str, list[str], str]:
+    """동영상·슬라이드 위젯의 (파일 종류, 고를 수 있는 방법들, 지금 방법)."""
+    now = next((m for m, k in MEDIA_MODES.items() if k == data.get("kind")), M_PLAYER)
+    kind = _EXT_KIND.get(_ext(str(data.get("name") or "")), "")
+    if now not in modes_for(kind):
+        kind = VIDEO if now == M_PLAYER else PDF if data.get("source") == "pdf" else SLIDES
+    return kind, modes_for(kind), now
+
+
 def default_mode(kind: str, overrides: Mapping[str, str] | None = None) -> str:
     """기본 방법. ``overrides`` 는 설정 표({종류: 방법})다. 그 종류에 없는 방법은 무시한다."""
     modes = modes_for(kind)
@@ -257,6 +290,27 @@ def attach(path: str, mode: str | None = None, *,
     if kind == SHORTCUT:
         return _attach_shortcut(p, mode, opts)
     return _attach_kind(p, kind, mode, opts, link_path=p, original=p)
+
+
+def network_media(path: str, mode: str | None = None, *,
+                  overrides: Mapping[str, str] | None = None) -> Attachment | None:
+    """네트워크 경로의 동영상이나 슬라이드. 이름만 보고 정한다(파일에 닿느라 화면이 멈추지
+    않는다). 위젯으로 넣지 않을 파일이면 None."""
+    kind = _EXT_KIND.get(_ext(path), OTHER)
+    chosen = mode if mode in modes_for(kind) else default_mode(kind, overrides)
+    if chosen not in MEDIA_MODES:
+        return None
+    return Attachment(path=path, kind=kind, mode=chosen, modes=modes_for(kind))
+
+
+def sheet_attachment(sheet, mode: str = M_TABLE) -> Attachment:
+    """표 계산 프로그램에서 복사한 셀 범위(sheet_paste.Sheet)를 표나 글로."""
+    from . import sheet_paste
+    html = (sheet_paste.to_html(sheet, _TABLE_OPEN) if mode == M_TABLE
+            else lines_html(sheet.plain()))
+    return Attachment(path="", kind=SHEET, mode=mode, modes=[M_TABLE, M_TEXT],
+                      html=html_guard.clean(html), plain=sheet.plain(), truncated=sheet.cut,
+                      remake=lambda m: sheet_attachment(sheet, m))
 
 
 def attach_many(paths: list[str], **kwargs) -> list[Attachment]:
@@ -1366,7 +1420,14 @@ def resolve_shortcut(path: str) -> str | None:
 
 # ── 방법표 ───────────────────────────────────────────────────────────────
 
+def _build_media(_job: _Job) -> None:
+    """위젯은 편집기가 넣는다. 여기서는 만들 것이 없다."""
+
+
 _BUILDERS: dict[tuple[str, str], Callable[[_Job], None]] = {
+    (VIDEO, M_PLAYER): _build_media,
+    (SLIDES, M_SLIDES): _build_media,
+    (PDF, M_SLIDES): _build_media,
     (IMAGE, M_IMAGE): _build_image,
     (TEXT, M_TEXT): _build_text,
     (TEXT, M_BOTH): _build_both,

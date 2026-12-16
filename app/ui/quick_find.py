@@ -163,6 +163,7 @@ class QuickFind(QWidget):
     ``open_at`` 에 넘긴다."""
 
     picked = Signal(str)
+    pickedWith = Signal(str, str)       # 고른 메모와 그때 찾던 글
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent, Qt.Tool | Qt.FramelessWindowHint | Qt.WindowStaysOnTopHint)
@@ -281,9 +282,11 @@ class QuickFind(QWidget):
         if item is None:
             return
         note_id = (item.data(Qt.UserRole) or {}).get("id")
+        query = self._ime.query()[0]
         self.hide()
         if note_id:
             self.picked.emit(note_id)
+            self.pickedWith.emit(note_id, query)
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
         if obj is self._input and event.type() == QEvent.KeyPress:

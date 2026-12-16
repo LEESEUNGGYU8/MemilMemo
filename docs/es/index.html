@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="MemilMemo">
 <meta property="og:description" content="Notas de escritorio compartidas entre los PC de la oficina. Se sincronizan solo dentro de tu red local, sin conexión a internet.">
-<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/es/hero.png?v=1.2.0">
+<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/es/hero.png?v=1.3.0">
 <meta property="og:url" content="https://leeseunggyu8.github.io/MemilMemo/es/">
 <meta property="og:locale" content="es_ES">
 <meta property="og:site_name" content="MemilMemo">
@@ -27,7 +27,7 @@
 <link rel="icon" type="image/png" href="../images/icon-64.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <!-- The look is shared by every language page: assets/site.css. -->
-<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/site.css?v=1.3.0">
 <script>document.documentElement.classList.add("js");</script>
 <!-- 검색 엔진이 읽는 앱 정보(schema.org). 그림 주소의 ?v= 는 위의 og:image 와 같이 바꾼다. -->
 <script type="application/ld+json">
@@ -47,7 +47,7 @@
   "applicationCategory": "BusinessApplication",
   "operatingSystem": "Windows 10, Windows 11",
   "image": "https://leeseunggyu8.github.io/MemilMemo/images/icon.png",
-  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/es/hero.png?v=1.2.0",
+  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/es/hero.png?v=1.3.0",
   "downloadUrl": "https://github.com/LEESEUNGGYU8/MemilMemo/releases/latest/download/MemilMemo-Setup.exe",
   "installUrl": "https://apps.microsoft.com/detail/9MVF2H21PKRJ",
   "offers": {
@@ -111,15 +111,15 @@
               Descargar última versión
             </a>
             <!-- The badge artwork is Microsoft's, used as given (no recoloring, same proportions). -->
-            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?referrer=appbadge&amp;mode=full">
+            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?cid=site-es&amp;referrer=appbadge&amp;mode=full">
               <img src="https://get.microsoft.com/images/es%20dark.svg" width="161" height="44" alt="Descargar desde Microsoft Store">
             </a>
           </div>
         </div>
         <div class="vis">
           <!-- assets/scene.js draws the moving scene here. Its text is at the bottom of this file. -->
-          <figure class="shot" id="scene" role="img" aria-label="Dos PC que usan las mismas notas a la vez y, después, un escritorio donde las notas se pliegan en pestañas e iconos, se acoplan al borde de la pantalla y se mueven a una carpeta">
-            <noscript><img src="../images/es/hero.png?v=1.2.0" width="1600" height="790" alt="Notas en el escritorio y la ventana principal"></noscript>
+          <figure class="shot" id="scene" role="img" aria-label="Dos PC que usan las mismas notas a la vez y, después, un escritorio donde las notas se pliegan en pestañas e iconos, se acoplan al borde de la pantalla, se mueven a una carpeta y, por último, una nota nueva anclada a una ventana de Excel en la que se pega un rango de celdas como tabla">
+            <noscript><img src="../images/es/hero.png?v=1.3.0" width="1600" height="790" alt="Notas en el escritorio y la ventana principal"></noscript>
           </figure>
           <ol class="trail" id="trail" aria-hidden="true">
             <li>Compartir</li>
@@ -130,6 +130,8 @@
             <li>Seleccionar arrastrando</li>
             <li>Mover a una carpeta</li>
             <li>Desplegar</li>
+            <li>Anclar a una ventana</li>
+            <li>Pegar celdas de Excel</li>
           </ol>
         </div>
       </div>
@@ -164,7 +166,7 @@
             <h3>Historial de cambios en tiempo real y restauración</h3>
             <p>Muestra quién está editando una nota y la restaura a cualquier punto anterior del historial de cambios.</p>
           </div>
-          <figure class="shot"><img src="../images/es/together.png?v=1.2.0" width="1700" height="700" loading="lazy" alt="La ventana de participantes, la ventana del historial de cambios y una nota que otra persona está editando"></figure>
+          <figure class="shot"><img src="../images/es/together.png?v=1.3.0" width="1700" height="700" loading="lazy" alt="La ventana de participantes, la ventana del historial de cambios y una nota que otra persona está editando"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -172,7 +174,7 @@
             <h3>Anuncios, confirmación de lectura y @menciones</h3>
             <p>Convierte cualquier nota en un anuncio para ver quién la ha leído y menciona a los participantes.</p>
           </div>
-          <figure class="shot"><img src="../images/es/notice.png?v=1.2.0" width="1272" height="704" loading="lazy" alt="Un anuncio fijado al principio de la lista, la lista de quienes lo leyeron y un aviso de @mención"></figure>
+          <figure class="shot"><img src="../images/es/notice.png?v=1.3.0" width="1272" height="704" loading="lazy" alt="Un anuncio fijado al principio de la lista, la lista de quienes lo leyeron y un aviso de @mención"></figure>
         </div>
 
         <div class="feature reveal">
@@ -180,7 +182,7 @@
             <h3>Recordatorios y desmarcado programado</h3>
             <p>Pon un recordatorio en una nota para avisar a quien elijas a la hora y con la frecuencia que quieras.</p>
           </div>
-          <figure class="shot"><img src="../images/es/reminders.png?v=1.2.0" width="1440" height="647" loading="lazy" alt="La ventana de recordatorio de una nota, un aviso de recordatorio en la esquina de la pantalla y una nota con una campana"></figure>
+          <figure class="shot"><img src="../images/es/reminders.png?v=1.3.0" width="1444" height="647" loading="lazy" alt="La ventana de recordatorio de una nota, un aviso de recordatorio en la esquina de la pantalla y una nota con una campana"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -188,15 +190,31 @@
             <h3>Listas de tareas y formato</h3>
             <p>Admite casillas, viñetas, colores de texto, resaltado, imágenes y tablas.</p>
           </div>
-          <figure class="shot"><img src="../images/es/editing.png?v=1.2.0" width="1480" height="680" loading="lazy" alt="Una nota en edición, los menús de formato y el visor de imágenes"></figure>
+          <figure class="shot"><img src="../images/es/editing.png?v=1.3.0" width="1480" height="680" loading="lazy" alt="Una nota en edición, los menús de formato y el visor de imágenes"></figure>
         </div>
 
         <div class="feature reveal">
           <div class="text">
+            <h3>Celdas de Excel como tabla</h3>
+            <p>Pega celdas copiadas en una nota y obtén una tabla que conserva las celdas combinadas, la alineación y la negrita.</p>
+          </div>
+          <figure class="shot"><img src="../images/es/sheet.png?v=1.3.0" width="1050" height="513" loading="lazy" alt="Una ventana de Excel con un rango de celdas seleccionado y una nota con esas celdas en una tabla"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
             <h3>Widgets dentro de las notas</h3>
             <p>Crea distintos widgets dentro de una nota y úsalos en equipo.</p>
           </div>
-          <figure class="shot"><img src="../images/es/widgets.png?v=1.2.0" width="1244" height="630" loading="lazy" alt="Notas con widgets de encuesta, calendario y gráfico"></figure>
+          <figure class="shot"><img src="../images/es/widgets.png?v=1.3.0" width="1244" height="630" loading="lazy" alt="Notas con widgets de encuesta, calendario y gráfico"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>Vídeos y diapositivas</h3>
+            <p>Reproduce vídeos dentro de una nota y pasa las páginas de archivos de PowerPoint y PDF. Para añadir un archivo de PowerPoint, el PC debe tener PowerPoint instalado.</p>
+          </div>
+          <figure class="shot"><img src="../images/es/media.png?v=1.3.0" width="1104" height="564" loading="lazy" alt="Una nota con un vídeo y otra con diapositivas"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -204,7 +222,7 @@
             <h3>Vínculos a archivos y carpetas</h3>
             <p>Añade a una nota vínculos a archivos y carpetas compartidos, cada uno con el icono de su tipo.</p>
           </div>
-          <figure class="shot"><img src="../images/es/links.png?v=1.2.0" width="1120" height="470" loading="lazy" alt="Una nota con vínculos marcados con iconos según el tipo de archivo y la ventana para insertar vínculos"></figure>
+          <figure class="shot"><img src="../images/es/links.png?v=1.3.0" width="1120" height="470" loading="lazy" alt="Una nota con vínculos marcados con iconos según el tipo de archivo y la ventana para insertar vínculos"></figure>
         </div>
 
         <div class="feature reveal">
@@ -212,7 +230,7 @@
             <h3>Plegar notas y acoplarlas al borde de la pantalla</h3>
             <p>Pliega una nota en una pestaña o un icono, y arrástrala al borde de la pantalla para acoplarla. Al desplegarla, vuelve a donde estaba.</p>
           </div>
-          <figure class="shot"><img src="../images/es/fold.gif?v=1.2.0" width="560" height="380" loading="lazy" alt="Una nota que se pliega en una pestaña y se acopla al borde de la pantalla"></figure>
+          <figure class="shot"><img src="../images/es/fold.gif?v=1.3.0" width="560" height="380" loading="lazy" alt="Una nota que se pliega en una pestaña y se acopla al borde de la pantalla"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -220,7 +238,7 @@
             <h3>Plegar en iconos del escritorio</h3>
             <p>Las notas y carpetas plegadas en iconos se alinean con los demás iconos del escritorio, con el mismo tamaño y espaciado.</p>
           </div>
-          <figure class="shot"><img src="../images/es/desktop-icons.png?v=1.2.0" width="1328" height="656" loading="lazy" alt="Iconos de notas y de carpetas del mismo tamaño junto a los iconos Este equipo, Papelera de reciclaje y Red, con una nota abierta al lado"></figure>
+          <figure class="shot"><img src="../images/es/desktop-icons.png?v=1.3.0" width="1328" height="656" loading="lazy" alt="Iconos de notas y de carpetas del mismo tamaño junto a los iconos Este equipo, Papelera de reciclaje y Red, con una nota abierta al lado"></figure>
         </div>
 
         <dl class="more">
@@ -272,7 +290,6 @@
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/releases">Notas de la versión</a>
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/issues">Soporte</a>
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/blob/main/LICENSE.txt">Licencia</a>
-      <a href="guide.html">Guía de uso</a>
       <a href="privacy.html">Política de privacidad</a>
     </footer>
   </div>
@@ -294,9 +311,14 @@ window.MEMIL_SCENE = {
     title: "Tareas de esta semana",
     lines: ["Emitir facturas", "Imprimir etiquetas", "Ordenar comprobantes", "Pedir tóner"],
   },
+  app: {
+    title: "Pedido", sheet: "Hoja1",
+    tabs: ["Archivo", "Inicio", "Insertar", "Fórmulas", "Datos"],
+    rows: [["Artículo", "Cant.", "Importe"], ["Papel A4", "10", "42,00"], ["Tóner", "2", "76,00"], ["Sobres", "50", "75,00"], ["Etiquetas", "4", "39,20"], ["Bolígrafos", "30", "15,00"]],
+  },
 };
 </script>
-<script src="../assets/scene.js" defer></script>
-<script src="../assets/site.js" defer></script>
+<script src="../assets/scene.js?v=1.3.0" defer></script>
+<script src="../assets/site.js?v=1.3.0" defer></script>
 </body>
 </html>

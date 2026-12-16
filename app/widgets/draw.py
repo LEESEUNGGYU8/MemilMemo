@@ -414,8 +414,9 @@ def paint_widget(kind, p: QPainter, data: dict, width: int, height: int, ctx: Ct
         _TIPS = None
     ctx.view["tips"] = tips
     if ctx.interactive and ctx.view.get("menu_ok", True):
-        r = menu_rect(width)
-        shown = (ctx.view.get("card_hover") or ctx.view.get("menu_open")
+        spot = kind.menu_spot(data, width, height)
+        r = spot if spot is not None else menu_rect(width)
+        shown = (spot is not None or ctx.view.get("card_hover") or ctx.view.get("menu_open")
                  or state(ctx, MENU_ACTION))
         if shown:
             if ctx.view.get("menu_open"):

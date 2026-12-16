@@ -66,12 +66,28 @@ Usa negrita, color de texto, resaltado, viñetas, casillas de tareas y tablas. P
   <img src="docs/images/es/editing.png" width="100%" alt="Una nota en edición, los menús de formato y el visor de imágenes">
 </p>
 
+### Celdas de Excel como tabla
+
+Pega celdas copiadas en una nota y obtén una tabla que conserva las celdas combinadas, la alineación y la negrita.
+
+<p align="center">
+  <img src="docs/images/es/sheet.png" width="100%" alt="Una ventana de Excel con un rango de celdas seleccionado y una nota con esas celdas en una tabla">
+</p>
+
 ### Widgets
 
 Crea distintos widgets dentro de una nota y úsalos en equipo.
 
 <p align="center">
   <img src="docs/images/es/widgets.png" width="100%" alt="Notas con widgets de encuesta, calendario y gráfico">
+</p>
+
+### Vídeos y diapositivas
+
+Reproduce vídeos dentro de una nota y pasa las páginas de archivos de PowerPoint y PDF. Para añadir un archivo de PowerPoint, el PC debe tener PowerPoint instalado.
+
+<p align="center">
+  <img src="docs/images/es/media.png" width="100%" alt="Una nota con un vídeo y otra con diapositivas">
 </p>
 
 ### Vínculos a archivos y carpetas

@@ -6,8 +6,8 @@ import re
 from datetime import datetime
 from typing import Any
 
-from PySide6.QtCore import QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter
+from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QAction, QColor, QFont, QKeySequence, QPainter, QShortcut, QTextCursor
 from PySide6.QtWidgets import (
     QButtonGroup,
     QComboBox,
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QFrame,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QListWidgetItem,
     QPushButton,
@@ -27,10 +28,14 @@ from PySide6.QtWidgets import (
 )
 
 from .. import datetime_fmt, i18n
+from .. import search_text as st
 from . import window_frame
 from . import confirm, theme
+from .icons import svg_icon
+from .note_find import find_all, mark_hits
 from .rich_text import has_non_checkbox_image, html_to_plain, is_marker_url
 from .safe_text import SafeTextDocument, safe_color
+from .search_entry import ClearOnEscape, HangulPreedit
 
 
 _IMG_SRC_RE = re.compile(r'<img[^>]*src=["\']([^"\']+)["\']', re.IGNORECASE)
@@ -282,6 +287,10 @@ class HistoryViewer(QDialog):
         self._titles: dict[str, str] = {}
         self._show_gone = False
         self._current_entry: dict[str, Any] | None = None
+        # 검색: 찾는 말과, 이력 하나의 글(접은 모양)을 한 번만 만들어 두는 곳.
+        self._query_text = ""
+        self._query = st.Query()
+        self._search_texts: dict[int, str] = {}
 
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 16, 18, 16)
@@ -313,6 +322,35 @@ class HistoryViewer(QDialog):
         self._note_combo.addItem(i18n.t("history.all"), userData=None)
         self._note_combo.currentIndexChanged.connect(self._refresh_list)
         top.addWidget(self._note_combo, 1)
+        # 메모 이름, 수정한 사람, 그 시점의 본문에서 찾는다(메인 창의 검색과 같은 모양).
+        self._search_input = QLineEdit()
+        self._search_input.setObjectName("HistorySearch")
+        self._search_input.setPlaceholderText(i18n.t("history.search_placeholder"))
+        self._search_input.setAccessibleName(i18n.t("history.search_placeholder"))
+        self._search_input.setClearButtonEnabled(True)
+        self._search_input.addAction(
+            QAction(svg_icon("search", color="#888888"), "", self._search_input),
+            QLineEdit.LeadingPosition)
+        self._search_input.setStyleSheet(
+            "QLineEdit#HistorySearch { background: #F3F3F3; border: 2px solid transparent; "
+            "border-radius: 9px; padding: 0 8px; font-size: 13px; "
+            # 옆의 메모 선택 상자와 같은 높이(38px: 글 34 + 테두리 2씩).
+            "min-height: 34px; max-height: 34px; }"
+            "QLineEdit#HistorySearch:focus { background: #FFFFFF; "
+            f"border-color: {theme.COLOR_FOCUS}; }}")
+        self._search_input.setFixedWidth(240)
+        # 이력이 많으면 치기를 멈춘 뒤에 거른다.
+        self._search_timer = QTimer(self)
+        self._search_timer.setSingleShot(True)
+        self._search_timer.setInterval(160)
+        self._search_timer.timeout.connect(self._apply_search)
+        self._search_input.textChanged.connect(lambda _t: self._search_timer.start())
+        self._search_ime = HangulPreedit(self._search_input)
+        self._search_ime.changed.connect(self._search_timer.start)
+        self._search_esc = ClearOnEscape(self._search_input)
+        top.addWidget(self._search_input)
+        find = QShortcut(QKeySequence.Find, self)
+        find.activated.connect(self.focus_search)
         root.addLayout(top)
 
         splitter = QSplitter(Qt.Horizontal)
@@ -338,6 +376,31 @@ class HistoryViewer(QDialog):
             "QListWidget::item:hover { background: transparent; }"
         )
         left_v.addWidget(self._list)
+        # 찾는 말에 맞는 이력이 없을 때 목록 자리에 놓는다: 한 줄과 다음에 할 일.
+        self._no_match = QFrame()
+        self._no_match.setObjectName("NoMatch")
+        self._no_match.setStyleSheet(
+            "QFrame#NoMatch { background:#FFFFFF; border:1px solid #EAEAEA; "
+            "border-radius: 10px; }")
+        none_v = QVBoxLayout(self._no_match)
+        none_v.setContentsMargins(20, 20, 20, 20)
+        none_v.setSpacing(12)
+        none_v.addStretch(2)
+        self._no_match_text = QLabel("")
+        self._no_match_text.setTextFormat(Qt.PlainText)
+        self._no_match_text.setAlignment(Qt.AlignHCenter)
+        self._no_match_text.setWordWrap(True)
+        self._no_match_text.setStyleSheet(
+            "color: #1F2937; font-size: 14px; font-weight: 700;")
+        none_v.addWidget(self._no_match_text)
+        self._no_match_clear = QPushButton(i18n.t("main.empty_search_clear"))
+        self._no_match_clear.setProperty("secondary", True)
+        self._no_match_clear.setCursor(Qt.PointingHandCursor)
+        self._no_match_clear.clicked.connect(self._clear_search)
+        none_v.addWidget(self._no_match_clear, 0, Qt.AlignHCenter)
+        none_v.addStretch(3)
+        self._no_match.hide()
+        left_v.addWidget(self._no_match)
         splitter.addWidget(left)
 
         right = QFrame()
@@ -424,7 +487,69 @@ class HistoryViewer(QDialog):
         self._entries = sorted(
             (e for e in entries if isinstance(e, dict)),
             key=lambda e: e.get("session_end", 0), reverse=True)
+        self._search_texts.clear()
         self._rebuild()
+
+    # ── 검색 ──
+
+    def focus_search(self) -> None:
+        self._search_input.setFocus(Qt.ShortcutFocusReason)
+        self._search_input.selectAll()
+
+    def search_query(self) -> str:
+        return self._query_text
+
+    def set_search(self, text: str) -> None:
+        """찾는 말을 넣고 바로 거른다."""
+        self._search_input.setText(text)
+        self._search_timer.stop()
+        self._apply_search()
+
+    def _clear_search(self) -> None:
+        self.set_search("")
+        self._search_input.setFocus(Qt.OtherFocusReason)
+
+    def _apply_search(self) -> None:
+        text, open_tail = self._search_ime.query()
+        raw = (text or "").strip()
+        self._query_text = raw
+        self._query = st.Query.parse(raw, open_tail, i18n.current_language())
+        self._refresh_list()
+
+    def _entry_text(self, e: dict[str, Any]) -> str:
+        """이력 하나에서 찾을 글(접은 모양): 그 시점의 앞뒤 본문."""
+        key = id(e)
+        cached = self._search_texts.get(key)
+        if cached is None:
+            cached = st.fold("\n".join(
+                html_to_plain(c) for c in (e.get("content_before"), e.get("content_after"))
+                if c))
+            self._search_texts[key] = cached
+        return cached
+
+    def _entry_found(self, e: dict[str, Any]) -> bool:
+        if not self._query:
+            return True
+        names = [st.fold(self._titles.get(e.get("note_id"), "")),
+                 st.fold(str(e.get("user") or ""))]
+
+        def texts():
+            yield from names
+            yield self._entry_text(e)       # 본문은 이름에서 못 찾았을 때만 만든다
+
+        return self._query.matches(texts(), names)
+
+    def _mark_found(self) -> None:
+        """고른 이력의 본문에서 찾는 말을 칠하고 첫 자리를 보이게 한다."""
+        words = [w for w in self._query_text.split() if not w.startswith("#")]
+        doc = self._detail.document()
+        spans = sorted({span for w in words for span in find_all(doc, w)})
+        mark_hits(self._detail, spans)
+        if spans:
+            cursor = QTextCursor(doc)
+            cursor.setPosition(spans[0][0])
+            self._detail.setTextCursor(cursor)
+            self._detail.ensureCursorVisible()
 
     def append_entry(self, entry: dict[str, Any]) -> None:
         self._entries.insert(0, entry)
@@ -492,16 +617,28 @@ class HistoryViewer(QDialog):
                 continue
             if note_id is not None and nid != note_id:
                 continue
+            if nid not in self._titles:
+                self._titles[nid] = _title_of(
+                    e.get("content_after") or e.get("content_before"))
+            if not self._entry_found(e):
+                continue
             item = QListWidgetItem()
             item.setData(Qt.UserRole, e)
             if note_id is None:
-                if nid not in self._titles:
-                    self._titles[nid] = _title_of(
-                        e.get("content_after") or e.get("content_before"))
                 item.setData(_TITLE_ROLE, self._titles[nid])
             self._list.addItem(item)
-            if keep is not None and e is keep:
+            # 목록에서 꺼낸 항목은 Qt 가 복사한 것이어서 같은 객체가 아니다. 값으로 견준다.
+            if keep is not None and (e is keep or e == keep):
                 self._list.setCurrentItem(item)
+                keep = None
+        none = bool(self._query) and not self._list.count()
+        if none:
+            shown = self._query_text
+            if len(shown) > 24:
+                shown = shown[:24] + "…"
+            self._no_match_text.setText(i18n.t("history.empty_search", query=shown))
+        self._list.setVisible(not none)
+        self._no_match.setVisible(none)
 
     def _on_select(self, current: QListWidgetItem | None, _prev) -> None:
         self._prompt.setVisible(current is None)
@@ -552,6 +689,7 @@ class HistoryViewer(QDialog):
             self._section.setText(i18n.t("history.section_body"))
             self._detail.setHtml(_render_inline_diff(
                 e.get("content_before"), e.get("content_after")))
+        self._mark_found()
 
         note_id = e.get("note_id")
         if note_id in self._gone:

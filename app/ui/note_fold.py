@@ -82,11 +82,19 @@ ICON_TOP_PAD = 2.0
 ICON_LABEL_GAP = 3.0
 ICON_LABEL_PX = 12
 # 이 버전 전에 쓰던 고정 격자. 그때 놓아 둔 아이콘을 새 격자의 같은 칸으로 옮긴다.
-# 메모 종이는 세로로, 폴더는 가로로 긴 그림이다. 그림 자리(정사각형) 안에서의 비율.
-_PAPER_RATIO = 46.0 / 52.0
+# 메모는 정사각형 접착 메모지, 폴더는 가로로 긴 그림이다. 그림 자리(정사각형) 안에서의
+# 비율. 메모지는 조금 작게 그려 아래에 그림자 자리를 남긴다.
+_NOTE_RATIO = 0.93
+_NOTE_TOP = 0.02
+_FOLDER_RATIO = 46.0 / 52.0
+# 메모지의 들린 오른쪽 아래 모서리와 위쪽 접착 띠(종이 한 변에 대한 비율).
+_CURL = 0.27
+_BAND = 0.19
 # 선 굵기와 모서리를 정한 기준 크기(이 크기일 때 1배).
 _GLYPH_BASE = 48.0
 _FOLDER_BASE = 42.0
+# 메모지가 이 폭일 때 배지(종, 진행률)를 1배로 그린다.
+_BADGE_BASE = 50.0
 # 열린 폴더의 앞 덮개가 오른쪽으로 기우는 정도(몸통 폭에 대한 비율).
 _FLAP_LEAN = 0.13
 
@@ -476,34 +484,48 @@ def icon_glyph_rect(cell: QRectF, icon: float | None = None,
 
 
 def note_glyph_rect(box: QRectF) -> QRectF:
-    """그림 자리 안에 세로로 긴 종이를 가운데 놓는다."""
-    width = box.width() * _PAPER_RATIO
-    return QRectF(box.left() + (box.width() - width) / 2.0, box.top(),
-                  width, box.height())
+    """그림 자리 안에 정사각형 메모지를 가운데 놓는다."""
+    side = box.width() * _NOTE_RATIO
+    return QRectF(box.left() + (box.width() - side) / 2.0,
+                  box.top() + box.height() * _NOTE_TOP, side, side)
 
 
 def folder_glyph_rect(box: QRectF) -> QRectF:
     """그림 자리 안에 가로로 긴 폴더를 가운데 놓는다."""
-    height = box.height() * _PAPER_RATIO
+    height = box.height() * _FOLDER_RATIO
     return QRectF(box.left(), box.top() + (box.height() - height) / 2.0,
                   box.width(), height)
 
 
-def icon_paper_path(rect: QRectF) -> QPainterPath:
-    """오른쪽 위 모서리를 접어 넣은 작은 종이의 윤곽."""
-    r = min(5.0, rect.width() * 0.12, rect.height() * 0.12)
-    ear = min(rect.width() * 0.28, rect.height() * 0.28)
+def icon_paper_path(rect: QRectF, lift: float = 1.0) -> QPainterPath:
+    """오른쪽 아래 모서리가 들린 접착 메모지의 윤곽. ``lift`` 는 모서리가 들린 정도다."""
+    r = min(rect.width(), rect.height()) * 0.055
+    curl = max(r, min(rect.width(), rect.height()) * _CURL * lift)
     x0, y0, x1, y1 = rect.left(), rect.top(), rect.right(), rect.bottom()
     path = QPainterPath()
     path.moveTo(x0 + r, y0)
-    path.lineTo(x1 - ear, y0)
-    path.lineTo(x1, y0 + ear)
-    path.lineTo(x1, y1 - r)
-    path.quadTo(x1, y1, x1 - r, y1)
+    path.lineTo(x1 - r, y0)
+    path.quadTo(x1, y0, x1, y0 + r)
+    path.lineTo(x1, y1 - curl)
+    path.lineTo(x1 - curl, y1)
     path.lineTo(x0 + r, y1)
     path.quadTo(x0, y1, x0, y1 - r)
     path.lineTo(x0, y0 + r)
     path.quadTo(x0, y0, x0 + r, y0)
+    path.closeSubpath()
+    return path
+
+
+def _icon_curl_path(rect: QRectF) -> QPainterPath:
+    """들려서 뒤집힌 모서리. 빗변은 종이의 윤곽과 같고 안쪽 꼭짓점은 둥글다."""
+    curl = min(rect.width(), rect.height()) * _CURL
+    x1, y1 = rect.right(), rect.bottom()
+    r = curl * 0.3
+    path = QPainterPath()
+    path.moveTo(x1 - curl, y1)
+    path.lineTo(x1 - curl, y1 - curl + r)
+    path.quadTo(x1 - curl, y1 - curl, x1 - curl + r, y1 - curl)
+    path.lineTo(x1, y1 - curl)
     path.closeSubpath()
     return path
 
@@ -593,7 +615,8 @@ def note_thumbnail(html: str) -> QPixmap | None:
 def paint_note_glyph(p: QPainter, rect: QRectF, color: str, *,
                      private: bool = False,
                      thumb: QPixmap | None = None) -> None:
-    """메모 색의 작은 종이. 위쪽 띠와 글줄 몇 가닥으로 메모임을 알린다.
+    """메모 색의 접착 메모지. 위쪽의 짙은 접착 띠, 글줄 몇 가닥, 들린 오른쪽 아래 모서리로
+    메모임을 알린다. 소개 사이트의 장면(docs/assets/scene.js 의 noteGlyph)도 같은 모양이다.
 
     ``thumb`` 을 주면 글줄 대신 그 그림을 종이 안에 작게 넣는다(이미지가 든 메모).
     어떤 크기로 그려도 비율이 같다(바탕화면 아이콘의 크기를 따라간다)."""
@@ -605,13 +628,16 @@ def paint_note_glyph(p: QPainter, rect: QRectF, color: str, *,
     k = max(0.4, body.height() / _GLYPH_BASE)
     path = icon_paper_path(body)
     p.setPen(Qt.NoPen)
+    for drop, alpha in ((1.5, 14), (1.0, 18), (0.5, 26)):       # 종이 아래의 옅은 그림자
+        p.setBrush(QColor(0, 0, 0, alpha))
+        p.drawPath(path.translated(0.0, drop * k))
     p.setBrush(base)
     p.drawPath(path)
     p.save()
     p.setClipPath(path)
-    band = QRectF(body.left(), body.top(), body.width(), body.height() * 0.2)
-    p.fillRect(band, _shade(base, lighter=True, amount=20))
-    ink = QColor(255, 255, 255, 150) if dark else QColor(0, 0, 0, 92)
+    band = QRectF(body.left(), body.top(), body.width(), body.height() * _BAND)
+    p.fillRect(band, _shade(base, lighter=dark, amount=26 if dark else 22))
+    ink = QColor(255, 255, 255, 165) if dark else QColor(0, 0, 0, 105)
     if thumb is not None and not thumb.isNull():
         # 종이 안쪽에 사진을 붙인 모양. 종이가 줄어드는 접기 그림에서도 비율을 지킨다.
         inset = body.width() * 0.11
@@ -632,29 +658,28 @@ def paint_note_glyph(p: QPainter, rect: QRectF, color: str, *,
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(box, corner, corner)
     else:
-        pen = QPen(ink, max(1.2, body.height() * 0.045))
+        pen = QPen(ink, max(1.2, body.height() * 0.05))
         pen.setCapStyle(Qt.RoundCap)
         p.setPen(pen)
-        left = body.left() + body.width() * 0.2
-        for frac, width in ((0.42, 0.6), (0.58, 0.6), (0.74, 0.38)):
+        left = body.left() + body.width() * 0.16
+        rows = ((0.38, 0.68), (0.56, 0.68), (0.74, 0.36))
+        for frac, width in rows[:2] if private else rows:       # 셋째 줄 자리는 자물쇠
             y = body.top() + body.height() * frac
             p.drawLine(QPointF(left, y),
                        QPointF(left + body.width() * width, y))
     p.restore()
-    ear = min(body.width() * 0.28, body.height() * 0.28)
-    tri = QPolygonF([
-        QPointF(body.right() - ear, body.top()),
-        QPointF(body.right(), body.top() + ear),
-        QPointF(body.right() - ear, body.top() + ear),
-    ])
-    edge = QColor(255, 255, 255, 110) if dark else QColor(0, 0, 0, 70)
+    # 들린 모서리: 안쪽 꼭짓점이 짙고 빗변 쪽이 밝아 종이가 말린 것처럼 보인다.
+    curl = _icon_curl_path(body)
+    box = curl.boundingRect()
+    under = QLinearGradient(box.topLeft(), box.center())
+    under.setColorAt(0.0, _shade(base, lighter=dark, amount=40 if dark else 52))
+    under.setColorAt(1.0, _shade(base, lighter=dark, amount=70 if dark else 24))
     p.setPen(Qt.NoPen)
-    p.setBrush(_shade(base, lighter=dark, amount=46 if dark else 34))
-    p.drawPolygon(tri)
-    p.setPen(QPen(edge, 1.0))
+    p.setBrush(under)
+    p.drawPath(curl)
+    edge = QColor(255, 255, 255, 110) if dark else QColor(0, 0, 0, 66)
+    p.setPen(QPen(edge, max(0.8, min(1.4, 0.9 * k))))
     p.setBrush(Qt.NoBrush)
-    p.drawLine(tri[0], tri[2])
-    p.drawLine(tri[2], tri[1])
     p.drawPath(path)
     if private and body.width() >= 24:
         side = max(9.0, min(30.0, 13.0 * k))
@@ -930,7 +955,7 @@ def paint_icon(p: QPainter, cell: QRectF, color: str, title: str, *,
     glyph = note_glyph_rect(icon_glyph_rect(cell, icon, _device_scale(p)))
     paint_note_glyph(p, glyph, color, private=private, thumb=thumb)
     if progress and glyph.width() >= 24:
-        k = max(0.75, min(2.2, glyph.width() / ICON_DEFAULT))
+        k = max(0.75, min(2.2, glyph.width() / _BADGE_BASE))
         f = QFont(font) if font is not None else QFont(p.font())
         f.setPixelSize(max(9, int(round(10 * k))))
         f.setBold(True)
@@ -946,7 +971,7 @@ def paint_icon(p: QPainter, cell: QRectF, color: str, title: str, *,
         p.setPen(QColor("#1F2937"))
         p.drawText(badge, Qt.AlignCenter, progress)
     if bell and glyph.width() >= 24:
-        k = max(0.75, min(2.2, glyph.width() / ICON_DEFAULT))
+        k = max(0.75, min(2.2, glyph.width() / _BADGE_BASE))
         d = 16.0 * k
         dot = _inside_cell(QRectF(glyph.left() - 5.0 * k, glyph.top() - 4.0 * k, d, d),
                            cell, 1.2)
@@ -1123,10 +1148,10 @@ class FoldFrames:
             return note_glyph_rect(icon_glyph_rect(cell, self.icon, self.dpr))
         return cell
 
-    def _paper_path(self, rect: QRectF) -> QPainterPath:
+    def _paper_path(self, rect: QRectF, u: float) -> QPainterPath:
         body = rect.adjusted(0.5, 0.5, -0.5, -0.5)
         if self.style == FOLD_ICON:
-            return icon_paper_path(body)
+            return icon_paper_path(body, min(1.0, u / 0.3))     # 그림이 나타나기 전에 들린다
         return slip_path(body, self.dock)
 
     def _paint_face(self, p: QPainter, paper: QRectF) -> None:
@@ -1274,7 +1299,7 @@ class FoldFrames:
                    _lerp(q.height(), s.height(), u))
         a_keep = max(0.0, 1.0 - u / 0.55)
         a_slip = min(1.0, max(0.0, (u - 0.30) / 0.60))
-        path = self._paper_path(r)
+        path = self._paper_path(r, u)
         p.save()
         p.setClipPath(path)
         p.fillPath(path, QColor(self.color))

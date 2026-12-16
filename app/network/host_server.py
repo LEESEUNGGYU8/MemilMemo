@@ -11,6 +11,7 @@ from PySide6.QtNetwork import QHostAddress, QTcpServer, QTcpSocket
 from .. import html_guard
 
 from .. import config
+from ..attachments import BlobStore
 from .. import mentions
 from .. import reminders as rm
 from ..share_auth import ShareAuth, guest_proof, host_proof, new_nonce, same, valid_nonce
@@ -62,6 +63,9 @@ from ..protocol import (
     MSG_WIDGET_OP,
     MSG_WIDGET_CHANGED,
     MSG_WIDGET_ERROR,
+    MSG_BLOB_CHUNK,
+    MSG_BLOB_GET,
+    MSG_BLOB_PUT,
     MSG_TRASH_CHANGED,
     MSG_TRASH_LIST,
     MSG_UPDATE_FOLDER,
@@ -74,6 +78,7 @@ from ..protocol import (
 )
 from ..sync.history_tracker import HistoryTracker
 from ..sync.lock_manager import LockManager
+from .blobs import HostFiles
 
 
 @dataclass
@@ -129,9 +134,13 @@ class HostServer(QObject):
         heartbeat_ms: int = config.DEFAULT_HEARTBEAT_MS,
         parent: QObject | None = None,
         auth: ShareAuth | None = None,
+        files: BlobStore | None = None,
     ) -> None:
         super().__init__(parent)
         self.repo = repo
+        # 메모에 넣은 파일(동영상, 슬라이드)의 보관과 나르기. 폴더가 없으면 그 기능을
+        # 알리지 않는다(참여 PC 는 링크로 건다).
+        self.files = HostFiles(self, files) if files is not None else None
         self.locks = lock_manager
         self.history = history_tracker
         self.host_nickname = host_nickname
@@ -146,6 +155,8 @@ class HostServer(QObject):
         self._server = QTcpServer(self)
         self._server.newConnection.connect(self._on_new_connection)
         self._sessions: dict[QTcpSocket, _Session] = {}
+        # 전에 쓴 글을 넣으려고 만든 메모(복제, 되살리기). 첫 글의 '@이름' 은 알리지 않는다.
+        self._quiet_new: set[str] = set()
         self._local: _Session | None = None
         self._local_subscriber: LocalSubscriber | None = None
 
@@ -191,6 +202,8 @@ class HostServer(QObject):
             # 사라지면(끝나는 길에는 순서를 알 수 없다) 뒤늦게 지워지다 죽는다.
             QCoreApplication.sendPostedEvents(sock, QEvent.DeferredDelete)
         self._sessions.clear()
+        if self.files is not None:
+            self.files.close()
         self._server.close()
         self.serverStopped.emit()
 
@@ -401,6 +414,14 @@ class HostServer(QObject):
                 and self._local.nickname == private_owner):
             self._send_to(self._local, msg)
 
+    def sessions(self) -> list[_Session]:
+        """인사를 마친 접속들(공유 PC 자신까지)."""
+        return ([s for s in self._sessions.values() if s.hello_received]
+                + ([self._local] if self._local is not None else []))
+
+    def owner_of(self, note: Note) -> str | None:
+        return self._effective_owner_for_note(note)
+
     def _effective_owner_for_note(self, note: Note) -> str | None:
         """비공개 폴더 안의 메모는 자기 플래그와 무관하게 폴더의 소유자를 상속한다."""
         if note.private_owner:
@@ -488,6 +509,15 @@ class HostServer(QObject):
             self._handle_widget_put(session, d)
         elif t == MSG_WIDGET_OP:
             self._handle_widget_op(session, d)
+        elif self.files is None:
+            return
+        elif t == MSG_BLOB_PUT:
+            self.files.handle_put(session, d)
+        elif t == MSG_BLOB_CHUNK:
+            self.files.handle_chunk(session, d)
+        elif t == MSG_BLOB_GET:
+            queued = session.socket.bytesToWrite() if session.socket is not None else 0
+            self.files.handle_get(session, d, queued, MAX_QUEUED_REPLY)
 
     def _handle_hello(self, session: _Session, nickname: str,
                       d: dict | None = None) -> None:
@@ -640,6 +670,10 @@ class HostServer(QObject):
             widgets={wid: {"note_id": nid, "data": data}
                      for wid, (nid, data) in self.repo.list_widgets().items()
                      if nid in visible},
+            # 1.3: 파일을 본문과 따로 나를 수 있다. 이 값이 없는 공유 PC(옛 버전)에는
+            # 동영상과 슬라이드를 넣지 않고 링크로 건다.
+            **({"files": self.files.welcome(session.nickname)}
+               if self.files is not None else {}),
             **({"auth": proof} if proof else {}),
         ))
 
@@ -727,6 +761,10 @@ class HostServer(QObject):
         note.width = int(d.get("width", note.width))
         note.height = int(d.get("height", note.height))
         self.repo.insert_note(note)
+        if d.get("quiet"):
+            # 곧 들어올 글은 전에 쓴 글의 사본이다. 그 안의 '@이름' 을 다시 알리지 않는다.
+            # 공유 PC 자신의 글은 아래에서 만들었다고 알리는 사이에 들어온다.
+            self._quiet_new.add(note.id)
         entry = self.history.record_create(note, session.nickname)
         self._broadcast_for_note(
             note.id, make(MSG_NOTE_CREATED, note=note.to_dict()))
@@ -775,7 +813,9 @@ class HostServer(QObject):
             return
         self._broadcast_for_note(
             updated.id, make(MSG_NOTE_UPDATED, note=updated.to_dict()))
-        if existing is not None:
+        copied = note_id in self._quiet_new
+        self._quiet_new.discard(note_id)
+        if existing is not None and not copied:
             self._send_mentions(existing, updated, session.nickname)
 
     def _handle_delete(self, session: _Session, note_id: str) -> None:
@@ -1180,6 +1220,7 @@ class HostServer(QObject):
             if kind is None:
                 raise widgets.WidgetError("invalid")
             clean = kind.validate(dict(data, owner=session.nickname))
+            self._check_files(session, kind, clean)
         except widgets.WidgetError as error:
             self._send_to(session, make(MSG_WIDGET_ERROR, widget_id=wid, error=error.key))
             return
@@ -1205,6 +1246,11 @@ class HostServer(QObject):
         if kind is None:
             return
         new, error = kind.apply_op(data, kind.prepare_op(op), session.nickname, now_ms())
+        if not error:
+            try:
+                self._check_files(session, kind, new, data)
+            except widgets.WidgetError as refused:
+                error = refused.key
         if error:
             self._send_to(session, make(MSG_WIDGET_ERROR, widget_id=wid, error=error))
             return
@@ -1212,6 +1258,17 @@ class HostServer(QObject):
         self._broadcast_for_note(note_id, make(
             MSG_WIDGET_CHANGED, note_id=note_id, widget_id=wid, data=new,
             by=session.nickname))
+
+    def _check_files(self, session: _Session, kind, data: dict, before: dict | None = None) -> None:
+        """위젯이 새로 가리키는 파일이 이 공유 PC 에 있고 이 사람이 써도 되는지 본다.
+        파일이 오기 전에 위젯이 먼저 모두에게 퍼지면 다른 PC 에서는 열리지 않는다."""
+        from .. import widgets
+        wanted = kind.files(data)
+        if not wanted:
+            return
+        if self.files is None or not self.files.check_refs(
+                session, wanted, kind.files(before) if before is not None else []):
+            raise widgets.WidgetError("no_file")
 
     def _known_users(self) -> set[str]:
         """'@이름' 으로 부를 수 있는 사람: 붙은 적이 있는 사람과 메모를 만들거나 고친 사람."""
@@ -1289,6 +1346,8 @@ class HostServer(QObject):
         self._broadcast(make(MSG_PING, ts=now_ms()))
 
     def _on_idle_reap(self) -> None:
+        if self.files is not None:
+            self.files.reap()
         holders = self.locks.snapshot()
         for nid in self.locks.reap_idle():
             self._forget_held(nid)

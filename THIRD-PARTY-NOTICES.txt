@@ -58,7 +58,50 @@ Source code:
 
 
 --------------------------------------------------------------------------------
-3. Pretendard (Font)
+3. FFmpeg (libavcodec, libavformat, libavutil, libswresample, libswscale)
+--------------------------------------------------------------------------------
+
+Copyright (c) 2000-2025 the FFmpeg developers.
+
+License: GNU Lesser General Public License, version 2.1 or later
+(LGPL-2.1-or-later).
+
+Full license text:
+  licenses/LGPL-2.1.txt
+
+This program plays videos with unmodified FFmpeg 7.1.3 dynamic libraries,
+as distributed with Qt 6 (Qt Multimedia). They are placed in the program's
+installation directory and may be replaced by the user with
+binary-compatible versions. No GPL or non-free parts are enabled.
+
+Source code:
+  https://ffmpeg.org/releases/ffmpeg-7.1.3.tar.xz
+  https://ffmpeg.org/
+
+
+--------------------------------------------------------------------------------
+4. PDFium (included in Qt PDF)
+--------------------------------------------------------------------------------
+
+Copyright 2014 The PDFium Authors.
+
+License: BSD 3-Clause and Apache License, Version 2.0.
+
+Full license text:
+  licenses/PDFium.txt
+  licenses/Apache-2.0.txt
+
+Source: https://pdfium.googlesource.com/pdfium/
+
+Qt PDF also includes Abseil (Apache-2.0), Anti-Grain Geometry (MIT),
+fast_float (MIT), FreeType (FreeType License), ICU (Unicode-3.0 and
+others), libjpeg-turbo (IJG, BSD-3-Clause, Zlib), Little CMS (MIT), zlib
+(Zlib) and parts of the Chromium project (BSD-3-Clause). Their notices:
+  https://doc.qt.io/qt-6/qtpdf-licensing.html
+
+
+--------------------------------------------------------------------------------
+5. Pretendard (Font)
 --------------------------------------------------------------------------------
 
 Copyright (c) 2021- Kil Hyung-jin (https://github.com/orioncactus/pretendard),
@@ -73,7 +116,7 @@ Source: https://github.com/orioncactus/pretendard
 
 
 --------------------------------------------------------------------------------
-4. Noto Sans SC, Noto Sans TC (Font)
+6. Noto Sans SC, Noto Sans TC (Font)
 --------------------------------------------------------------------------------
 
 Copyright 2014-2021 Adobe (http://www.adobe.com/),
@@ -93,7 +136,7 @@ to the weights 400, 500, 600, 700 and 800. The family names are unchanged.
 
 
 --------------------------------------------------------------------------------
-5. Python
+7. Python
 --------------------------------------------------------------------------------
 
 Copyright (c) 2001-present, Python Software Foundation.
@@ -107,7 +150,7 @@ Full license text:
 
 
 --------------------------------------------------------------------------------
-6. PyInstaller
+8. PyInstaller
 --------------------------------------------------------------------------------
 
 Copyright (c) 2005-present, PyInstaller Development Team.
@@ -123,7 +166,7 @@ Project: https://github.com/pyinstaller/pyinstaller
 
 
 --------------------------------------------------------------------------------
-7. Inno Setup (Installer compiler)
+9. Inno Setup (Installer compiler)
 --------------------------------------------------------------------------------
 
 Copyright (c) 1997-present, Jordan Russell. Portions Copyright (c)

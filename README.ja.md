@@ -66,12 +66,28 @@
   <img src="docs/images/ja/editing.png" width="100%" alt="編集中のメモ、書式メニュー、画像ビューアー">
 </p>
 
+### Excel のセルを表として貼り付け
+
+コピーしたセル範囲をメモに貼り付けると、結合、配置、太字を保ったまま表になります。
+
+<p align="center">
+  <img src="docs/images/ja/sheet.png" width="100%" alt="セル範囲を選択した Excel のウィンドウと、その範囲が表になったメモ">
+</p>
+
 ### ウィジェット
 
 さまざまなウィジェットをメモの中に作成して、みんなで使えます。
 
 <p align="center">
   <img src="docs/images/ja/widgets.png" width="100%" alt="投票、カレンダー、グラフのウィジェットが入ったメモ">
+</p>
+
+### 動画とスライド
+
+動画はメモの中で再生でき、PowerPoint と PDF は1ページずつめくって表示できます。PowerPoint ファイルの追加には、PowerPoint がインストールされた PC が必要です。
+
+<p align="center">
+  <img src="docs/images/ja/media.png" width="100%" alt="動画の入ったメモとスライドの入ったメモ">
 </p>
 
 ### ファイルとフォルダーへのショートカット

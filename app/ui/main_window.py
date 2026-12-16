@@ -25,7 +25,6 @@ from PySide6.QtWidgets import (
     QMessageBox,
     QPushButton,
     QScrollArea,
-    QSizePolicy,
     QSystemTrayIcon,
     QToolButton,
     QVBoxLayout,
@@ -37,8 +36,8 @@ from .. import search_text as st
 from ..sort_key import sort_key
 from .. import reminders as rm
 from ..ipc import (
-    CMD_CLIP_NOTE_HERE, CMD_LINK_NOTE, CMD_NEW_FOLDER_HERE, CMD_NEW_NOTE, CMD_NEW_NOTE_HERE,
-    CMD_SHOW, split_command,
+    CMD_CLIP_NOTE, CMD_CLIP_NOTE_HERE, CMD_FIND, CMD_LINK_NOTE, CMD_NEW_FOLDER_HERE,
+    CMD_NEW_NOTE, CMD_NEW_NOTE_HERE, CMD_SHOW, split_command,
 )
 from ..datetime_fmt import fmt_relative
 from ..local_state import FolderIconState, LocalStateStore, NoteLocalState
@@ -46,14 +45,18 @@ from ..network.client_base import ClientBase, clean_seen
 from ..models import new_id
 from ..offline_drafts import KIND_EDIT, KIND_NEW, Draft, DraftStore
 from ..backup import list_backups
+from ..db_update import list_snapshots
 from ..replica import (
     ReplicaStore, backup_source, copy_to_show, list_copies, read_copy,
 )
 from ..settings import (
+    NOTES_SORT_CREATED,
+    NOTES_SORT_TITLE,
+    NOTES_SORT_UPDATED,
+    NOTES_SORTS,
     VIEW_COMPACT,
     VIEW_DETAILED,
     VIEW_GRID,
-    VIEW_LIST,
     VIEW_STANDARD,
     AppSettings,
     clamp_transparency,
@@ -65,7 +68,7 @@ from .sticky_import_dialog import StickyImportDialog, note_html, note_position, 
 from .folder_dialog import FolderEditDialog
 from .folder_icon import FolderIconWidget
 from .screen_layouts import ScreenLayouts, keep_recent
-from .search_entry import HangulPreedit
+from .search_entry import ClearOnEscape, HangulPreedit
 from .status_line import StatusLine
 from .folder_window import FolderWindow
 from .history_viewer import HistoryViewer
@@ -259,6 +262,7 @@ class MainWindow(QMainWindow):
     restoreRequested = Signal(str)      # 복원할 백업 파일의 경로(공유 PC)
     shareRequested = Signal(str)        # 혼자 쓰던 메모의 공유 시작(걸 비밀번호)
     takeoverRequested = Signal(str)     # 공유를 이어받을 사본이나 백업 파일의 경로
+    updateCheckRequested = Signal()     # 설정 > 정보의 '업데이트 확인'
 
     # 지운 뒤 '되돌리기'가 보이는 시간.
     _UNDO_MS = 10_000
@@ -371,6 +375,9 @@ class MainWindow(QMainWindow):
         # 메모 안 위젯(위젯 id → (메모 id, 데이터)), 공유 PC 가 위젯을 아는가.
         self._widget_store: dict[str, tuple[str, dict]] = {}
         self._widgets_ok = False
+        # 동영상과 슬라이드를 추가하고 나르는 것. 파일을 보관할 폴더가 없으면 None.
+        self._media = None
+        self._widgets_known = False
         # 메모마다 #태그(판이 바뀌면 다시 읽는다).
         self._tag_cache: dict[str, tuple] = {}
         self._plain_cache: dict[str, tuple] = {}
@@ -467,6 +474,9 @@ class MainWindow(QMainWindow):
         self._schedule_timer.timeout.connect(self._on_schedule_tick)
         # 띄우지 못한 알림(전체 화면으로 쓰는 중). 다음 확인 때 다시 띄운다.
         self._held_rings: list = []
+        # 띄우지 못한 '@이름' 알림과, 떠 있는 것(메모 id → 알림. 같은 메모는 한 장만).
+        self._held_mentions: list[dict] = []
+        self._mention_toasts: dict[str, object] = {}
         # 공유 PC 가 공유 알림(모두, 고른 사람)을 아는가(welcome 에 reminders 가 왔다).
         self._shared_ok = False
         self._arm_schedule_timer()
@@ -478,6 +488,11 @@ class MainWindow(QMainWindow):
         self._peeked: set[str] = set()
         # 목록에서 눌러 꺼낸 메모와 꺼내기 전 상태(다시 누르면 그 상태로 넣어 둔다).
         self._taken_out: dict[str, dict] = {}
+        # '모든 메모 잠시 숨기기'. 메모마다의 숨김은 건드리지 않고 바탕 화면에서만 감춘다.
+        # 다시 누르면 전에 보이던 것이 그대로 돌아온다. 앱을 끄면 풀린다.
+        self._all_hidden = False
+        # 숨기는 동안 직접 연 메모(새로 만든 메모, 목록이나 찾기에서 꺼낸 메모). 이것만 보인다.
+        self._shown_anyway: set[str] = set()
         self._desktop_grid.start()
 
         self._build_ui()
@@ -529,9 +544,16 @@ class MainWindow(QMainWindow):
         # 조합 중인 한글도 바로 찾는다(한 글자 늦지 않게).
         self._search_ime = HangulPreedit(self._search_input)
         self._search_ime.changed.connect(self._on_search_typed)
+        self._search_esc = ClearOnEscape(self._search_input)
         self._search_input.setFixedWidth(self._SEARCH_MIN)
         self._title_bar.insert_widget(0, self._search_input)
 
+        # 창이 좁으면 옆줄이 접혀 '설정'을 열 단추가 없어진다. 그때만 상단바에 보인다.
+        self._narrow_settings_btn = shell.BarButton(
+            "settings", i18n.t("main.tooltip_settings"))
+        self._narrow_settings_btn.hide()
+        self._narrow_settings_btn.clicked.connect(self._open_settings)
+        self._title_bar.add_widget(self._narrow_settings_btn)
         self._me_btn = shell.MeButton()
         self._me_btn.clicked.connect(self._open_me_popup)
         self._title_bar.add_widget(self._me_btn)
@@ -551,6 +573,7 @@ class MainWindow(QMainWindow):
         self._rail.newFolderRequested.connect(self._create_folder_dialog)
         self._rail.placeChosen.connect(self._choose_place)
         self._rail.folderMenuRequested.connect(self._show_folder_menu)
+        self._rail.notesDropped.connect(self._on_notes_dropped)
         self._rail.historyRequested.connect(self._open_history)
         self._rail.settingsRequested.connect(self._open_settings)
         body.addWidget(self._rail)
@@ -610,6 +633,7 @@ class MainWindow(QMainWindow):
         self._narrow_search = QWidget()
         self._narrow_search_row = QHBoxLayout(self._narrow_search)
         self._narrow_search_row.setContentsMargins(12, 0, 12, 4)
+        self._narrow_search_row.setSpacing(8)
         v.addWidget(self._narrow_search)
 
         # 머리 줄: 고른 곳, 메모 수, 격자 칸 크기, 보기, 선택
@@ -626,21 +650,13 @@ class MainWindow(QMainWindow):
         self._place_count.setStyleSheet("color: #707070; font-size: 13px;")
         hdr.addWidget(self._place_count, 0, Qt.AlignVCenter)
         hdr.addStretch(1)
-        self._size_btn = QToolButton()
-        # 글 오른쪽에 펼침 표시(글자가 아니라 그림으로).
-        self._size_btn.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        self._size_btn.setLayoutDirection(Qt.RightToLeft)
-        self._size_btn.setIcon(svg_icon("chevron_down", color="#5B5B5B"))
-        self._size_btn.setIconSize(QSize(12, 12))
-        self._size_btn.setCursor(Qt.PointingHandCursor)
-        self._size_btn.setToolTip(i18n.t("main.tooltip_cell_size"))
-        self._size_btn.setAccessibleName(i18n.t("main.tooltip_cell_size"))
-        self._size_btn.setStyleSheet(
-            "QToolButton { background: transparent; border: 1px solid #D5D5D5; "
-            "border-radius: 7px; padding: 4px 10px; color: #3A3A3A; "
-            "font-size: 12px; font-weight: 600; }"
-            "QToolButton:hover { background: #F3F3F3; }")
-        self._size_btn.clicked.connect(self._show_size_menu)
+        self._size_btn = self._choice_button(i18n.t("main.tooltip_cell_size"),
+                                             self._show_size_menu)
+        self._sort_btn = self._choice_button(i18n.t("main.tooltip_sort"), self._show_sort_menu)
+        self._refresh_sort_button()
+        # 창이 좁으면 검색 입력란 옆으로 옮긴다(_apply_narrow). 머리 줄에 두면 제목이 잘린다.
+        self._hdr = hdr
+        hdr.addWidget(self._sort_btn, 0, Qt.AlignVCenter)
         hdr.addWidget(self._size_btn, 0, Qt.AlignVCenter)
         self._view_toggle = shell.ViewToggle()
         self._view_toggle.changed.connect(lambda k: self._set_view_mode(layout=k))
@@ -856,6 +872,10 @@ class MainWindow(QMainWindow):
         self._status.showMessage(
             i18n.t("main.status_backup_failed", message=message), 10000)
 
+    def show_files_backup_failure(self) -> None:
+        """메모는 백업했지만 추가한 파일의 일부를 백업 폴더에 두지 못했다."""
+        self._status.showMessage(i18n.t("backup.files_failed"), 10000)
+
     # ── 보기 방식 ──
 
     def _fit_minimum_width(self, cell: int) -> None:
@@ -871,16 +891,88 @@ class MainWindow(QMainWindow):
 
     def _narrow_below(self) -> int:
         """이 폭보다 좁으면 옆줄을 접는다: 옆줄을 둔 채로는 격자가 두 줄로 들어가지
-        않는 폭(그래야 옆줄이 있는 채로 한 줄이 되어 오른쪽이 비는 일이 없다)."""
-        return max(shell.NARROW_BELOW, shell.RAIL_WIDTH + getattr(self, "_two_columns", 0))
+        않는 폭(그래야 옆줄이 있는 채로 한 줄이 되어 오른쪽이 비는 일이 없다). 머리 줄의
+        제목과 단추가 나란히 들어가지 않아도 접는다."""
+        return max(shell.NARROW_BELOW, shell.RAIL_WIDTH + getattr(self, "_two_columns", 0),
+                   min(self._HEADER_MOST, shell.RAIL_WIDTH + self._header_width()))
 
-    # 상단바(표식, 이름, 본인 아이콘, 창 단추)가 들어가는 가장 작은 폭.
-    _TITLE_MIN_WIDTH = 340
+    # 글이 긴 언어에서도 처음 크기(780)의 창은 옆줄이 보인다.
+    _HEADER_MOST = 760
 
-    def _show_size_menu(self) -> None:
-        """작게, 보통, 크게. 메뉴는 단추 폭만큼 좁고, 고른 것 앞에 체크가 있다."""
-        s = self._settings
-        menu = QMenu(self._size_btn)
+    def _header_width(self) -> int:
+        """머리 줄에 '전체 메모', 메모 수, 단추들이 모두 들어가는 폭. 무엇을 선택했는지에
+        따라 달라지지 않게 가장 넓은 글로 잰다."""
+        if self._header_need is None:
+            def widest(button, texts) -> int:
+                own, most = button.text(), 0
+                button.ensurePolished()
+                for text in texts:
+                    button.setText(text)
+                    most = max(most, button.sizeHint().width())
+                button.setText(own)
+                return most
+
+            m = self._hdr.contentsMargins()
+            self._place_title.ensurePolished()
+            self._place_count.ensurePolished()
+            parts = [
+                self._place_title.fontMetrics().horizontalAdvance(i18n.t("main.place_all")) + 2,
+                self._place_count.fontMetrics().horizontalAdvance(
+                    i18n.t("main.count_n", count=999)),
+                widest(self._sort_btn, [i18n.t(f"main.sort_{k}") for k in NOTES_SORTS]),
+                widest(self._size_btn, [i18n.t(f"main.size_{k}") for k in (
+                    VIEW_COMPACT, VIEW_STANDARD, VIEW_DETAILED)]),
+                self._view_toggle.sizeHint().width(),
+                widest(self._select_btn, [i18n.t("main.btn_select")]),
+            ]
+            self._header_need = (m.left() + m.right() + sum(parts)
+                                 + self._hdr.spacing() * len(parts))
+        return self._header_need
+
+    _header_need: int | None = None
+
+    # 상단바(표식, 이름, 설정, 본인 아이콘, 창 단추)가 들어가는 가장 작은 폭.
+    _TITLE_MIN_WIDTH = 372
+
+    @staticmethod
+    def _choice_button(tip: str, show) -> QToolButton:
+        """목록 머리의 펼침 단추(정렬, 크기): 지금 선택한 것의 이름과 오른쪽의 펼침 표시."""
+        button = QToolButton()
+        # 펼침 표시는 글자가 아니라 그림이다. 글 오른쪽에 오게 방향을 뒤집는다.
+        button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        button.setLayoutDirection(Qt.RightToLeft)
+        button.setIcon(svg_icon("chevron_down", color="#5B5B5B"))
+        button.setIconSize(QSize(12, 12))
+        button.setCursor(Qt.PointingHandCursor)
+        button.setToolTip(tip)
+        button.setAccessibleName(tip)
+        button.setStyleSheet(
+            "QToolButton { background: transparent; border: 1px solid #D5D5D5; "
+            "border-radius: 7px; padding: 4px 10px; color: #3A3A3A; "
+            "font-size: 12px; font-weight: 600; }"
+            "QToolButton:hover { background: #F3F3F3; }")
+        button.clicked.connect(show)
+        return button
+
+    def _show_choices(self, button: QToolButton, choices, current: str, pick) -> None:
+        """펼침 단추의 메뉴. ``choices`` 는 (값, 글). 단추 폭만큼 좁고, 선택한 것 앞에 체크가
+        있다."""
+        menu = self._check_menu(button)
+        group = QActionGroup(menu)
+        group.setExclusive(True)
+        for key, text in choices:
+            act = menu.addAction(text)
+            act.setCheckable(True)
+            act.setChecked(key == current)
+            group.addAction(act)
+            act.triggered.connect(lambda *_a, k=key: pick(k))
+        menu.setMinimumWidth(button.width())
+        edit_menu.run_menu(menu, button.mapToGlobal(QPoint(0, button.height() + 2)))
+        menu.deleteLater()
+
+    def _check_menu(self, button) -> QMenu:
+        """하나를 선택하는 좁은 메뉴. 선택한 것 앞에 체크가 있다."""
+        menu = QMenu(button)
         menu.setAttribute(Qt.WA_NoMouseReplay)
         check = (config.RESOURCE_DIR / "Image" / "check.svg").as_posix()
         menu.setStyleSheet(
@@ -891,18 +983,52 @@ class MainWindow(QMainWindow):
             "QMenu::item:selected { background-color: #F0F0F0; }"
             "QMenu::indicator { width: 12px; height: 12px; left: 9px; }"
             f'QMenu::indicator:checked {{ image: url("{check}"); }}')
-        group = QActionGroup(menu)
-        group.setExclusive(True)
-        for key in (VIEW_COMPACT, VIEW_STANDARD, VIEW_DETAILED):
-            act = menu.addAction(i18n.t(f"main.size_{key}"))
-            act.setCheckable(True)
-            act.setChecked(s.notes_view_density == key)
-            group.addAction(act)
-            act.triggered.connect(lambda *_a, k=key: self._set_view_mode(density=k))
-        menu.setMinimumWidth(self._size_btn.width())
-        edit_menu.run_menu(menu, self._size_btn.mapToGlobal(
-            QPoint(0, self._size_btn.height() + 2)))
-        menu.deleteLater()
+        return menu
+
+    # ── 목록 정렬 ──
+
+    def _refresh_sort_button(self) -> None:
+        self._sort_btn.setText(i18n.t(f"main.sort_{self._settings.notes_sort}"))
+
+    def _show_sort_menu(self) -> None:
+        self._show_choices(self._sort_btn,
+                           [(k, i18n.t(f"main.sort_{k}")) for k in NOTES_SORTS],
+                           self._settings.notes_sort, self.set_notes_sort)
+
+    def set_notes_sort(self, mode: str) -> None:
+        """목록의 정렬 방식을 바꾼다(이 PC 의 설정에 저장된다)."""
+        if mode not in NOTES_SORTS or mode == self._settings.notes_sort:
+            return
+        self._settings.notes_sort = mode
+        self._settings.save()
+        self._refresh_sort_button()
+        self._apply_sort()
+
+    def _sorted_note_ids(self) -> list[str]:
+        """목록에 놓을 차례. 공지가 먼저(최근에 수정한 것이 위)이고 나머지는 정렬 방식대로다.
+        값이 같은 메모끼리는 지금 놓인 차례가 유지된다."""
+        def when(key: str):
+            return lambda n: -int(self._notes.get(n, {}).get(key) or 0)
+
+        ids = [n for n in self._visible_card_order() if n in self._cards]
+        mode = self._settings.notes_sort
+        if mode == NOTES_SORT_TITLE:
+            ids.sort(key=lambda n: sort_key(self._note_title(self._notes.get(n, {}), 80)))
+        else:
+            ids.sort(key=when("created_at" if mode == NOTES_SORT_CREATED else "updated_at"))
+        pinned = sorted((n for n in ids if n in self._notices), key=when("updated_at"))
+        return pinned + [n for n in ids if n not in self._notices]
+
+    def _apply_sort(self) -> None:
+        """목록의 카드를 정렬 방식대로 다시 놓는다."""
+        self._cards_layout.set_order([self._cards[n] for n in self._sorted_note_ids()])
+
+    def _show_size_menu(self) -> None:
+        self._show_choices(self._size_btn,
+                           [(k, i18n.t(f"main.size_{k}"))
+                            for k in (VIEW_COMPACT, VIEW_STANDARD, VIEW_DETAILED)],
+                           self._settings.notes_view_density,
+                           lambda k: self._set_view_mode(density=k))
 
     def _set_view_mode(self, *, density: str | None = None,
                        layout: str | None = None) -> None:
@@ -969,6 +1095,12 @@ class MainWindow(QMainWindow):
         c.mentioned.connect(self._on_mentioned)
         c.widgetChanged.connect(self._on_widget_changed)
         c.widgetError.connect(self._on_widget_error)
+        if getattr(c, "files", None) is not None:
+            from .media_add import MediaAdder
+            from .media_hub import MediaHub
+            self._media = MediaAdder(c, MediaHub(c, self), self._widget_store.get, self)
+            self._media.workChanged.connect(self._on_media_work)
+            self._media.added.connect(self._on_media_added)
         c.connectionChanged.connect(self._on_connection_changed)
         c.errorOccurred.connect(self._on_error)
         c.passwordRequired.connect(self._on_password_required)
@@ -1034,6 +1166,11 @@ class MainWindow(QMainWindow):
         elif cmd == CMD_CLIP_NOTE_HERE:
             # 바탕 화면이나 파일 우클릭 메뉴의 '클립보드로 새 메모'. 마우스가 있는 자리에.
             self.handle_clip_note_request(QCursor.pos())
+        elif cmd == CMD_CLIP_NOTE:
+            # 작업 표시줄 목록의 '클립보드로 새 메모'. 새 메모의 기본 자리에.
+            self.handle_clip_note_request()
+        elif cmd == CMD_FIND:
+            self.handle_find_request()
         elif cmd == CMD_LINK_NOTE:
             if arg:
                 self._queue_link_path(arg)
@@ -1126,11 +1263,45 @@ class MainWindow(QMainWindow):
             self._open_quick_find()
         elif action == "clip_note":
             self.handle_clip_note_request()
+        elif action == "hide_notes":
+            self.toggle_hide_all_notes()
+
+    # ── 모든 메모 잠시 숨기기 ──
+
+    def notes_hidden(self) -> bool:
+        """'모든 메모 잠시 숨기기'가 켜져 있는가."""
+        return self._all_hidden
+
+    def toggle_hide_all_notes(self) -> None:
+        self.set_all_notes_hidden(not self._all_hidden)
+
+    def set_all_notes_hidden(self, hidden: bool) -> None:
+        """바탕 화면의 메모와 폴더 아이콘을 모두 감추거나 되돌린다. 메모마다의 숨김과
+        폴더의 열림은 바꾸지 않으므로, 되돌리면 감추기 전에 보이던 것이 그대로 돌아온다."""
+        if hidden == self._all_hidden or self._force_quit:
+            return
+        if hidden:
+            # 쓰던 글은 저장하고 잠금을 푼다(감춘 채 잡고 있으면 남이 수정하지 못한다).
+            for w in self._stickies.values():
+                if w._edit_mode:
+                    w._commit_and_release()
+        self._all_hidden = hidden
+        self._shown_anyway.clear()
+        for note_id in list(self._stickies):
+            self._sync_note_shown(note_id)
+        self._refresh_folder_icons()
+        self._invalidate_tray_menu()
+
+    def handle_find_request(self) -> None:
+        """작업 표시줄 목록의 '메모 검색'. 어디서나 쓰는 검색 창을 연다."""
+        if not self._force_quit:
+            self._open_quick_find()
 
     def _open_quick_find(self) -> None:
         if self._quick_find is None:
             self._quick_find = QuickFind()
             self._quick_find.picked.connect(self._take_note_out)
+            self._quick_find.pickedWith.connect(self._show_found_in_note)
         notes = []
         for nid, note in self._notes.items():
             folder = self._folders.get(note.get("folder_id") or "") or {}
@@ -1258,8 +1429,25 @@ class MainWindow(QMainWindow):
         # 백업 폴더를 가리켜 되살리는 경우).
         dlg.restoreRequested.connect(lambda d=dlg: self.open_restore(d.backup_folder()))
         dlg.stickyImportRequested.connect(self.open_sticky_import)
+        dlg.updateCheckRequested.connect(self.updateCheckRequested.emit)
         dlg.set_hotkey_probe(lambda text: probe_free(self._global_keys, text))
         return dlg
+
+    def show_update_check(self, state: str) -> None:
+        """'업데이트 확인'의 결과를 설정 창의 단추에 보인다(``SettingsDialog.set_update_state``)."""
+        if self._settings_dialog is not None:
+            self._settings_dialog.set_update_state(state)
+
+    def offer_update(self, version: str, on_open) -> bool:
+        """켜 둔 동안 새 버전을 찾았다. 하던 일을 끊지 않게 창 대신 알림으로 알리고, 단추를
+        누르면 ``on_open`` 을 부른다. 발표나 전체 화면 중이라 띄우지 않았으면 False."""
+        toast = self._toasts.show_actions(
+            i18n.t("update.found", version=version), "",
+            [(i18n.t("update.toast_btn"), "open", True)])
+        if toast is None:
+            return False
+        toast.action.connect(lambda _key: on_open())
+        return True
 
     def _prebuild_settings_when_idle(self) -> None:
         """사용자가 키보드와 마우스를 2초 넘게 쉬고 있으면 설정 창을 미리 만든다. 아니면
@@ -1321,6 +1509,8 @@ class MainWindow(QMainWindow):
         받아 둔 사본이 먼저다."""
         folder = backup_folder or self._settings.resolved_backup_dir()
         backups = [backup_source(path) for path in list_backups(folder)]
+        backups += [backup_source(path, before_update=True)
+                    for path in list_snapshots(config.default_db_path())]
         copies = self._copy_sources()
         return copies + backups if self._role == "guest" else backups + copies
 
@@ -1743,6 +1933,8 @@ class MainWindow(QMainWindow):
         for note in sorted_notes:
             self._notes[note["id"]] = note
             self._append_card(note)
+        if self._settings.notes_sort != NOTES_SORT_UPDATED:
+            self._apply_sort()
         self._apply_search_filter()
         for note in sorted_notes:
             self._ensure_sticky(note)
@@ -2402,7 +2594,13 @@ class MainWindow(QMainWindow):
         if is_creator:
             # 아이콘으로 접어 둔 폴더에 새 메모를 만들면 보이지 않는다. 폴더를 연다.
             self._open_folder_of(note["id"], animate=False)
+            if self._all_hidden and (restoring is None or restoring.get("front")):
+                self._shown_anyway.add(note["id"])  # 숨기는 동안 만든 메모는 보인다
         self._ensure_sticky(note)
+        if restoring is not None:
+            # 복제한 메모의 위젯: 내용이 같은 새 위젯으로 만든다.
+            for wid, data in restoring.get("widgets") or ():
+                self._on_widget_created(note["id"], wid, data)
         self._sync_history_notes()
         if restoring is not None:
             self._recovery_notes.add(note["id"])   # '보냈습니다' 안내는 띄우지 않는다
@@ -2474,8 +2672,13 @@ class MainWindow(QMainWindow):
         self._invalidate_tray_menu()
 
     def _move_card_to_top(self, note_id: str) -> None:
+        """방금 생성하거나 수정한 메모의 카드를 제자리에 놓는다. 수정순이면 맨 위(공지 아래)고,
+        다른 정렬이면 그 차례의 자리다."""
         card = self._cards.get(note_id)
         if card is None:
+            return
+        if self._settings.notes_sort != NOTES_SORT_UPDATED:
+            self._apply_sort()
             return
         # 이미 맨 위(위에 공지만 있음)면 옮기지 않는다. 옮기면 목록 전체를 다시 놓는다.
         index = self._cards_layout.indexOf(card)
@@ -2591,6 +2794,9 @@ class MainWindow(QMainWindow):
 
     def _pin_notices(self) -> None:
         """공지는 목록 맨 위(최근에 고친 것이 먼저)."""
+        if self._settings.notes_sort != NOTES_SORT_UPDATED:
+            self._apply_sort()      # 공지에서 내린 메모도 제 차례로 돌아간다
+            return
         pinned = sorted((nid for nid in self._notices if nid in self._cards),
                         key=lambda n: int(self._notes.get(n, {}).get("updated_at") or 0))
         for nid in pinned:
@@ -2642,7 +2848,8 @@ class MainWindow(QMainWindow):
     def _take_widgets(self, data: dict) -> None:
         raw = data.get("widgets")
         self._widgets_ok = isinstance(raw, dict)
-        self._widget_store = {}
+        self._widgets_known = True
+        self._widget_store.clear()          # MediaAdder 도 이 표를 본다
         for wid, entry in (raw or {}).items():
             if (isinstance(wid, str) and isinstance(entry, dict)
                     and isinstance(entry.get("note_id"), str)
@@ -2650,6 +2857,37 @@ class MainWindow(QMainWindow):
                 self._widget_store[wid] = (entry["note_id"], entry["data"])
         for nid in list(self._stickies):
             self._apply_widgets(nid)
+        if self._media is not None:
+            self._media.welcomed()
+
+    def _on_media_work(self, note_id: str, widget_id: str) -> None:
+        w = self._stickies.get(note_id)
+        if w is not None:
+            w.refresh_media(widget_id)
+
+    def _on_media_added(self, note_id: str, _widget_id: str) -> None:
+        w = self._stickies.get(note_id)
+        if w is not None:
+            w.save_widget_pictures()
+
+    def files_used(self) -> set[str] | None:
+        """지금 메모들이 쓰는 파일(해시). 공유 PC 의 첫 상태를 받기 전에는 모른다(None)."""
+        if not self._widgets_known:
+            return None
+        import json
+        from ..attachments import hashes_in
+        used = hashes_in(json.dumps([d for _n, d in self._widget_store.values()]))
+        return used | (self._media.hashes() if self._media is not None else set())
+
+    def files_healed(self, digests: list) -> None:
+        """없어졌던 파일을 되살렸다. 보고 있는 화면을 다시 그린다."""
+        if self._media is not None:
+            for digest in digests:
+                self._media.hub.refresh(digest)
+
+    def stop_media(self) -> None:
+        if self._media is not None:
+            self._media.stop()
 
     def _apply_widgets(self, note_id: str) -> None:
         w = self._stickies.get(note_id)
@@ -2681,6 +2919,8 @@ class MainWindow(QMainWindow):
         w = self._stickies.get(note_id)
         if w is not None:
             w.set_widget_data(widget_id, data)
+        if self._media is not None:
+            self._media.widget_changed(widget_id, data)
 
     def _on_widget_error(self, widget_id: str, error: str) -> None:
         from ..widgets import texts as wtexts
@@ -2860,14 +3100,29 @@ class MainWindow(QMainWindow):
         note = self._notes.get(note_id)
         if note is None:
             return
+        old = self._mention_toasts.pop(note_id, None)
+        if old is not None:
+            old.dismiss()
+        # 자리를 비운 사이에 사라지지 않게 닫을 때까지 남긴다.
         toast = self._toasts.show_actions(
             self._note_title(note), i18n.t("mention.sub", name=by),
-            [(i18n.t("reminder.toast_open"), "open", True)], persistent=False)
-        if toast is not None:
-            toast.action.connect(lambda _key, n=note_id: self._take_note_out(n))
+            [(i18n.t("reminder.toast_open"), "open", True)])
+        if toast is None:
+            # 전체 화면으로 쓰는 중이다. 끝나면 알린다.
+            self._held_mentions = [m for m in self._held_mentions if m["note_id"] != note_id]
+            self._held_mentions.append({"note_id": note_id, "by": by})
+            return
+        self._mention_toasts[note_id] = toast
+        toast.closed.connect(lambda n=note_id, t=toast: self._forget_mention(n, t))
+        toast.action.connect(lambda _key, n=note_id: self._take_note_out(n))
+
+    def _forget_mention(self, note_id: str, toast) -> None:
+        if self._mention_toasts.get(note_id) is toast:
+            del self._mention_toasts[note_id]
 
     def _show_waiting_mentions(self, raw) -> None:
-        """꺼져 있던 동안 나를 부른 메모. 셋까지는 한 장씩, 그보다 많으면 한 장에."""
+        """꺼져 있거나 전체 화면이던 동안 나를 부른 메모. 셋까지는 한 장씩, 그보다 많으면
+        한 장에."""
         items = [m for m in (raw if isinstance(raw, list) else [])
                  if isinstance(m, dict) and m.get("note_id") in self._notes
                  and isinstance(m.get("by"), str)]
@@ -2879,8 +3134,9 @@ class MainWindow(QMainWindow):
                  for m in items[:5]]
         if len(items) > 5:
             lines.append(i18n.t("mention.more", count=len(items) - 5))
-        self._toasts.show_actions(i18n.t("mention.many", count=len(items)),
-                                  "\n".join(lines), [], persistent=False)
+        if self._toasts.show_actions(i18n.t("mention.many", count=len(items)),
+                                     "\n".join(lines), []) is None:
+            self._held_mentions = items
 
     def _on_note_deleted(self, note_id: str) -> None:
         # 내가 지워 달라고 한 메모가 실제로 지워졌다. 이제 되돌릴 수 있다.
@@ -3060,7 +3316,8 @@ class MainWindow(QMainWindow):
             QPoint(0, self._folder_chip.height())))
 
     def _folder_selector_menu(self) -> QMenu:
-        """좁은 창의 펼침 칸: 옆줄과 같은 곳들(거르기, 폴더, 휴지통)."""
+        """좁은 창의 펼침 칸: 옆줄과 같은 곳들(거르기, 폴더, 휴지통, 수정 이력).
+        '설정'은 상단바의 단추로 연다(_narrow_settings_btn)."""
         menu = QMenu(self._folder_chip)
         for place, icon in ((shell.PLACE_ALL, "list"), (shell.PLACE_SHOWN, "eye_on"),
                             (shell.PLACE_HIDDEN, "eye_off"), (shell.PLACE_REMIND, "bell")):
@@ -3092,11 +3349,13 @@ class MainWindow(QMainWindow):
         add_centered_menu_action(
             menu, svg_icon("plus"), i18n.t("main.menu_new_folder"),
             self._create_folder_dialog)
+        menu.addSeparator()
         if self._trash_days and self._connected:
-            menu.addSeparator()
             add_centered_menu_action(
                 menu, svg_icon("trash"), i18n.t("main.folder_trash"),
                 self.open_trash)
+        add_centered_menu_action(
+            menu, svg_icon("clock"), i18n.t("main.rail_history"), self._open_history)
         return menu
 
     def _show_folder_menu(self, folder_id: str | None = None,
@@ -3347,6 +3606,50 @@ class MainWindow(QMainWindow):
             private_owner=self._client.nickname(), quiet=True)
         self._status.showMessage(i18n.t("main.status_revived"), 6000)
 
+    def duplicate_note(self, note_id: str) -> None:
+        """메모를 복제한다. 글, 색, 크기, 폴더, 공개 범위가 같은 새 메모를 원본 옆에 만든다.
+
+        알림, 공지, 붙여 둔 창 같은 메모 밖의 것은 옮기지 않는다. 메모 안의 위젯은 내용이
+        같은 새 위젯으로 만든다(위젯은 메모 하나에만 속하므로 원본과 따로 움직인다)."""
+        from .. import widgets
+        note = self._notes.get(note_id)
+        if note is None or not self._require_online():
+            return
+        w = self._stickies.get(note_id)
+        content = w.content_now() if w is not None else (note.get("content") or "")
+        copies, mapping = [], {}
+        for wid in widgets.ids_in_html(content):
+            entry = self._widget_store.get(wid)
+            if entry is not None and entry[0] == note_id and isinstance(entry[1], dict):
+                mapping[wid] = widgets.new_id()
+                data = dict(entry[1])
+                if data.get("state") == "loading":
+                    data["at"] = 0          # 추가하던 것은 원본에만 이어진다
+                copies.append((mapping[wid], data))
+        content = widgets.retag_html(content, mapping)
+        color = note.get("color") or config.DEFAULT_COLOR
+        st = self._local.state.get_note_state(note_id)
+        width = int(st.w or note.get("width") or config.DEFAULT_NOTE_WIDTH)
+        height = int(st.h or note.get("height") or config.DEFAULT_NOTE_HEIGHT)
+        if w is not None and w.isVisible() and not w.is_folded():
+            # 원본을 가리지 않게 조금 비켜 놓는다.
+            pos = self._new_note_position(
+                width, height, w.pos() + QPoint(NEW_NOTE_STEP, NEW_NOTE_STEP)
+                + NEW_NOTE_CURSOR_INSET)
+        else:
+            pos = self._new_note_position(width, height, None)
+        folder_id = note.get("folder_id") if note.get("folder_id") in self._folders else None
+        private = bool(note.get("private_owner"))
+        self._recreate_queue.append({
+            "content": content, "color": color, "width": width, "height": height,
+            "folder_id": folder_id, "private": private, "pos": (pos.x(), pos.y()),
+            "hidden": False, "front": True, "widgets": copies,
+        })
+        self._client.create_note(
+            color, width, height, folder_id=folder_id,
+            private_owner=self._client.nickname() if private else None, quiet=True)
+        self._status.showMessage(i18n.t("main.status_duplicated"), 6000)
+
     def _on_lock_held(self, note_id: str, holder: str) -> None:
         self._locks[note_id] = holder
         if self._edit_handled.get(note_id) != holder:
@@ -3378,9 +3681,17 @@ class MainWindow(QMainWindow):
             self._users.append(nickname)
         self._local.state.touch_user(nickname, joined=True)
         self._local.save()
+        self._refresh_people()
         self._refresh_status_text()
         self._refresh_sessions_dialog()
         self._status.showMessage(i18n.t("main.status_user_joined", nick=nickname), 3000)
+
+    def _refresh_people(self) -> None:
+        """처음 접속한 사람도 '@' 뒤의 이름 목록에 나오게 한다."""
+        me = self._client.nickname()
+        people = [p for p in self._reminder_people([]) if p != me]
+        for nid, w in self._stickies.items():
+            w.set_people([] if self._note_is_private(self._notes.get(nid)) else people)
 
     def _on_user_left(self, nickname: str) -> None:
         if nickname in self._users:
@@ -3536,9 +3847,12 @@ class MainWindow(QMainWindow):
         card.rangeClickRequested.connect(self._on_card_range_click)
         card.toggleVisibility.connect(self._toggle_visibility_from_card)
         card.deleteRequested.connect(self._delete_note_confirm)
+        card.duplicateRequested.connect(self.duplicate_note)
         card.historyRequested.connect(self._open_history_for)
         card.privateToggleRequested.connect(self._on_card_private_toggled)
         card.moveToFolderRequested.connect(self._on_card_move_to_folder)
+        card.dragRequested.connect(self._start_card_drag)
+        card.set_draggable(True)
         self._cards[note["id"]] = card
         self._cards_layout.addWidget(card)
 
@@ -3691,9 +4005,14 @@ class MainWindow(QMainWindow):
             QPoint(0, -menu.sizeHint().height())))
 
     def _bulk_apply_folder(self, folder_id) -> None:
-        if not self._require_online():
-            return
         ids = [nid for nid in self._selected_notes if nid in self._notes]
+        if self._move_notes_to_folder(ids, folder_id):
+            self._exit_selection_mode()
+
+    def _move_notes_to_folder(self, ids: list, folder_id) -> bool:
+        """메모 여러 개를 폴더로(``None`` 이면 미분류로) 옮긴다. 옮겼으면 True."""
+        if not self._require_online():
+            return False
         locked = [nid for nid in ids
                   if self._move_blocked_by(nid, folder_id)]
         if locked:
@@ -3702,7 +4021,7 @@ class MainWindow(QMainWindow):
                        holder=self._locked_by_other(locked[0])), True)
             ids = [nid for nid in ids if nid not in locked]
             if not ids:
-                return
+                return False
         for nid in ids:
             note = self._notes[nid]
             note["folder_id"] = folder_id
@@ -3721,7 +4040,43 @@ class MainWindow(QMainWindow):
         self._status.showMessage(
             i18n.t("main.bulk_moved", count=len(ids), folder=target),
             4000)
-        self._exit_selection_mode()
+        return True
+
+    # ── 목록의 메모를 옆줄의 폴더로 끌어다 놓기 ──
+
+    def _card_drag_ids(self, note_id: str) -> list[str]:
+        """이 카드를 끌면 함께 옮길 메모. 선택한 카드를 끌면 선택한 것 모두(목록에 놓인
+        차례), 아니면 그 카드 하나다."""
+        if self._selection_mode and note_id in self._selected_notes:
+            picked = [n for n in self._visible_card_order()
+                      if n in self._selected_notes and n in self._notes]
+            return picked or [note_id]
+        return [note_id] if note_id in self._notes else []
+
+    def _start_card_drag(self, note_id: str) -> None:
+        card = self._cards.get(note_id)
+        ids = self._card_drag_ids(note_id)
+        if card is None or not ids or self._rail.isHidden():
+            return              # 옆줄이 없으면(좁은 창) 놓을 곳이 없다
+        shell.run_drag(shell.notes_drag(card, ids, self._note_title(self._notes[ids[0]], 24)))
+
+    def _on_notes_dropped(self, folder_key: str, ids: list) -> None:
+        """끌어 온 메모를 옆줄의 폴더(빈 글이면 미분류)에 놓았다."""
+        folder_id = folder_key or None
+        if folder_id is not None and folder_id not in self._folders:
+            return
+        ids = [n for n in ids if n in self._notes
+               and (self._notes[n].get("folder_id") or None) != folder_id]
+        if not ids:
+            return              # 이미 그 폴더에 있다
+        picked = self._selection_mode and any(n in self._selected_notes for n in ids)
+        if len(ids) == 1:
+            self._on_card_move_to_folder(ids[0], folder_id)
+            moved = (self._notes[ids[0]].get("folder_id") or None) == folder_id
+        else:
+            moved = self._move_notes_to_folder(ids, folder_id)
+        if moved and picked:
+            self._exit_selection_mode()     # 선택한 것을 옮겼다('폴더로 이동' 단추와 같다)
 
     def _bulk_show_privacy_menu(self) -> None:
         menu = QMenu(self._bulk_private_btn)
@@ -3876,6 +4231,7 @@ class MainWindow(QMainWindow):
             want.show()
         self._trash_bar.setVisible(on)
         self._select_btn.setVisible(not on)
+        self._sort_btn.setVisible(not on)       # 휴지통은 삭제한 차례로만 놓는다
         if on:
             self._bulk_bar.hide()
             self._apply_trash_filter()
@@ -4116,21 +4472,29 @@ class MainWindow(QMainWindow):
             self._selection_anchor = note_id
             self._refresh_bulk_bar()
             return
-        self.toggle_note_out(note_id)
+        if self.toggle_note_out(note_id):
+            # 검색해서 연 메모는 찾던 글이 있는 자리를 보인다.
+            self._show_found_in_note(note_id, self._search_alt or self._search_query)
+
+    def _show_found_in_note(self, note_id: str, query: str) -> None:
+        w = self._stickies.get(note_id)
+        if w is not None and (query or "").strip():
+            w.show_found(query)
 
     # ── 목록에서 메모 누르기: 꺼내기와 넣어 두기 ──
 
-    def toggle_note_out(self, note_id: str) -> None:
+    def toggle_note_out(self, note_id: str) -> bool:
         """목록(메인 창, 폴더 창)에서 메모를 눌렀다. 펼쳐진 채 눈앞에 보이면 넣어
         두고, 아니면(숨김, 접힘, 닫힌 폴더 안, 다른 창에 가려짐) 펼쳐서 앞으로
-        꺼낸다. 어느 메모든 누를 때 일어나는 일이 같다."""
+        꺼낸다. 어느 메모든 누를 때 일어나는 일이 같다. 꺼냈으면 True."""
         if note_id not in self._notes:
-            return
+            return False
         w = self._stickies.get(note_id)
         if w is not None and w.in_view():
             self._put_note_away(note_id)
-        else:
-            self._take_note_out(note_id)
+            return False
+        self._take_note_out(note_id)
+        return True
 
     def _take_note_out(self, note_id: str) -> None:
         note = self._notes.get(note_id)
@@ -4139,6 +4503,8 @@ class MainWindow(QMainWindow):
         st = self._local.state.get_note_state(note_id)
         w = self._stickies.get(note_id)
         in_closed = self._folder_closed(note.get("folder_id"))
+        if self._all_hidden:
+            self._shown_anyway.add(note_id)     # 숨기는 동안에도 꺼낸 메모는 보인다
         if note_id not in self._taken_out:
             # 꺼내기 전 상태. 가려져 있다가 다시 누른 때는 처음 것을 그대로 둔다.
             self._taken_out[note_id] = {
@@ -4275,7 +4641,8 @@ class MainWindow(QMainWindow):
     def _note_title(self, note: dict, limit: int = 40) -> str:
         """목록과 확인창에서 메모를 가리키는 이름: 첫 줄, 없으면 내용의 종류."""
         raw = note.get("content") or ""
-        first_line = (html_to_plain(with_widgets_as_text(raw)).splitlines() or [""])[0].strip()
+        first_line = next((line.strip() for line in html_to_plain(
+            with_widgets_as_text(raw)).splitlines() if line.strip()), "")
         if first_line:
             title = first_line
         elif has_non_checkbox_image(raw):
@@ -4546,6 +4913,7 @@ class MainWindow(QMainWindow):
             w.hideRequested.connect(
                 lambda nid: self._set_note_visibility(nid, False))
             w.historyRequested.connect(self._open_history_for)
+            w.duplicateRequested.connect(self.duplicate_note)
             w.privateToggleRequested.connect(
                 self._on_card_private_toggled)
             w.positionChanged.connect(self._on_position_changed)
@@ -4560,6 +4928,7 @@ class MainWindow(QMainWindow):
             w.attached_hwnd = lambda nid=note_id: self._follower.targets.get(nid, 0)
             w.widgetCreated.connect(self._on_widget_created)
             w.widgetOp.connect(self._on_widget_op)
+            w.set_media(self._media)
             w.detachRequested.connect(self._detach_note_from_window)
             w.printRequested.connect(lambda nid, how: self.print_notes([nid], how))
             w.viewed.connect(self._note_viewed)
@@ -4722,6 +5091,9 @@ class MainWindow(QMainWindow):
         now_ms = rm.to_ms(now)
         st = self._local.state
         changed = False
+        held, self._held_mentions = self._held_mentions, []
+        if held:
+            self._show_waiting_mentions(held)
         due, self._held_rings = list(self._held_rings), []
         me = self._client.nickname()
         for source, table in ((self._MINE, st.reminders), (self._SHARED, st.shared_reminders)):
@@ -5315,6 +5687,7 @@ class MainWindow(QMainWindow):
         card.clicked.connect(self.toggle_note_out)
         card.toggleVisibility.connect(self._toggle_visibility_from_card)
         card.deleteRequested.connect(self._delete_note_confirm)
+        card.duplicateRequested.connect(self.duplicate_note)
         card.historyRequested.connect(self._open_history_for)
         card.privateToggleRequested.connect(self._on_card_private_toggled)
         card.moveToFolderRequested.connect(self._on_card_move_to_folder)
@@ -5328,6 +5701,8 @@ class MainWindow(QMainWindow):
         state = self._local.state.get_note_state(note_id)
         if state.hidden or self._folder_closed(note.get("folder_id")):
             self._peeked.add(note_id)
+        if self._all_hidden:
+            self._shown_anyway.add(note_id)     # 숨기는 동안에도 연 메모는 보인다
         self._sync_note_shown(note_id)
         w = self._stickies.get(note_id)
         if w is not None:
@@ -5488,6 +5863,8 @@ class MainWindow(QMainWindow):
 
     def _note_shown(self, note_id: str) -> bool:
         """이 메모가 지금 바탕 화면에 나와야 하는가."""
+        if self._all_hidden and note_id not in self._shown_anyway:
+            return False            # '모든 메모 잠시 숨기기'
         if note_id in self._follower.hidden:
             return False            # 붙은 창이 닫혔거나 내려져 있다
         if note_id in self._peeked:
@@ -5551,8 +5928,8 @@ class MainWindow(QMainWindow):
                                 folder.get("color") or config.DEFAULT_COLOR)
             icon.set_state(opened=state.opened,
                            count=self._folder_note_count(fid))
-            if not icon.isVisible():
-                icon.show()
+            if icon.isVisible() == self._all_hidden:
+                icon.setVisible(not self._all_hidden)   # '모든 메모 잠시 숨기기'
         self._icon_ctl.refresh()
         self._refresh_folder_windows()
 
@@ -5662,6 +6039,9 @@ class MainWindow(QMainWindow):
 
     def _set_note_visibility(self, note_id: str, visible: bool) -> None:
         self._taken_out.pop(note_id, None)
+        if self._all_hidden:
+            # 숨기는 동안 표시한 메모는 보이고, 닫은 메모는 다시 감춘다.
+            (self._shown_anyway.add if visible else self._shown_anyway.discard)(note_id)
         if not visible and note_id in self._peeked:
             # 폴더 창에서 꺼내 본 메모를 닫았다. 다시 폴더 안으로 들어갈 뿐이고,
             # 숨긴 메모로 바꾸지는 않는다.
@@ -5721,8 +6101,12 @@ class MainWindow(QMainWindow):
         dot = (shell.STATE_SOLO if self._solo and self._connected
                else {"connected": shell.STATE_OK,
                      "disconnected": shell.STATE_OFF}.get(state, shell.STATE_WAIT))
-        role = i18n.t(f"me.role_{self._me_role()}")
-        self._me_btn.set_person(me, dot, i18n.t("me.tip", name=me, role=role, state=text))
+        # 말풍선은 이름과 온라인 여부만. 자세한 상태는 아이콘을 눌러 여는 창에 있다.
+        # 혼자 쓸 때도 이 PC 의 공유에 붙어 있어 저장이 되므로 온라인이다.
+        online = (i18n.t("me.state_online") if self._connected
+                  else i18n.t("me.state_offline"))
+        self._me_btn.set_person(
+            me, dot, i18n.t("me.tip", name=me, state=online) if me else online)
         self._refresh_tray_state(state, text)
 
     def _me_role(self) -> str:
@@ -5818,6 +6202,12 @@ class MainWindow(QMainWindow):
         self._add_tray_item(
             menu, svg_icon("plus"), i18n.t("main.btn_new_note"),
             lambda: self._create_note(self._settings.default_note_color))
+        if self._all_hidden:
+            self._add_tray_item(menu, svg_icon("eye_on"), i18n.t("main.tray_show_notes"),
+                                self.toggle_hide_all_notes)
+        else:
+            self._add_tray_item(menu, svg_icon("eye_off"), i18n.t("main.tray_hide_notes"),
+                                self.toggle_hide_all_notes)
         menu.addSeparator()
         self._add_tray_item(menu, svg_icon("window"), i18n.t("main.tray_show_main"),
                             self._show_main_window)
@@ -6000,19 +6390,29 @@ class MainWindow(QMainWindow):
         if narrow == self._narrow:
             return
         self._narrow = narrow
+        # 검색칸을 옮기거나 단추를 숨기면 Qt 가 초점을 다음 단추로 넘긴다. 옮긴 뒤에 되돌린다.
+        searching = self._search_input.hasFocus()
         self._rail.setVisible(not narrow)
         self._narrow_bar.setVisible(narrow)
         self._narrow_search.setVisible(narrow)
+        self._narrow_settings_btn.setVisible(narrow)
         if narrow:
             self._search_input.setMinimumWidth(0)
             self._search_input.setMaximumWidth(16777215)
-            self._narrow_search_row.addWidget(self._search_input)
+            self._narrow_search_row.addWidget(self._search_input, 1)
+            self._narrow_search_row.addWidget(self._sort_btn, 0, Qt.AlignVCenter)
             self._title_bar.set_lead_width(0)
         else:
+            # 이미 머리 줄에 있을 때(처음 불렸을 때)도 크기 단추 앞에 오도록 먼저 뺀다.
+            self._hdr.removeWidget(self._sort_btn)
+            self._hdr.insertWidget(self._hdr.indexOf(self._size_btn), self._sort_btn,
+                                   0, Qt.AlignVCenter)
             self._title_bar.insert_widget(0, self._search_input)
             # 검색칸이 목록의 '전체 메모'와 같은 세로줄에서 시작한다(비좁으면 앞당긴다).
             self._fit_search_width()
         self._search_input.show()
+        if searching:
+            self._search_input.setFocus(Qt.OtherFocusReason)
 
     def closeEvent(self, event) -> None:
         # 트레이가 켜져 있으면 X 로 닫아도 숨기기만 해서 동기화를 유지한다.

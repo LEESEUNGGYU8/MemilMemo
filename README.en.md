@@ -66,12 +66,28 @@ Use bold, text color, highlighter, bullets, to-do checkboxes, and tables. Paste 
   <img src="docs/images/en/editing.png" width="100%" alt="A note being edited, the formatting menus, and the image viewer">
 </p>
 
+### Excel cells as a table
+
+Paste copied cells into a note and they become a table, with merged cells, alignment, and bold text kept.
+
+<p align="center">
+  <img src="docs/images/en/sheet.png" width="100%" alt="An Excel window with a range of cells selected, and a note with the same cells as a table">
+</p>
+
 ### Widgets
 
 Create a variety of widgets inside a note and use them together.
 
 <p align="center">
   <img src="docs/images/en/widgets.png" width="100%" alt="Notes with a poll, a calendar, and a chart widget">
+</p>
+
+### Videos and slides
+
+Play videos inside a note, and page through PowerPoint and PDF files. Adding a PowerPoint file requires PowerPoint on that PC.
+
+<p align="center">
+  <img src="docs/images/en/media.png" width="100%" alt="A note with a video and a note with slides">
 </p>
 
 ### Shortcuts to files and folders

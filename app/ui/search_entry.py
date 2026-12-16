@@ -7,7 +7,7 @@ QLineEdit 의 ``text()`` 에는 조합 중인 글자가 없고, 그 글자가 �
 변환 전 가나로 찾으면 결과가 출렁이기 때문이다."""
 from __future__ import annotations
 
-from PySide6.QtCore import QEvent, QObject, Signal
+from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtWidgets import QLineEdit
 
 from ..search_text import has_hangul
@@ -54,4 +54,21 @@ class HangulPreedit(QObject):
         return True
 
 
-__all__ = ["HangulPreedit"]
+class ClearOnEscape(QObject):
+    """Esc 를 누르면 ``edit`` 의 글을 지운다(입력칸의 X 단추와 같다). 글이 없으면 Esc 를
+    그대로 넘긴다."""
+
+    def __init__(self, edit: QLineEdit) -> None:
+        super().__init__(edit)
+        self._edit = edit
+        edit.installEventFilter(self)
+
+    def eventFilter(self, obj: QObject, event: QEvent) -> bool:  # noqa: N802
+        if (obj is self._edit and event.type() == QEvent.KeyPress
+                and event.key() == Qt.Key_Escape and self._edit.text()):
+            self._edit.clear()
+            return True
+        return False
+
+
+__all__ = ["ClearOnEscape", "HangulPreedit"]

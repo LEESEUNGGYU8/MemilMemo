@@ -24,6 +24,7 @@ from PySide6.QtCore import QRectF, Qt  # noqa: E402
 from PySide6.QtGui import (  # noqa: E402
     QColor,
     QFont,
+    QFontMetricsF,
     QGuiApplication,
     QImage,
     QLinearGradient,
@@ -55,8 +56,12 @@ SCENES = {
          "메모에 알림을 설정하여, 정해진 시간과 주기에 원하는 사람에게 리마인드가 가능합니다."),
         ("editing", "할 일 목록과 서식",
          "체크박스, 글머리 기호, 글자 색, 형광펜, 이미지, 표를 지원합니다."),
+        ("sheet", "Excel 셀을 표로 추가",
+         "셀 범위를 복사해 메모에 붙여넣으면 병합과 정렬, 굵은 글씨까지 유지됩니다."),
         ("widgets", "메모 안의 위젯",
          "다양한 위젯을 메모 안에 생성해 함께 사용할 수 있습니다."),
+        ("media", "동영상과 슬라이드",
+         "동영상은 메모 안에서 재생하고, PowerPoint와 PDF는 한 쪽씩 넘겨 확인합니다."),
         ("links", "파일과 폴더 바로 가기 링크",
          "공유 폴더의 파일과 폴더를 링크로 추가하고, 종류별 아이콘으로 구분합니다."),
         ("fold-steps", "메모 접기 및 화면 가장자리 고정",
@@ -73,8 +78,12 @@ SCENES = {
          "Set a reminder on a note to remind the people you choose at a set time and interval."),
         ("editing", "Checklists and formatting",
          "Checkboxes, bullets, text colors, highlighting, images, and tables."),
+        ("sheet", "Excel cells as a table",
+         "Paste copied cells into a note and they become a table, with merged cells, alignment, and bold text kept."),
         ("widgets", "Widgets inside notes",
          "Create a variety of widgets inside a note and use them together."),
+        ("media", "Videos and slides",
+         "Play videos inside a note, and page through PowerPoint and PDF files."),
         ("links", "Links to files and folders",
          "Add links to files and folders on shared drives, each with its own icon."),
         ("fold-steps", "Fold notes and dock them to the screen edge",
@@ -91,8 +100,12 @@ SCENES = {
          "メモに通知を設定して、決まった時間と周期で、知らせたい人にリマインドできます。"),
         ("editing", "チェックリストと書式",
          "チェックボックス、箇条書き、文字色、蛍光ペン、画像、表に対応します。"),
+        ("sheet", "Excelのセルを表として貼り付け",
+         "コピーしたセル範囲をメモに貼り付けると、結合、配置、太字を保ったまま表になります。"),
         ("widgets", "メモの中のウィジェット",
          "さまざまなウィジェットをメモの中に作成して、みんなで使えます。"),
+        ("media", "動画とスライド",
+         "動画はメモの中で再生でき、PowerPointとPDFは1ページずつめくって表示できます。"),
         ("links", "ファイルとフォルダーへのリンク",
          "共有フォルダーのファイルとフォルダーをリンクで追加し、種類別のアイコンで区別します。"),
         ("fold-steps", "メモの折りたたみと画面端への固定",
@@ -109,8 +122,12 @@ SCENES = {
          "为便签设置提醒，按指定的时间和周期提醒指定的人。"),
         ("editing", "待办清单与格式",
          "支持复选框、项目符号、文字颜色、荧光笔、图片和表格。"),
+        ("sheet", "将 Excel 单元格粘贴为表格",
+         "把复制的单元格区域粘贴到便签，即可成为表格，并保留合并、对齐和粗体。"),
         ("widgets", "便签中的小组件",
          "可以在便签中创建各种小组件，与大家一起使用。"),
+        ("media", "视频与幻灯片",
+         "在便签中播放视频，并逐页翻阅 PowerPoint 和 PDF。"),
         ("links", "文件和文件夹快捷链接",
          "以链接形式添加共享文件夹中的文件和文件夹，并按类型显示不同图标。"),
         ("fold-steps", "折叠便签并停靠在屏幕边缘",
@@ -127,8 +144,12 @@ SCENES = {
          "為便利貼設定提醒，在指定的時間和週期提醒指定的人。"),
         ("editing", "待辦清單與格式",
          "支援核取方塊、項目符號、文字色彩、螢光筆、圖片和表格。"),
+        ("sheet", "將 Excel 儲存格貼上為表格",
+         "把複製的儲存格範圍貼到便利貼，就會成為表格，並保留合併、對齊和粗體。"),
         ("widgets", "便利貼中的小工具",
          "可以在便利貼中建立各種小工具，與大家一起使用。"),
+        ("media", "影片與投影片",
+         "在便利貼中播放影片，並逐頁翻閱 PowerPoint 和 PDF。"),
         ("links", "檔案與資料夾捷徑連結",
          "以連結方式加入共用資料夾中的檔案和資料夾，並依類型顯示不同圖示。"),
         ("fold-steps", "摺疊便利貼並停靠在螢幕邊緣",
@@ -145,8 +166,12 @@ SCENES = {
          "Pon un recordatorio en una nota para avisar a quien elijas a la hora y con la frecuencia que quieras."),
         ("editing", "Listas de tareas y formato",
          "Casillas, viñetas, colores de texto, resaltado, imágenes y tablas."),
+        ("sheet", "Celdas de Excel como tabla",
+         "Pega celdas copiadas en una nota y obtén una tabla que conserva las celdas combinadas, la alineación y la negrita."),
         ("widgets", "Widgets dentro de las notas",
          "Crea distintos widgets dentro de una nota y úsalos en equipo."),
+        ("media", "Vídeos y diapositivas",
+         "Reproduce vídeos dentro de una nota y pasa las páginas de archivos de PowerPoint y PDF."),
         ("links", "Vínculos a archivos y carpetas",
          "Añade vínculos a archivos y carpetas compartidos, cada uno con su propio icono."),
         ("fold-steps", "Pliega notas y acóplalas al borde de la pantalla",
@@ -162,7 +187,39 @@ def _font(family: str, px: int, weight: QFont.Weight) -> QFont:
     return f
 
 
-def compose(scene: QImage, title: str, body: str, family: str) -> QImage:
+# 검색 결과의 카드에는 첫 장만 폭 300픽셀쯤으로 보인다(2026-12-16 웹 스토어에서 확인).
+# 그 크기에서도 읽히게 첫 장의 제목은 폭이 허락하는 만큼 키운다.
+COVER_PX, COVER_WRAP_BELOW = 96, 78
+
+
+def cover_title(title: str, family: str) -> tuple[int, list[str]]:
+    """첫 장 제목의 글자 크기와 줄. 한 줄로는 작아지는 긴 제목은 두 줄로 나눈다."""
+    def fits(lines: list[str]) -> int:
+        px = COVER_PX
+        while px > 40 and max(_title_width(t, family, px) for t in lines) > WIDTH - 150:
+            px -= 1
+        return px
+
+    one = fits([title])
+    words = title.split(" ")
+    if one >= COVER_WRAP_BELOW or len(words) < 2:
+        return one, [title]
+    cuts = [[" ".join(words[:i]), " ".join(words[i:])] for i in range(1, len(words))]
+    best = min(cuts, key=lambda c: abs(_title_width(c[0], family, 80) - _title_width(c[1], family, 80)))
+    return min(fits(best), 84), best
+
+
+def _title_font(family: str, px: int) -> QFont:
+    f = _font(family, px, QFont.ExtraBold)
+    f.setLetterSpacing(QFont.AbsoluteSpacing, -1.6 * px / 60)
+    return f
+
+
+def _title_width(text: str, family: str, px: int) -> float:
+    return QFontMetricsF(_title_font(family, px)).horizontalAdvance(text)
+
+
+def compose(scene: QImage, title: str, body: str, family: str, cover: bool = False) -> QImage:
     out = QImage(WIDTH, HEIGHT, QImage.Format_ARGB32_Premultiplied)
     p = QPainter(out)
     p.setRenderHint(QPainter.Antialiasing)
@@ -174,19 +231,26 @@ def compose(scene: QImage, title: str, body: str, family: str) -> QImage:
     p.fillRect(0, 0, WIDTH, HEIGHT, grad)
 
     p.setPen(QColor(INK))
-    title_font = _font(family, 60, QFont.ExtraBold)
-    title_font.setLetterSpacing(QFont.AbsoluteSpacing, -1.6)
-    p.setFont(title_font)
-    p.drawText(QRectF(80, 70, WIDTH - 160, 84), Qt.AlignCenter, title)
+    area, px, lines, top, body_px = AREA, 60, [title], 70, 28
+    if cover:
+        px, lines = cover_title(title, family)
+        top, body_px = 50, 36
+    p.setFont(_title_font(family, px))
+    for line in lines:
+        p.drawText(QRectF(40, top, WIDTH - 80, px * 1.4), Qt.AlignCenter, line)
+        top += px * (1.4 if line is lines[-1] else 1.16)
     p.setPen(QColor(INK_SOFT))
-    p.setFont(_font(family, 28, QFont.Medium))
-    p.drawText(QRectF(80, 164, WIDTH - 160, 46), Qt.AlignCenter, body)
+    p.setFont(_font(family, body_px, QFont.Medium))
+    p.drawText(QRectF(80, top + 10, WIDTH - 160, body_px * 1.64), Qt.AlignCenter, body)
+    if cover:
+        top += 10 + body_px * 1.64 + 34
+        area = QRectF(AREA.x(), top, AREA.width(), HEIGHT - 50 - top)
 
-    scale = min(AREA.width() / scene.width(), AREA.height() / scene.height(),
+    scale = min(area.width() / scene.width(), area.height() / scene.height(),
                 MAX_SCALE)
     w, h = scene.width() * scale, scene.height() * scale
-    x = AREA.center().x() - w / 2.0
-    y = AREA.center().y() - h / 2.0
+    x = area.center().x() - w / 2.0
+    y = area.center().y() - h / 2.0
     radius = 18.0
     p.setPen(Qt.NoPen)
     for i in range(1, 19):
@@ -255,7 +319,7 @@ def main() -> int:
         if scene.isNull():
             raise SystemExit(f"장면이 없습니다: {source / (name + '.png')}")
         path = out / f"{i:02d}-{name}.png"
-        if not compose(scene, title, body, family).save(str(path), "PNG"):
+        if not compose(scene, title, body, family, cover=i == 1).save(str(path), "PNG"):
             raise SystemExit(f"쓰지 못했습니다: {path}")
         print(f"{path}  {WIDTH}x{HEIGHT}  {path.stat().st_size:,} bytes")
     if args.icon:

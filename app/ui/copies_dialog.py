@@ -2,7 +2,8 @@
 
 여기에 모이는 것은 세 가지다.
 
-- 백업: 공유 PC 가 때맞춰 떠 둔 메모 파일(설정의 백업 폴더).
+- 백업: 공유 PC 가 때맞춰 떠 둔 메모 파일(설정의 백업 폴더)과, 새 버전을 처음 켤 때
+  떠 둔 사본(``db_update``).
 - 공유 PC 에서 받은 사본: 참여한 PC 가 받은 메모를 그대로 적어 둔 것. 공유 PC 가
   고장 났을 때 쓴다. 이 PC 가 공유 PC 였을 때의 메모 파일도 여기에 넣는다.
 - 고른 파일: '파일 선택'으로 고르거나 이 창에 끌어다 놓은 백업 파일.
@@ -47,7 +48,7 @@ from .rich_text import html_to_plain
 from .theme import RoundedScrollBar, refresh_style
 
 _IMG_TAG = "<img"
-BACKUP, COPY, FILE = "backup", "copy", "file"
+BACKUP, COPY, FILE, UPDATE = "backup", "copy", "file", "update"
 
 
 def _image_count(html: str) -> int:
@@ -72,6 +73,8 @@ def _size_text(path: Path) -> str:
 def _group(info: CopyInfo) -> str:
     if info.picked:
         return FILE
+    if info.before_update:
+        return UPDATE
     return BACKUP if info.kind == "backup" else COPY
 
 
@@ -191,7 +194,7 @@ class CopiesDialog(QDialog):
         pick = self._pick
         pick.blockSignals(True)
         pick.clear()
-        groups = [g for g in (FILE, BACKUP, COPY)
+        groups = [g for g in (FILE, BACKUP, UPDATE, COPY)
                   if any(_group(c) == g for c in self._copies)]
         ordered = self._copies if len(groups) < 2 else [
             c for g in groups for c in self._copies if _group(c) == g]

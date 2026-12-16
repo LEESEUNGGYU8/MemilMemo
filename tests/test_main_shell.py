@@ -85,8 +85,19 @@ def test_the_title_bar_holds_the_search_and_my_icon(window, qapp):
     min_left = bar.min_button.mapTo(bar, QPoint(0, 0)).x()
     assert 0 <= min_left - me_right <= 16
     assert window._me_btn.state() == shell.STATE_OK
-    assert "지우" in window._me_btn.toolTip() and "참여 중" in window._me_btn.toolTip()
+    assert window._me_btn.toolTip() == "지우 / 온라인"
     assert window.width() == 780
+
+
+def test_my_icon_tip_says_only_the_name_and_whether_i_am_online(window):
+    assert window._me_btn.toolTip() == "지우 / 온라인"
+    window._connected, window._was_connected = False, True
+    window._refresh_status_text()
+    assert window._me_btn.toolTip() == "지우 / 오프라인"
+    assert window._me_btn.accessibleName() == "지우 / 오프라인"
+    window._connected = True
+    window._refresh_status_text()
+    assert window._me_btn.toolTip() == "지우 / 온라인"
 
 
 def test_a_folder_in_the_rail_opens_its_menu(window, monkeypatch):
@@ -129,7 +140,7 @@ def test_the_host_can_copy_its_address(qapp):
     popup = shell.MePopup(info)
     popup.copy_button.click()
     assert QGuiApplication.clipboard().text() == "192.168.0.12:5555"
-    assert popup.copy_button.text() == "복사함"
+    assert popup.copy_button.text() == "복사했습니다"
     popup.close()
 
 
@@ -587,3 +598,74 @@ def test_a_layout_pass_inside_the_metrics_update_is_not_overwritten(qapp):
     card.set_view(VIEW_STANDARD, VIEW_GRID)
     assert card._title.font().pixelSize() == 14 and abs(card._scale - 1.0) < 0.01
     card.close()
+
+
+def test_escape_clears_the_search(window, qapp):
+    from PySide6.QtTest import QTest
+    window._search_input.setText("회의")
+    QTest.keyClick(window._search_input, Qt.Key_Escape)
+    assert window._search_input.text() == ""
+    QTest.keyClick(window._search_input, Qt.Key_Escape)      # 빈 입력란에서는 아무 일도 없다
+    assert window._search_input.text() == ""
+
+
+def test_arrow_keys_follow_the_grid(qapp):
+    from PySide6.QtTest import QTest
+    host = QWidget()
+    host.resize(640, 600)
+    lay = CardFlowLayout(host, spacing=8)
+    lay.set_square(GRID_CELL[VIEW_STANDARD])
+    cards = []
+    for n in range(5):
+        card = NoteCard(note(f"n{n}", f"<p>메모 {n}</p>"), True)
+        card.set_square(True)
+        card.set_view(VIEW_STANDARD, VIEW_GRID)
+        lay.addWidget(card)
+        cards.append(card)
+    host.show()
+    qapp.processEvents()
+    per_row = sum(1 for c in cards if c.y() == cards[0].y())
+    assert 1 < per_row < 5                                   # 두 줄 이상인 격자
+    below = per_row                                          # 첫 카드 바로 아래 카드
+
+    def press(card, key):
+        card.setFocus(Qt.TabFocusReason)
+        QTest.keyClick(card, key)
+        return next((c for c in cards if c.hasFocus()), None)
+
+    host.activateWindow()
+    qapp.processEvents()
+    assert press(cards[0], Qt.Key_Right) is cards[1]
+    assert press(cards[1], Qt.Key_Left) is cards[0]
+    assert press(cards[0], Qt.Key_Down) is cards[below]       # 옆 카드가 아니라 아래 카드
+    assert press(cards[below], Qt.Key_Up) is cards[0]
+    assert press(cards[per_row - 1], Qt.Key_Right) is cards[per_row]   # 줄 끝에서 다음 줄로
+    assert press(cards[0], Qt.Key_Left) is cards[0]           # 맨 앞에서는 그대로
+    assert press(cards[4], Qt.Key_Down) is cards[4]           # 맨 아래에서는 그대로
+    # 아랫줄이 짧으면 가장 가까운 카드로 간다.
+    assert press(cards[per_row - 1], Qt.Key_Down) is cards[4]
+    host.close()
+
+
+def test_arrow_keys_in_a_list_only_go_up_and_down(qapp):
+    from PySide6.QtTest import QTest
+    host = QWidget()
+    host.resize(520, 400)
+    lay = CardFlowLayout(host, spacing=8)
+    cards = []
+    for n in range(3):
+        card = NoteCard(note(f"n{n}", f"<p>메모 {n}</p>"), True)
+        card.set_view(VIEW_STANDARD, VIEW_LIST)
+        lay.addWidget(card)
+        cards.append(card)
+    host.show()
+    host.activateWindow()
+    qapp.processEvents()
+    cards[0].setFocus(Qt.TabFocusReason)
+    QTest.keyClick(cards[0], Qt.Key_Right)
+    assert cards[0].hasFocus()
+    QTest.keyClick(cards[0], Qt.Key_Down)
+    assert cards[1].hasFocus()
+    QTest.keyClick(cards[1], Qt.Key_Up)
+    assert cards[0].hasFocus()
+    host.close()

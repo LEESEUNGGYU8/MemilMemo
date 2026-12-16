@@ -208,9 +208,9 @@ def test_glyph_sits_where_a_real_icon_image_would(qapp, icon, cell):
         want = QRect((cell[0] - icon) // 2, 2, icon, icon)
         # 그림은 진짜 아이콘의 그림 칸(폭의 가운데, 위에서 2픽셀) 안에 있다.
         assert want.adjusted(-1, -1, 1, 1).contains(box), (painter, box, want)
-        # 그 칸을 거의 채운다(메모는 세로로, 폴더는 가로로 꽉 찬다).
+        # 그 칸을 거의 채운다(메모는 그림자 자리를 남긴 정사각형, 폴더는 가로로 꽉 찬다).
         if painter == "note":
-            assert box.height() >= icon - 2 and box.width() >= icon * 0.8
+            assert abs(box.height() - box.width()) <= 1 and box.width() >= icon * 0.93 - 2
         else:
             assert box.width() >= icon - 2 and box.height() >= icon * 0.6
         assert abs(box.center().x() - want.center().x()) <= 1

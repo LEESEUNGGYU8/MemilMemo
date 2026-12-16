@@ -157,7 +157,7 @@ def test_a_past_one_time_reminder_cannot_be_saved(qapp):
     now = lambda: datetime(2026, 11, 25, 10, 0)  # noqa: E731
     d = reminder_dialog.ReminderDialog(None, R(kind=rm.ONCE, date="2026-11-25", time="09:00"),
                                        now=now)
-    assert not d._save.isEnabled() and d.status_text() == "지난 시각입니다"
+    assert not d._save.isEnabled() and d.status_text() == "지난 시각입니다."
     d._take_quick("10m")
     assert d._save.isEnabled() and d.rule().time == "10:10"
     assert d.status_text() == ""            # 한 번이면 날짜와 시각 칸이 곧 알릴 때다
@@ -830,7 +830,7 @@ def test_the_dialog_sends_to_everyone_by_default_and_can_pick_people(qapp):
     assert d.targets() == [] and not d._people_box.isVisibleTo(d)
     d._to.setCurrentIndex(d._to.findData(reminder_dialog.TO_PICK))
     assert d._people_box.isVisibleTo(d) and d.people() == [ME, OTHER, "민수"]
-    assert d.status_text() == "받을 참여자를 선택하세요" and not d._save.isEnabled()
+    assert d.status_text() == "받을 참여자를 선택하세요." and not d._save.isEnabled()
     d._picks[OTHER].setChecked(True)
     assert d.targets() == [OTHER] and d._save.isEnabled()
     d._picks[OTHER].setChecked(False)
@@ -852,16 +852,16 @@ def test_the_dialog_keeps_to_this_pc_when_sharing_is_not_possible(qapp):
     model = d._to.model()
     assert d._to_box.isVisibleTo(d) and d.targets() is None
     assert not model.item(d._to.findData(reminder_dialog.TO_ALL)).isEnabled()
-    assert d._to_hint.text() == "공유 PC를 업데이트하면 다른 사람에게도 보낼 수 있습니다"
+    assert d._to_hint.text() == "공유 PC를 업데이트하면 다른 사람에게도 보낼 수 있습니다."
     d.deleteLater()
     d = _dialog(share=reminder_dialog.SHARE_OFFLINE)
-    assert d._to_hint.text() == "연결되면 다른 사람에게도 보낼 수 있습니다"
+    assert d._to_hint.text() == "연결되면 다른 사람에게도 보낼 수 있습니다."
     d.deleteLater()
     # 끊긴 동안 공유 알림은 바꿀 수 없다.
     d = _dialog(targets=[OTHER], share=reminder_dialog.SHARE_OFFLINE,
                 rule=R(kind=rm.DAILY, time="09:00"))
     assert not d._save.isEnabled() and not d._clear.isEnabled() and not d._to.isEnabled()
-    assert d._to_hint.text() == "연결되면 수정할 수 있습니다"
+    assert d._to_hint.text() == "연결되면 수정할 수 있습니다."
     d.deleteLater()
     for kw in ({"share": None, "targets": []},
                {"share": reminder_dialog.SHARE_OK, "targets": [], "mode": reminder_dialog.RESET}):

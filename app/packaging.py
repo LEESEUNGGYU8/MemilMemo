@@ -17,6 +17,11 @@ from functools import lru_cache
 
 _ERROR_INSUFFICIENT_BUFFER = 122
 
+# 스토어의 제품 ID 와 평가 창을 여는 주소. 평가는 스토어에서 받은 사람만 남길 수 있어
+# 스토어판에서만 쓴다. 별점을 앱에서 먼저 묻지 않고 바로 스토어로 보낸다(스토어 규정).
+STORE_ID = "9MVF2H21PKRJ"
+STORE_REVIEW_URL = f"ms-windows-store://review/?ProductId={STORE_ID}"
+
 
 @lru_cache(maxsize=1)
 def package_full_name() -> str:

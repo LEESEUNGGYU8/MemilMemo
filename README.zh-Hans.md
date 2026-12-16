@@ -66,12 +66,28 @@
   <img src="docs/images/zh-hans/editing.png" width="100%" alt="正在编辑的便签、格式菜单和图片查看器">
 </p>
 
+### 将 Excel 单元格粘贴为表格
+
+把复制的单元格区域粘贴到便签，即可成为表格，并保留合并、对齐和粗体。
+
+<p align="center">
+  <img src="docs/images/zh-hans/sheet.png" width="100%" alt="选中单元格区域的 Excel 窗口，以及将其粘贴为表格的便签">
+</p>
+
 ### 小组件
 
 可以在便签中创建各种小组件，与大家一起使用。
 
 <p align="center">
   <img src="docs/images/zh-hans/widgets.png" width="100%" alt="包含投票、日历和图表小组件的便签">
+</p>
+
+### 视频与幻灯片
+
+在便签中播放视频，并逐页翻阅 PowerPoint 和 PDF。添加 PowerPoint 文件时，电脑上需要安装 PowerPoint。
+
+<p align="center">
+  <img src="docs/images/zh-hans/media.png" width="100%" alt="包含视频的便签和包含幻灯片的便签">
 </p>
 
 ### 文件和文件夹快捷方式

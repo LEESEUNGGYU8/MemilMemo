@@ -21,7 +21,7 @@ from PySide6.QtGui import QPainter, QPen
 
 from . import draw
 from .base import (E_CLOSED, E_EXISTS, E_INVALID, E_LIMIT, E_NOT_ALLOWED, E_NOT_FOUND,
-                   MAX_TEXT, Hit, WidgetKind, as_bool, as_int, clean_name,
+                   Hit, WidgetKind, as_bool, as_int, clean_name,
                    clean_text, register, take)
 from .texts import tr
 

@@ -27,6 +27,7 @@ from ..protocol import (
     MSG_UPDATE_NOTE,
     make,
 )
+from .blobs import LocalFiles
 from .client_base import ClientBase
 from .host_server import HostServer
 
@@ -38,6 +39,8 @@ class HostLocalClient(ClientBase):
     def __init__(self, server: HostServer, nickname: str, parent: QObject | None = None):
         super().__init__(nickname, parent)
         self._server = server
+        if server.files is not None:
+            self.files = LocalFiles(server.files.store, self)
 
     def start(self) -> None:
         self._server.attach_local_host()

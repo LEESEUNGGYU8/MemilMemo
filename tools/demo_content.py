@@ -94,6 +94,42 @@ DEMO = {
         "faces": ("주간 회의", "할 일", "점심 주문 받아요"),
         "search": ("주문", "없는 검색어"),
         "quote_file": "C:\\Users\\Public\\Documents\\견적서.xlsx",
+        # Excel 에서 복사한 셀 범위와 그것을 붙여넣은 메모
+        "sheet": {
+            "title": "사무용품 견적", "text": "금요일까지 승인 부탁드립니다",
+            "file": "견적서.xlsx", "tab": "Sheet1",
+            "ribbon": ("파일", "홈", "삽입", "수식", "데이터"),
+            "rows": (
+                ("품목", "수량", "금액"),
+                ("복사용지", "10", "42,000"),
+                ("토너", "2", "76,000"),
+                ("서류 봉투", "50", "75,000"),
+                ("라벨지", "4", "39,200"),
+                ("볼펜", "30", "15,000"),
+            ),
+            "total": ("합계", "247,200"),
+        },
+        # 동영상이 든 메모. caption 은 영상 속 자막이다.
+        "video": {
+            "title": "택배 포장 방법", "text": "깨지기 쉬운 상품은 영상대로 포장하세요",
+            "file": "포장 방법.mp4", "caption": "빈 공간을 완충재로 채웁니다",
+        },
+        # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "slides": {
+            "title": "하반기 매장 계획", "text": "목요일까지 의견 남기기",
+            "file": "하반기 매장 계획.pdf",
+            "pages": (
+                ("하반기 매장 계획", "영업팀", None),
+                ("월별 매출 목표", "단위 만 원", (
+                    ("7월", 420), ("8월", 465), ("9월", 510),
+                    ("10월", 488), ("11월", 560), ("12월", 610))),
+                ("진열 변경 일정", "", (
+                    "8월 1주 입구 행사 매대 확장",
+                    "9월 2주 계산대 옆 진열대 교체",
+                    "11월 3주 연말 행사 준비",
+                )),
+            ),
+        },
     },
     "en": {
         "people": ("Mia", "Leo", "Emma", "Noah"),
@@ -180,6 +216,42 @@ DEMO = {
         "faces": ("Weekly Meeting", "To-Do", "Lunch Orders"),
         "search": ("order", "no such text"),
         "quote_file": "C:\\Users\\Public\\Documents\\Quote.xlsx",
+        # Excel 에서 복사한 셀 범위와 그것을 붙여넣은 메모
+        "sheet": {
+            "title": "Office Supplies Quote", "text": "Please approve by Friday",
+            "file": "Quote.xlsx", "tab": "Sheet1",
+            "ribbon": ("File", "Home", "Insert", "Formulas", "Data"),
+            "rows": (
+                ("Item", "Qty", "Amount"),
+                ("Paper", "10", "42.00"),
+                ("Toner", "2", "76.00"),
+                ("Envelopes", "50", "75.00"),
+                ("Labels", "4", "39.20"),
+                ("Pens", "30", "15.00"),
+            ),
+            "total": ("Total", "247.20"),
+        },
+        # 동영상이 든 메모. caption 은 영상 속 자막이다.
+        "video": {
+            "title": "How to Pack Orders", "text": "Pack fragile items as shown in the video",
+            "file": "How to Pack.mp4", "caption": "Fill the gaps with packing paper",
+        },
+        # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "slides": {
+            "title": "Second-Half Store Plan", "text": "Leave your comments by Thursday",
+            "file": "Second-Half Store Plan.pdf",
+            "pages": (
+                ("Second-Half Store Plan", "Sales Team", None),
+                ("Monthly Sales Goals", "USD thousands", (
+                    ("Jul", 420), ("Aug", 465), ("Sep", 510),
+                    ("Oct", 488), ("Nov", 560), ("Dec", 610))),
+                ("Display Schedule", "", (
+                    "Early August: Expand the entrance display",
+                    "Mid-September: Replace the checkout shelves",
+                    "Late November: Prepare for year-end events",
+                )),
+            ),
+        },
     },
     "ja": {
         "people": ("美咲", "翔太", "陽菜", "健太"),
@@ -261,6 +333,42 @@ DEMO = {
         "faces": ("週次ミーティング", "やること", "ランチの注文"),
         "search": ("注文", "ない言葉"),
         "quote_file": "C:\\Users\\Public\\Documents\\見積書.xlsx",
+        # Excel 에서 복사한 셀 범위와 그것을 붙여넣은 메모
+        "sheet": {
+            "title": "事務用品の見積もり", "text": "金曜日までに承認をお願いします",
+            "file": "見積書.xlsx", "tab": "Sheet1",
+            "ribbon": ("ファイル", "ホーム", "挿入", "数式", "データ"),
+            "rows": (
+                ("品目", "数量", "金額"),
+                ("用紙", "10", "4,200"),
+                ("トナー", "2", "7,600"),
+                ("封筒", "50", "7,500"),
+                ("ラベル", "4", "3,920"),
+                ("ペン", "30", "1,500"),
+            ),
+            "total": ("合計", "24,720"),
+        },
+        # 동영상이 든 메모. caption 은 영상 속 자막이다.
+        "video": {
+            "title": "梱包の手順", "text": "割れやすい商品は動画のとおりに梱包",
+            "file": "梱包の手順.mp4", "caption": "すき間を緩衝材で埋めます",
+        },
+        # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "slides": {
+            "title": "下半期の売り場計画", "text": "木曜日までに意見を記入",
+            "file": "下半期の売り場計画.pdf",
+            "pages": (
+                ("下半期の売り場計画", "営業チーム", None),
+                ("月別の売上目標", "単位 万円", (
+                    ("7月", 420), ("8月", 465), ("9月", 510),
+                    ("10月", 488), ("11月", 560), ("12月", 610))),
+                ("陳列変更のスケジュール", "", (
+                    "8月第1週 入口の催事スペースを拡張",
+                    "9月第2週 レジ横の棚を入れ替え",
+                    "11月第3週 年末イベントの準備",
+                )),
+            ),
+        },
     },
     "zh-Hans": {
         # 나, 함께 쓰는 두 사람, 예전에 접속했던 사람
@@ -349,6 +457,42 @@ DEMO = {
         "faces": ("周例会", "待办", "午饭订餐"),
         "search": ("订", "找不到的词"),
         "quote_file": "C:\\Users\\Public\\Documents\\报价单.xlsx",
+        # Excel 에서 복사한 셀 범위와 그것을 붙여넣은 메모
+        "sheet": {
+            "title": "办公用品报价", "text": "请在周五前审批",
+            "file": "报价单.xlsx", "tab": "Sheet1",
+            "ribbon": ("文件", "开始", "插入", "公式", "数据"),
+            "rows": (
+                ("品名", "数量", "金额"),
+                ("复印纸", "10", "210"),
+                ("硒鼓", "2", "380"),
+                ("信封", "50", "400"),
+                ("标签纸", "4", "196"),
+                ("签字笔", "30", "60"),
+            ),
+            "total": ("合计", "1,246"),
+        },
+        # 동영상이 든 메모. caption 은 영상 속 자막이다.
+        "video": {
+            "title": "打包方法", "text": "易碎商品请按视频中的方法打包",
+            "file": "打包方法.mp4", "caption": "用缓冲材料填满空隙",
+        },
+        # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "slides": {
+            "title": "下半年门店计划", "text": "请在周四前留下意见",
+            "file": "下半年门店计划.pdf",
+            "pages": (
+                ("下半年门店计划", "销售部", None),
+                ("月度销售目标", "单位 万元", (
+                    ("7月", 420), ("8月", 465), ("9月", 510),
+                    ("10月", 488), ("11月", 560), ("12月", 610))),
+                ("陈列调整安排", "", (
+                    "8月第1周 扩大入口活动展台",
+                    "9月第2周 更换收银台旁货架",
+                    "11月第3周 准备年末活动",
+                )),
+            ),
+        },
     },
     "zh-Hant": {
         # 나, 함께 쓰는 두 사람, 예전에 접속했던 사람
@@ -437,6 +581,42 @@ DEMO = {
         "faces": ("週會", "待辦", "中午訂便當"),
         "search": ("訂", "找不到的詞"),
         "quote_file": "C:\\Users\\Public\\Documents\\報價單.xlsx",
+        # Excel 에서 복사한 셀 범위와 그것을 붙여넣은 메모
+        "sheet": {
+            "title": "辦公用品報價", "text": "請在週五前核准",
+            "file": "報價單.xlsx", "tab": "工作表1",
+            "ribbon": ("檔案", "常用", "插入", "公式", "資料"),
+            "rows": (
+                ("品名", "數量", "金額"),
+                ("影印紙", "10", "990"),
+                ("碳粉匣", "2", "1,780"),
+                ("信封", "50", "1,750"),
+                ("標籤紙", "4", "920"),
+                ("原子筆", "30", "300"),
+            ),
+            "total": ("合計", "5,740"),
+        },
+        # 동영상이 든 메모. caption 은 영상 속 자막이다.
+        "video": {
+            "title": "包裝方法", "text": "易碎商品請依影片中的方式包裝",
+            "file": "包裝方法.mp4", "caption": "用緩衝材填滿空隙",
+        },
+        # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "slides": {
+            "title": "下半年門市計畫", "text": "請在週四前留下意見",
+            "file": "下半年門市計畫.pdf",
+            "pages": (
+                ("下半年門市計畫", "業務部", None),
+                ("每月銷售目標", "單位 萬元", (
+                    ("7月", 420), ("8月", 465), ("9月", 510),
+                    ("10月", 488), ("11月", 560), ("12月", 610))),
+                ("陳列調整時程", "", (
+                    "8月第1週 擴大入口活動展台",
+                    "9月第2週 更換收銀台旁貨架",
+                    "11月第3週 準備年末活動",
+                )),
+            ),
+        },
     },
     "es": {
         # 나, 함께 쓰는 두 사람, 예전에 접속했던 사람
@@ -535,6 +715,42 @@ DEMO = {
         "faces": ("Reunión semanal", "Tareas", "Pedido de comida"),
         "search": ("pedido", "texto inexistente"),
         "quote_file": "C:\\Users\\Public\\Documents\\Cotización.xlsx",
+        # Excel 에서 복사한 셀 범위와 그것을 붙여넣은 메모
+        "sheet": {
+            "title": "Pedido de material", "text": "Hay que aprobarlo antes del viernes",
+            "file": "Pedido.xlsx", "tab": "Hoja1",
+            "ribbon": ("Archivo", "Inicio", "Insertar", "Fórmulas", "Datos"),
+            "rows": (
+                ("Artículo", "Cant.", "Importe"),
+                ("Papel A4", "10", "42,00"),
+                ("Tóner", "2", "76,00"),
+                ("Sobres", "50", "75,00"),
+                ("Etiquetas", "4", "39,20"),
+                ("Bolígrafos", "30", "15,00"),
+            ),
+            "total": ("Total", "247,20"),
+        },
+        # 동영상이 든 메모. caption 은 영상 속 자막이다.
+        "video": {
+            "title": "Cómo embalar pedidos", "text": "Embala los artículos frágiles como en el vídeo",
+            "file": "Cómo embalar.mp4", "caption": "Rellena los huecos con papel",
+        },
+        # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "slides": {
+            "title": "Plan de la tienda", "text": "Deja tus comentarios antes del jueves",
+            "file": "Plan de la tienda.pdf",
+            "pages": (
+                ("Plan de la tienda", "Equipo de ventas", None),
+                ("Objetivos de ventas", "miles de euros", (
+                    ("jul", 420), ("ago", 465), ("sept", 510),
+                    ("oct", 488), ("nov", 560), ("dic", 610))),
+                ("Cambios en la exposición", "", (
+                    "Agosto: ampliar el expositor de la entrada",
+                    "Septiembre: cambiar los estantes de la caja",
+                    "Noviembre: preparar la campaña navideña",
+                )),
+            ),
+        },
     },
 }
 

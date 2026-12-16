@@ -143,6 +143,8 @@ def test_the_main_window_shows_no_participants_when_solo(qapp, tmp_path, monkeyp
     win = make_window(qapp, tmp_path, monkeypatch, solo=True)
     # 본인 아이콘에 연결 점이 없고, 접속 정보에는 사람 대신 '공유 시작'이 있다.
     assert win.is_solo() and win._me_btn.state() == shell.STATE_SOLO
+    # 말풍선에 '혼자 사용 중'이 역할과 상태로 두 번 붙지 않는다.
+    assert win._me_btn.toolTip() == i18n.t("me.tip", name=ME, state=i18n.t("me.state_online"))
     win._open_me_popup()
     popup = win._me_popup
     assert set(popup.actions) == {"share", "change"} and not hasattr(popup, "people_rows")

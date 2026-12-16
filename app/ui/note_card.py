@@ -33,6 +33,7 @@ from PySide6.QtGui import (
     QTextOption,
 )
 from PySide6.QtWidgets import (
+    QApplication,
     QBoxLayout,
     QFrame,
     QHBoxLayout,
@@ -56,7 +57,7 @@ from ..settings import (
 )
 from .icons import svg_icon
 from .rich_text import data_url_image, has_non_checkbox_image, html_to_plain, is_marker_url, is_widget_url, with_widgets_as_text
-from .theme import LIGHT_MENU_QSS, text_color_for_bg
+from .theme import text_color_for_bg
 
 # 메인 창 격자 칸 한 변의 기준 길이(작게, 보통, 크게). 칸은 줄 폭을 채우려 이보다
 # 조금 크거나 작아지고, 글자도 같은 비율로 커지거나 작아진다.
@@ -336,6 +337,15 @@ class CardFlowLayout(QLayout):
         self._items.insert(index, QWidgetItem(widget))
         self.invalidate()
 
+    def set_order(self, widgets: list) -> None:
+        """이미 든 위젯들을 ``widgets`` 의 차례로 다시 놓는다. 거기 없는 것은 뒤에 그대로 남는다."""
+        place = {id(w): i for i, w in enumerate(widgets)}
+        last = len(place)
+        ordered = sorted(self._items, key=lambda item: place.get(id(item.widget()), last))
+        if [id(a) for a in ordered] != [id(a) for a in self._items]:
+            self._items = ordered
+            self.invalidate()
+
     def count(self) -> int:
         return len(self._items)
 
@@ -476,6 +486,8 @@ class NoteCard(QFrame):
     rangeClickRequested = Signal(str)
     toggleVisibility = Signal(str)
     deleteRequested = Signal(str)
+    duplicateRequested = Signal(str)
+    dragRequested = Signal(str)                  # 카드를 끌기 시작했다(메인 창의 목록만)
     historyRequested = Signal(str)
     privateToggleRequested = Signal(str, bool)   # note_id, new_private
     moveToFolderRequested = Signal(str, object)  # note_id, folder_id|None
@@ -1253,6 +1265,9 @@ class NoteCard(QFrame):
         act_priv.triggered.connect(
             lambda: self.privateToggleRequested.emit(
                 self._note_id, not self._private))
+        act_dup = menu.addAction(i18n.t("common.duplicate"))
+        act_dup.triggered.connect(
+            lambda: self.duplicateRequested.emit(self._note_id))
         menu.addSeparator()
         act_del = menu.addAction(i18n.t("main.menu_delete"))
         act_del.triggered.connect(
@@ -1270,6 +1285,23 @@ class NoteCard(QFrame):
             self._pressed = True
             self.update()
         super().mousePressEvent(ev)
+
+    def set_draggable(self, on: bool) -> None:
+        """끌어서 옮길 수 있는 카드인가(메인 창의 목록에서 옆줄의 폴더로)."""
+        self._draggable = bool(on)
+
+    def mouseMoveEvent(self, ev: QMouseEvent) -> None:  # noqa: N802
+        if (getattr(self, "_draggable", False) and self._pressed
+                and ev.buttons() & Qt.LeftButton and hasattr(self, "_press_pos")
+                and (ev.position().toPoint() - self._press_pos).manhattanLength()
+                >= QApplication.startDragDistance()
+                and self.childAt(self._press_pos) not in (self._eye_btn, self._menu_btn)):
+            # 끌기가 시작되면 놓는 이벤트가 이 카드로 오지 않는다. 눌린 표시를 먼저 지운다.
+            self._pressed = False
+            self.update()
+            self.dragRequested.emit(self._note_id)
+            return
+        super().mouseMoveEvent(ev)
 
     def mouseReleaseEvent(self, ev: QMouseEvent) -> None:  # noqa: N802
         if self._pressed:
@@ -1314,6 +1346,36 @@ class NoteCard(QFrame):
         self.update()
         super().focusOutEvent(ev)
 
+    def _neighbor(self, key) -> "NoteCard | None":
+        """방향키로 옮겨 갈 카드. 화면에 놓인 자리로 찾는다.
+
+        목록은 위아래로만 오간다. 격자는 위아래 키가 같은 열의 윗줄과 아랫줄로, 좌우 키가
+        앞뒤 카드로 간다(줄 끝에서는 다음 줄의 첫 카드로)."""
+        box = self.parentWidget()
+        if box is None:
+            return None
+        cards = sorted((c for c in box.children()
+                        if isinstance(c, NoteCard) and not c.isHidden()),
+                       key=lambda c: (c.y(), c.x()))
+        if self not in cards:
+            return None
+        at = cards.index(self)
+        if key in (Qt.Key_Left, Qt.Key_Right):
+            if not any(c is not self and c.y() == self.y() for c in cards):
+                return None                 # 한 줄에 하나(목록)면 좌우로 갈 데가 없다
+            to = at + (1 if key == Qt.Key_Right else -1)
+            return cards[to] if 0 <= to < len(cards) else None
+        if key == Qt.Key_Down:
+            rows = [c for c in cards if c.y() > self.y()]
+            row_y = min((c.y() for c in rows), default=None)
+        else:
+            rows = [c for c in cards if c.y() < self.y()]
+            row_y = max((c.y() for c in rows), default=None)
+        if row_y is None:
+            return None
+        return min((c for c in rows if c.y() == row_y),
+                   key=lambda c: abs(c.x() - self.x()))
+
     def keyPressEvent(self, ev) -> None:  # noqa: N802
         key = ev.key()
         if self._plain and key in (Qt.Key_Return, Qt.Key_Enter):
@@ -1329,14 +1391,10 @@ class NoteCard(QFrame):
                     self._note_id, self.mapToGlobal(self.rect().center()))
             else:
                 self._open_menu()
-        elif key in (Qt.Key_Down, Qt.Key_Up):
-            # 방향키로 위아래 카드를 오간다. 글쇠로 옮긴 것이므로 초점을 보인다.
-            target = (self.nextInFocusChain() if key == Qt.Key_Down
-                      else self.previousInFocusChain())
-            while target is not None and target is not self                     and not isinstance(target, NoteCard):
-                target = (target.nextInFocusChain() if key == Qt.Key_Down
-                          else target.previousInFocusChain())
-            if isinstance(target, NoteCard) and target is not self                     and not target.isHidden():
+        elif key in (Qt.Key_Down, Qt.Key_Up, Qt.Key_Left, Qt.Key_Right):
+            # 방향키로 카드를 오간다. 글쇠로 옮긴 것이므로 초점을 보인다.
+            target = self._neighbor(key)
+            if target is not None:
                 target.setFocus(Qt.TabFocusReason)
         else:
             super().keyPressEvent(ev)

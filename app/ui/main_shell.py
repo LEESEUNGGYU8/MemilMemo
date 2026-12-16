@@ -11,10 +11,12 @@
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 
-from PySide6.QtCore import QEvent, QPoint, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QGuiApplication, QIcon, QPainter, QPen
+from PySide6.QtCore import QEvent, QMimeData, QPoint, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (QColor, QDrag, QFont, QFontMetrics, QGuiApplication, QIcon,
+                           QPainter, QPen, QPixmap)
 from PySide6.QtWidgets import (
     QAbstractButton,
     QFrame,
@@ -62,6 +64,71 @@ def _paint_avatar(p: QPainter, rect: QRectF, nick: str, *, online: bool = True) 
     p.drawText(rect, Qt.AlignCenter, (nick[:1] or "?").upper())
 
 
+# ── 목록의 메모를 옆줄의 폴더로 끌어다 놓기 ──
+
+NOTES_MIME = "application/x-memilmemo-note-ids"
+
+
+def notes_mime(ids: list[str]) -> QMimeData:
+    """끌어 옮기는 메모들의 id 를 든 것. 이 앱 안에서만 읽는다."""
+    mime = QMimeData()
+    mime.setData(NOTES_MIME, json.dumps(list(ids)).encode("utf-8"))
+    return mime
+
+
+def dragged_note_ids(mime) -> list[str]:
+    """``notes_mime`` 으로 든 id 들. 다른 것이면 빈 목록."""
+    if mime is None or not mime.hasFormat(NOTES_MIME):
+        return []
+    try:
+        ids = json.loads(bytes(mime.data(NOTES_MIME)).decode("utf-8"))
+    except (ValueError, UnicodeDecodeError):
+        return []
+    return [i for i in ids if isinstance(i, str)] if isinstance(ids, list) else []
+
+
+def drag_label(title: str, count: int) -> QPixmap:
+    """끄는 동안 마우스를 따라다니는 이름표: 메모 제목, 여러 개면 뒤에 개수."""
+    more = "" if count <= 1 else f"  +{count - 1}"
+    font = QFont(QGuiApplication.font())
+    font.setPixelSize(12)
+    font.setWeight(QFont.DemiBold)
+    metrics = QFontMetrics(font)
+    # 긴 제목만 줄인다(함께 옮기는 개수는 남긴다). 폭에는 글자 다듬기 몫의 여유를 준다.
+    room = 216 - metrics.horizontalAdvance(more)
+    if metrics.horizontalAdvance(title) > room:
+        title = metrics.elidedText(title, Qt.ElideRight, room)
+    text = title + more
+    width = metrics.horizontalAdvance(text) + 26
+    ratio = 2
+    pix = QPixmap(width * ratio, 28 * ratio)
+    pix.setDevicePixelRatio(ratio)
+    pix.fill(Qt.transparent)
+    painter = QPainter(pix)
+    painter.setRenderHint(QPainter.Antialiasing)
+    painter.setPen(Qt.NoPen)
+    painter.setBrush(QColor("#1F1F1F"))
+    painter.drawRoundedRect(QRectF(0, 0, width, 28), 8, 8)
+    painter.setFont(font)
+    painter.setPen(QColor("#FFFFFF"))
+    painter.drawText(QRectF(12, 0, width - 12, 28), Qt.AlignVCenter, text)
+    painter.end()
+    return pix
+
+
+def notes_drag(source: QWidget, ids: list[str], title: str) -> QDrag:
+    drag = QDrag(source)
+    drag.setMimeData(notes_mime(ids))
+    drag.setPixmap(drag_label(title, len(ids)))
+    drag.setHotSpot(QPoint(-10, -6))
+    return drag
+
+
+def run_drag(drag: QDrag) -> None:
+    """끌기를 돌린다(놓을 때까지 돌아오지 않는다). 시험은 이 함수를 바꿔 끼운다."""
+    drag.exec(Qt.MoveAction)
+
+
 # ── 옆줄 ──
 
 class RailButton(QAbstractButton):
@@ -73,6 +140,7 @@ class RailButton(QAbstractButton):
         super().__init__(parent)
         self._icon = icon
         self._count = ""
+        self._drop_target = False
         self.setText(text)
         self.setCheckable(True)
         self.setAutoExclusive(False)
@@ -96,6 +164,15 @@ class RailButton(QAbstractButton):
 
     def count_text(self) -> str:
         return self._count
+
+    def set_drop_target(self, on: bool) -> None:
+        """끌어 온 메모가 이 줄 위에 있다(놓으면 여기로 간다)."""
+        if on != self._drop_target:
+            self._drop_target = on
+            self.update()
+
+    def is_drop_target(self) -> bool:
+        return self._drop_target
 
     def nextCheckState(self) -> None:  # noqa: N802
         """눌러도 스스로 켜고 끄지 않는다(고른 곳은 옆줄이 정한다). 이미 고른 곳을
@@ -124,7 +201,12 @@ class RailButton(QAbstractButton):
             p.setPen(Qt.NoPen)
             p.setBrush(QColor("#F0F0F0"))
             p.drawRoundedRect(rect, 8, 8)
-        if self.hasFocus() and self.focusPolicy() != Qt.NoFocus:
+        if self._drop_target:
+            # 놓을 자리: 먹색 테두리(끄는 동안에는 마우스 올림 표시가 그려지지 않는다).
+            p.setPen(QPen(QColor("#1F1F1F"), 1.5))
+            p.setBrush(QColor("#F0F0F0") if not self.isChecked() else Qt.NoBrush)
+            p.drawRoundedRect(rect.adjusted(0.5, 0.5, -0.5, -0.5), 8, 8)
+        if theme.keyboard_focus(self) and self.focusPolicy() != Qt.NoFocus:
             p.setPen(QPen(QColor(theme.COLOR_FOCUS), 2))
             p.setBrush(Qt.NoBrush)
             p.drawRoundedRect(rect.adjusted(1, 1, -1, -1), 7, 7)
@@ -166,12 +248,16 @@ class Rail(QWidget):
     tagChosen = Signal(str)                    # #태그 를 눌렀다
     newFolderRequested = Signal()
     folderMenuRequested = Signal(str, QPoint)
+    notesDropped = Signal(str, list)           # 폴더 id(미분류는 빈 글), 메모 id 들
     historyRequested = Signal()
     settingsRequested = Signal()
 
     def __init__(self, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setObjectName("MainRail")
+        # 목록의 메모를 폴더 줄에 끌어다 놓을 수 있다.
+        self.setAcceptDrops(True)
+        self._drop_row: RailButton | None = None
         self.setFixedWidth(RAIL_WIDTH)
         self.setAttribute(Qt.WA_StyledBackground, True)
         self.setStyleSheet(
@@ -290,6 +376,7 @@ class Rail(QWidget):
 
     def set_folders(self, rows: list[FolderRow], *, none_count: int | None = None) -> None:
         """폴더 줄을 다시 놓는다. ``none_count`` 를 주면 맨 끝에 '미분류'를 둔다."""
+        self._drop_row = None
         while self._folder_box.count():
             item = self._folder_box.takeAt(0)
             w = item.widget()
@@ -314,6 +401,62 @@ class Rail(QWidget):
             b.clicked.connect(lambda: self.placeChosen.emit(PLACE_NONE, ""))
             self.folders[""] = b
             self._folder_box.addWidget(b)
+
+    # ── 끌어 온 메모 받기 ──
+
+    def folder_at(self, pos: QPoint) -> str | None:
+        """옆줄의 ``pos`` 에 있는 폴더 줄의 id(미분류는 빈 글). 폴더 줄이 아니면 None."""
+        view = self._list_area.viewport()
+        if not view.rect().contains(view.mapFrom(self, pos)):
+            return None             # 굴러가 가려진 줄
+        for folder_id, button in self.folders.items():
+            if button.isVisible() and button.rect().contains(button.mapFrom(self, pos)):
+                return folder_id
+        return None
+
+    def _mark_drop_row(self, folder_id: str | None) -> None:
+        row = self.folders.get(folder_id) if folder_id is not None else None
+        if row is self._drop_row:
+            return
+        if self._drop_row is not None:
+            try:
+                self._drop_row.set_drop_target(False)
+            except RuntimeError:
+                pass                # 끄는 사이 폴더 줄이 다시 놓였다
+        self._drop_row = row
+        if row is not None:
+            row.set_drop_target(True)
+
+    def dragEnterEvent(self, event) -> None:  # noqa: N802
+        if dragged_note_ids(event.mimeData()):
+            self.dragMoveEvent(event)
+        else:
+            event.ignore()
+
+    def dragMoveEvent(self, event) -> None:  # noqa: N802
+        folder_id = (self.folder_at(event.position().toPoint())
+                     if dragged_note_ids(event.mimeData()) else None)
+        self._mark_drop_row(folder_id)
+        if folder_id is None:
+            event.ignore()
+        else:
+            event.setDropAction(Qt.MoveAction)
+            event.accept()
+
+    def dragLeaveEvent(self, event) -> None:  # noqa: N802
+        self._mark_drop_row(None)
+        super().dragLeaveEvent(event)
+
+    def dropEvent(self, event) -> None:  # noqa: N802
+        ids = dragged_note_ids(event.mimeData())
+        folder_id = self.folder_at(event.position().toPoint()) if ids else None
+        self._mark_drop_row(None)
+        if folder_id is None:
+            event.ignore()
+            return
+        event.setDropAction(Qt.MoveAction)
+        event.accept()
+        self.notesDropped.emit(folder_id, ids)
 
     def _sync_overlay_bar(self, low: int, high: int) -> None:
         bar = self._overlay_bar
@@ -418,6 +561,43 @@ class ViewToggle(QFrame):
 STATE_OK, STATE_OFF, STATE_SOLO, STATE_WAIT = "ok", "off", "solo", "wait"
 
 
+def _paint_round_hover(p: QPainter, button: QAbstractButton) -> None:
+    """상단바의 둥근 단추 뒤에 깔리는 옅은 동그라미. 마우스를 올렸을 때와 Tab 으로 옮겨 왔을
+    때 같은 모양이다(이 단추들에는 파란 테두리를 두르지 않는다)."""
+    if button.underMouse() or button.isDown() or theme.keyboard_focus(button):
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor(0, 0, 0, 18))
+        p.drawEllipse(QRectF(button.rect()))
+
+
+class BarButton(QAbstractButton):
+    """상단바의 그림 단추. 본인 아이콘과 같은 크기이고, 올리면 옅은 동그라미가 깔린다."""
+
+    def __init__(self, icon: str, tip: str, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._icon = svg_icon(icon, color="#3A3A3A")
+        self.setFixedSize(34, 34)
+        self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.TabFocus)
+        self.setAttribute(Qt.WA_Hover)
+        self.setToolTip(tip)
+        self.setAccessibleName(tip)
+
+    def enterEvent(self, event) -> None:
+        self.update()
+        super().enterEvent(event)
+
+    def leaveEvent(self, event) -> None:
+        self.update()
+        super().leaveEvent(event)
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        _paint_round_hover(p, self)
+        self._icon.paint(p, (self.width() - 18) // 2, (self.height() - 18) // 2, 18, 18)
+
+
 class MeButton(QAbstractButton):
     """상단바의 본인 아이콘. 이름 첫 글자, 사람 색, 연결 상태 점."""
 
@@ -450,16 +630,8 @@ class MeButton(QAbstractButton):
     def paintEvent(self, _event) -> None:
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        if self.underMouse() or self.isDown():
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(0, 0, 0, 18))
-            p.drawEllipse(QRectF(self.rect()))
-        face = QRectF(4, 4, 26, 26)
-        _paint_avatar(p, face, self._nick)
-        if self.hasFocus():
-            p.setPen(QPen(QColor(theme.COLOR_FOCUS), 2))
-            p.setBrush(Qt.NoBrush)
-            p.drawEllipse(face.adjusted(-2, -2, 2, 2))
+        _paint_round_hover(p, self)
+        _paint_avatar(p, QRectF(4, 4, 26, 26), self._nick)
         dot = {STATE_OK: theme.COLOR_STATE_OK, STATE_OFF: theme.COLOR_STATE_OFF,
                STATE_WAIT: theme.COLOR_STATE_WAIT}.get(self._state)
         if dot:
@@ -551,7 +723,11 @@ class MePopup(QFrame):
                 self.address_label.setStyleSheet("font-size: 12px; color: #1F1F1F; font-weight: 600;")
                 addr.addWidget(self.address_label, 1)
                 if info.role == "host":
-                    self.copy_button = _TextButton(i18n.t("me.copy"))
+                    self.copy_button = _TextButton(i18n.t("me.copied"))
+                    # 누르면 글이 길어진다. 그때 주소가 밀려 잘리지 않게 긴 글의 폭으로 잡아 둔다.
+                    self.copy_button.ensurePolished()
+                    self.copy_button.setMinimumWidth(self.copy_button.sizeHint().width())
+                    self.copy_button.setText(i18n.t("me.copy"))
                     self.copy_button.clicked.connect(self._copy_address)
                     addr.addWidget(self.copy_button)
                 v.addLayout(addr)
@@ -614,7 +790,7 @@ class MePopup(QFrame):
             "border-radius: 8px; padding: 8px 8px; text-align: left; font-weight: 600; "
             "min-height: 18px; }"
             "QPushButton:hover { background: #F2F2F2; }"
-            f"QPushButton:focus {{ background: #F2F2F2; }}")
+            "QPushButton:focus { background: #F2F2F2; }")
         b.clicked.connect(lambda: (self.close(), signal.emit()))
         self.actions[key] = b
 

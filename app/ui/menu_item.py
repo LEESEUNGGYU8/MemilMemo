@@ -108,6 +108,14 @@ class CenteredMenuItem(QWidget):
         p.drawRoundedRect(self.rect().adjusted(2, 1, -2, -1), 5, 5)
 
 
+def _close_menus(menu: QMenu) -> None:
+    """메뉴와 그 바깥 메뉴를 모두 닫는다. 항목을 위젯이 직접 받으므로 Qt 가 바깥
+    메뉴까지 닫아 주지 않는다(하위 메뉴만 닫으면 바깥 메뉴가 열린 채로 남는다)."""
+    while isinstance(menu, QMenu):
+        menu.close()
+        menu = menu.parentWidget()
+
+
 def add_centered_menu_action(menu: QMenu, icon: QIcon | None, text: str,
                               handler=None, *,
                               enabled: bool = True, checked: bool = False,
@@ -123,7 +131,7 @@ def add_centered_menu_action(menu: QMenu, icon: QIcon | None, text: str,
     action.setText(text)
     if enabled and handler is not None:
         widget.activated.connect(handler)
-        widget.activated.connect(menu.close)
+        widget.activated.connect(lambda: _close_menus(menu))
         # 마우스는 위젯이 직접 받지만, 방향키로 옮겨 Enter 를 누르면 메뉴가
         # 액션을 실행한다. 여기에 잇지 않으면 아무 일 없이 닫힌다.
         action.triggered.connect(handler)

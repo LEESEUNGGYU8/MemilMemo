@@ -40,6 +40,8 @@ from ..protocol import (
     make,
 )
 from ..share_auth import ShareAuth, guest_proof, host_proof, new_nonce, same, valid_nonce
+from ..attachments import BlobStore
+from .blobs import GuestFiles
 from .client_base import ClientBase
 
 
@@ -52,7 +54,7 @@ STOP_ANSWER_MS = 700
 
 class GuestClient(ClientBase):
     def __init__(self, host: str, port: int, nickname: str,
-                 parent: QObject | None = None):
+                 parent: QObject | None = None, store: BlobStore | None = None):
         super().__init__(nickname, parent)
         self._host = host
         self._port = port
@@ -88,6 +90,10 @@ class GuestClient(ClientBase):
         self._switching = False
         # 끝내는 길에 보낸 마지막 물음의 표시. 그 답이 오면 닫아도 된다.
         self._bye = ""
+        if store is not None:
+            self.files = GuestFiles(store, self._send, self)
+            self.connectionChanged.connect(
+                lambda on: None if on else self.files.closed())
 
     def start(self) -> None:
         self._stopped = False
@@ -97,6 +103,8 @@ class GuestClient(ClientBase):
     def stop(self) -> None:
         self._stopped = True
         self._reconnect_timer.stop()
+        if self.files is not None:
+            self.files.stop()
         if self._sock.state() != QAbstractSocket.UnconnectedState:
             self._flush()
             self._sock.disconnectFromHost()
@@ -379,6 +387,9 @@ class GuestClient(ClientBase):
                     continue
                 if msg.type == MSG_WELCOME and not self._accept_welcome(msg.data):
                     return              # 믿지 못할 상대다. 같이 온 것도 버린다
+            if msg.type == MSG_WELCOME and self.files is not None:
+                # 화면이 첫 상태를 그리며 파일을 청할 수 있게 먼저 연다.
+                self.files.opened(msg.data.get("files"))
             self._dispatch(msg.type, msg.data)
 
     def _send(self, msg: Message) -> None:

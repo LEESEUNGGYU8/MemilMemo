@@ -86,7 +86,9 @@ def test_modes_and_defaults():
     assert fi.modes_for(fi.TEXT) == ["text", "link", "both"]
     assert fi.modes_for(fi.MARKDOWN) == ["rich", "text", "link"]
     assert fi.modes_for(fi.TABLE) == ["table", "text", "link"]
-    assert fi.modes_for(fi.PDF) == ["link"]
+    assert fi.modes_for(fi.PDF) == ["link", "slides"]
+    assert fi.modes_for(fi.VIDEO) == ["player", "link"]
+    assert fi.modes_for(fi.SLIDES) == ["slides", "link"]
     assert fi.modes_for(fi.URL) == ["web", "link"]
     assert fi.modes_for(fi.FOLDER) == ["link", "list"]
     assert fi.modes_for(fi.DOCUMENT) == ["link", "text"]
@@ -751,12 +753,12 @@ def test_programs_are_never_read(tmp_path, monkeypatch, name):
         assert "secret" not in att.html
 
 
-def test_pdf_is_link_only_and_not_read(tmp_path, monkeypatch):
+def test_pdf_is_a_link_by_default_and_not_read(tmp_path, monkeypatch):
     f = tmp_path / "설명서.pdf"
     f.write_bytes(b"%PDF-1.7 secret")
     monkeypatch.setattr(fi, "_read_head", lambda *a: (_ for _ in ()).throw(AssertionError))
     att = fi.attach(str(f))
-    assert att.kind == fi.PDF and att.mode == "link" and att.modes == ["link"]
+    assert att.kind == fi.PDF and att.mode == "link" and att.modes == ["link", "slides"]
     assert _link(f) in att.html
 
 

@@ -66,12 +66,28 @@
   <img src="docs/images/zh-hant/editing.png" width="100%" alt="正在編輯的便利貼、格式選單，以及圖片檢視器">
 </p>
 
+### 將 Excel 儲存格貼上為表格
+
+把複製的儲存格範圍貼到便利貼，就會成為表格，並保留合併、對齊和粗體。
+
+<p align="center">
+  <img src="docs/images/zh-hant/sheet.png" width="100%" alt="選取儲存格範圍的 Excel 視窗，以及將其貼上為表格的便利貼">
+</p>
+
 ### 小工具
 
 可以在便利貼中建立各種小工具，與大家一起使用。
 
 <p align="center">
   <img src="docs/images/zh-hant/widgets.png" width="100%" alt="含有投票、日曆和圖表小工具的便利貼">
+</p>
+
+### 影片與投影片
+
+在便利貼中播放影片，並逐頁翻閱 PowerPoint 和 PDF。新增 PowerPoint 檔案時，電腦上需要安裝 PowerPoint。
+
+<p align="center">
+  <img src="docs/images/zh-hant/media.png" width="100%" alt="含有影片的便利貼和含有投影片的便利貼">
 </p>
 
 ### 檔案與資料夾捷徑

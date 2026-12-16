@@ -11,13 +11,14 @@ from __future__ import annotations
 from .base import (BACKGROUNDS, BG_CLEAR, BG_WHITE, ERRORS, MAX_BYTES, Ctx, Hit, WidgetError,
                    WidgetKind, apply_any, get, kind_of, usable_kind, kinds, new_id, valid_id, validate_any)
 from .png import (id_from_data_url, ids_in_html, label_from_data_url, read_id, read_label,
-                  to_data_url, to_png, widgets_as_text)
+                  retag_html, to_data_url, to_png, widgets_as_text)
 
 __all__ = [
     "BACKGROUNDS", "BG_CLEAR", "BG_WHITE", "ERRORS", "MAX_BYTES", "Ctx", "Hit", "WidgetError",
     "WidgetKind", "apply_any", "get", "kind_of", "kinds", "new_id", "valid_id", "validate_any",
     "id_from_data_url", "ids_in_html", "read_id", "to_data_url", "to_png",
     "label_from_data_url", "read_label", "widgets_as_text", "label_of", "usable_kind",
+    "retag_html",
 ]
 
 

@@ -27,6 +27,11 @@ LINK_NOTE_FLAG = "--link-note"
 NEW_FOLDER_FLAG = "--new-folder"
 # 바탕 화면과 파일 우클릭 메뉴의 '클립보드로 새 메모'가 넘기는 표시.
 CLIP_NOTE_FLAG = "--clip-note"
+# '--clip-note' 와 함께 오면 마우스 자리가 아니라 새 메모의 기본 자리에 띄운다(작업
+# 표시줄 목록에서 눌렀을 때: 마우스가 작업 표시줄 위에 있다).
+NO_CURSOR_FLAG = "--no-cursor"
+# 작업 표시줄 목록의 '메모 검색'.
+FIND_FLAG = "--find"
 
 # 떠 있는 인스턴스에 넘기는 명령.
 CMD_NEW_NOTE = "new-note"
@@ -35,6 +40,10 @@ CMD_NEW_NOTE_HERE = "new-note-here"
 CMD_NEW_FOLDER_HERE = "new-folder-here"
 # 클립보드의 글이나 그림으로 우클릭한 자리에 새 메모를 만든다.
 CMD_CLIP_NOTE_HERE = "clip-note-here"
+# 클립보드로 새 메모를 만들되 새 메모의 기본 자리에 띄운다.
+CMD_CLIP_NOTE = "clip-note"
+# 메모 검색 창을 연다.
+CMD_FIND = "find"
 CMD_SHOW = "show"
 # 뒤에 빈칸 하나를 두고 경로가 온다(한 줄에 경로 하나).
 CMD_LINK_NOTE = "link-note"
@@ -56,7 +65,14 @@ def new_folder_command(argv: list[str]) -> str | None:
 
 def clip_note_command(argv: list[str]) -> str | None:
     """실행 인자가 '클립보드로 새 메모' 요청이면 넘길 명령을, 아니면 None."""
-    return CMD_CLIP_NOTE_HERE if CLIP_NOTE_FLAG in argv else None
+    if CLIP_NOTE_FLAG not in argv:
+        return None
+    return CMD_CLIP_NOTE if NO_CURSOR_FLAG in argv else CMD_CLIP_NOTE_HERE
+
+
+def find_command(argv: list[str]) -> str | None:
+    """실행 인자가 '메모 검색' 요청이면 넘길 명령을, 아니면 None."""
+    return CMD_FIND if FIND_FLAG in argv else None
 
 
 def link_note_paths(argv: list[str]) -> list[str]:

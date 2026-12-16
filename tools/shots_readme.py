@@ -17,6 +17,8 @@
     reminders.png   알림 창, 머리 줄의 알림과 체크 해제 표시, 알림이 울린 모습
     widgets.png     메모 안의 위젯(투표, D-day, 그래프)과 위젯 고르기
     notice.png      목록 맨 위의 공지, 읽은 사람, @이름 알림
+    sheet.png       셀 범위를 복사한 Excel 모양 창과 그것을 표로 붙여넣은 메모
+    media.png       동영상이 든 메모와 슬라이드가 든 메모(예시는 shots_media.py 가 그린다)
 
 배율 200% 화면으로 따로 찍는 파일(``QT_SCALE_FACTOR=2`` 를 주고 돌린다)
     desktop-icons.png  아이콘으로 접은 메모와 폴더가 Windows 의 아이콘 옆에 놓인 모습
@@ -602,7 +604,7 @@ def _links(window, harness) -> None:
     c = Canvas(1120, 470)
     c.place(note_pix, 60, 56)
     if menu is not None:
-        c.place(rounded(menu, 8), 250, 350, radius=8)
+        c.place(rounded(menu, 8), 250, min(350, 470 - 22 - menu.height()), radius=8)
     c.place(dialog, 560, 44, radius=WINDOW_RADIUS)
     harness.save(c.finish(), "links")
 
@@ -662,6 +664,14 @@ def _views(window, harness) -> None:
     자리만 잘라 3x2 로 놓는다. 위에 크기, 왼쪽에 보기 이름을 적는다."""
     window.resize(720, 580)
     window._choose_place("all")
+    harness.settle(100)
+    # 글이 긴 언어에서는 이 폭에서 옆줄이 접히거나 제목이 잘린다. 다 보일 때까지 넓힌다.
+    title = window._place_title
+    while window.width() < 900 and (
+            _main_area_rect(window).left() == 0
+            or title.width() < title.fontMetrics().horizontalAdvance(i18n.t("main.place_all"))):
+        window.resize(window.width() + 10, 580)
+        harness.settle(50)
     densities = ("compact", "standard", "detailed")
     layouts = ("list", "grid")
     shots: dict[tuple[str, str], QPixmap] = {}
@@ -674,7 +684,12 @@ def _views(window, harness) -> None:
             shots[(layout, density)] = rounded(whole.copy(_main_area_rect(window)), 10)
     cw = shots[("list", "compact")].width()
     ch = shots[("list", "compact")].height()
-    pad, gap, head, side = 34, 30, 40, 96
+    pad, gap, head = 34, 30, 40
+    label = QFont(QApplication.font())
+    label.setPixelSize(17)
+    label.setBold(True)
+    side = max(96, 20 + max(int(QFontMetricsF(label).horizontalAdvance(i18n.t(f"main.view_{name}")))
+                            for name in layouts))
     width = pad * 2 + side + cw * 3 + gap * 2
     height = pad + head + ch * 2 + gap + pad
     c = Canvas(width, height)
@@ -1065,10 +1080,129 @@ def _notice(window, harness) -> None:
     harness.save(c.finish(), "notice")
 
 
+def _new_note(window, harness, color: str, width: int, title: str, text: str):
+    """제목과 한 줄을 적은 새 메모. 편집하는 채로 커서는 그 아래 빈 줄에 있다."""
+    before = set(window._stickies)
+    window._create_note(color)
+    for _ in range(60):
+        harness.settle(50)
+        if set(window._stickies) - before:
+            break
+    note = window._stickies[next(iter(set(window._stickies) - before))]
+    note.resize(width, 420)
+    _edit(note, harness)
+    cur = note._text.textCursor()
+    plain = cur.charFormat()
+    head = cur.charFormat()
+    head.setFontWeight(QFont.Bold)
+    head.setFontPointSize(12)
+    block = cur.blockFormat()
+    block.setBottomMargin(6)
+    cur.setBlockFormat(block)
+    cur.insertText(title, head)
+    cur.insertBlock()
+    cur.insertText(text, plain)
+    cur.insertBlock()
+    note._text.setTextCursor(cur)
+    return note
+
+
+def _edit(note, harness) -> None:
+    note.show()
+    note.raise_()
+    for _ in range(40):                 # 늦게 온 창 바꿈이 편집을 끝내기도 한다
+        if note.is_editing():
+            return
+        note._request_edit()
+        harness.settle(30)
+    raise SystemExit("메모의 편집을 시작하지 못했습니다.")
+
+
+def _drop_note(window, harness, note) -> None:
+    """장면에만 쓴 메모를 없앤다(다른 장면의 목록에 남지 않게)."""
+    window._client.delete_note(note.note_id)
+    harness.settle(200)
+
+
+def _sheet(window, harness) -> None:
+    """Excel 에서 복사한 범위를 앱의 붙여넣기로 메모에 넣은 모습."""
+    import shots_media
+
+    text = harness.TEXT["sheet"]
+    note = _new_note(window, harness, "#FFE066", 372, text["title"], text["text"])
+    if not note._text._paste_sheet(shots_media.sheet_html(text)):
+        raise SystemExit("셀 범위를 표로 붙여넣지 못했습니다.")
+    harness.settle(150)
+    note._text._show_attach_button(None)        # '붙여넣기 방식' 단추가 합계를 가린다
+    note._commit_and_release()
+    harness.settle(300)
+    fit_note(note, harness, 372, 240)
+    note_pix = grab(note, harness)
+    sheet_pix = rounded(shots_media.sheet_window(text), WINDOW_RADIUS)
+    _drop_note(window, harness, note)
+
+    pad, gap = 56, 56
+    c = Canvas(pad * 2 + sheet_pix.width() + gap + note_pix.width(), sheet_pix.height() + 2 * pad)
+    c.place(sheet_pix, pad, pad, radius=WINDOW_RADIUS)
+    stack(c, [(note_pix, 0, {})], pad + sheet_pix.width() + gap, pad, pad + sheet_pix.height())
+    harness.save(c.finish(), "sheet")
+
+
+def _media(window, harness) -> None:
+    """동영상을 멈춰 둔 메모와 슬라이드를 넘긴 메모."""
+    import shots_media
+
+    folder = harness.DATA_ROOT / "media"
+    folder.mkdir(exist_ok=True)
+    width, pix = 470, {}
+    for kind, mode, color in (("video", "player", "#FFE066"), ("slides", "slides", "#BAE1FF")):
+        text = harness.TEXT[kind]
+        path = folder / text["file"]
+        if kind == "video":
+            shots_media.write_video(path, text["caption"])
+        else:
+            shots_media.write_deck(path, text["pages"])
+        note = _new_note(window, harness, color, width, text["title"], text["text"])
+        note._text.attach_files([str(path)], mode)
+        for _ in range(300):
+            harness.settle(50)
+            if any(v[1].get("kind") == kind and v[1].get("state") == "ready"
+                   for v in window._widget_store.values()):
+                break
+        else:
+            raise SystemExit(f"{path.name} 을 메모에 넣지 못했습니다.")
+        note._commit_and_release()
+        harness.settle(500)
+        fit_note(note, harness, width, 340)
+        note._text.verticalScrollBar().setValue(0)
+        editor = next(iter(note._widget_views.values())).editor
+        if kind == "slides":
+            editor.go(1)
+            harness.settle(600)
+        else:
+            editor.play()
+            harness.settle(600)
+            editor.player.seek(35_000)
+            harness.settle(600)
+            editor.player.pause()
+            harness.settle(400)
+        pix[kind] = grab(note, harness)
+        editor.shut_down()
+        _drop_note(window, harness, note)
+
+    pad, gap = 56, 52
+    high = max(p.height() for p in pix.values())
+    c = Canvas(pad * 2 + width * 2 + gap, high + 2 * pad)
+    c.place(pix["video"], pad, pad)
+    c.place(pix["slides"], pad + width + gap, pad)
+    harness.save(c.finish(), "media")
+
+
 SCENES = {
     "hero": _hero, "links": _links, "icons": _icons, "views": _views,
     "fold": _fold, "editing": _editing, "together": _together,
     "reminders": _reminders, "widgets": _widgets, "notice": _notice,
+    "sheet": _sheet, "media": _media,
 }
 
 

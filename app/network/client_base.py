@@ -31,7 +31,8 @@ class ClientBase(QObject):
     # 기록(메모 id, {이름: {"version", "at"}}), 누가 나를 불렀다(메모 id, 부른 사람, 때).
     noticeChanged = Signal(str, object, str)
     seenChanged = Signal(str, dict)
-    mentioned = Signal(str, str, int)
+    # 시각(ms)은 32 비트 정수에 들어가지 않는다. int 로 두면 넘치면서 받는 쪽이 불리지 않는다.
+    mentioned = Signal(str, str, object)
     # 위젯이 바뀌었다(메모 id, 위젯 id, 데이터, 바꾼 사람), 위젯 동작을 거절했다(위젯 id, 까닭).
     widgetChanged = Signal(str, str, dict, str)
     widgetError = Signal(str, str)
@@ -67,6 +68,13 @@ class ClientBase(QObject):
     def __init__(self, nickname: str, parent: QObject | None = None):
         super().__init__(parent)
         self._nickname = nickname
+        # 메모에 넣은 파일(동영상, 슬라이드)을 나르는 것(app/network/blobs.py). 보관할
+        # 폴더를 주지 않으면 없다. 쓸 수 있는지는 files_ok() 로 본다.
+        self.files = None
+
+    def files_ok(self) -> bool:
+        """파일을 본문과 따로 넣을 수 있는가(공유 PC 가 알고 지금 붙어 있다)."""
+        return self.files is not None and self.files.is_open()
 
     def nickname(self) -> str:
         return self._nickname
@@ -211,6 +219,8 @@ class ClientBase(QObject):
             self.historyList.emit(data.get("note_id", "") or "", data.get("entries", []))
         elif msg_type == "error":
             self.errorOccurred.emit(data.get("message", ""))
+        elif self.files is not None:
+            self.files.handle(msg_type, data)
 
 
 def clean_seen(raw) -> dict[str, dict]:

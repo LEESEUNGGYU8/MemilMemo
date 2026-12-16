@@ -201,7 +201,8 @@ def test_tray_menu_is_short_and_every_row_has_an_icon(window):
     window._fill_tray_menu(menu)
     rows = [a for a in menu.actions() if not a.isSeparator()]
     assert [a.text() for a in rows] == [
-        "새 메모", "메인 창 열기", "참가자", "설정", "접속 정보 바꾸기", "종료"]
+        "새 메모", "모든 메모 잠시 숨기기", "메인 창 열기", "참가자", "설정",
+        "접속 정보 바꾸기", "종료"]
     # 메모 제목은 넣지 않는다(예전에는 15개까지 늘어섰다).
     assert "주간 회의 메모" not in [a.text() for a in rows]
     from PySide6.QtWidgets import QLabel

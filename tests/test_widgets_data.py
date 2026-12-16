@@ -28,7 +28,10 @@ def ok(data, op, user=ME):
 # ── 공통 ──
 
 def test_the_registry_lists_every_kind_with_its_metadata():
-    assert widgets.kinds() == ("vote", "order", "ladder", "dday", "calendar", "graph", "omok")
+    assert widgets.kinds() == ("vote", "order", "ladder", "dday", "calendar", "graph", "omok",
+                               "video", "slides")
+    # 동영상과 슬라이드는 파일을 첨부해서 만든다(위젯 추가 창에는 없다).
+    assert {k for k in widgets.kinds() if not widgets.get(k).in_gallery} == {"video", "slides"}
     assert [k for k in widgets.kinds() if widgets.get(k).is_game] == ["omok"]
     assert {k for k in widgets.kinds() if widgets.get(k).bg_option} == {
         "vote", "dday", "calendar", "graph"}

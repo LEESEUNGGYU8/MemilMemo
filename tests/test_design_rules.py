@@ -10,7 +10,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QRect  # noqa: E402
+from PySide6.QtCore import QRect, Qt  # noqa: E402
 from PySide6.QtGui import QFontMetrics, QPalette  # noqa: E402
 from PySide6.QtWidgets import QApplication, QComboBox, QPushButton, QToolButton  # noqa: E402
 
@@ -129,6 +129,19 @@ def test_combo_lists_get_the_rounded_bar(qapp):
     box.ensurePolished()
     assert isinstance(box.view().verticalScrollBar(), theme.RoundedScrollBar)
     box.deleteLater()
+
+
+def test_combo_lists_open_without_the_roll_effect(qapp):
+    # Windows 가 켜 둔 '밀어 열기' 효과는 목록이 열리는 동안 뒤의 창을 비치게 한다.
+    general = QApplication.isEffectEnabled(Qt.UI_General)
+    QApplication.setEffectEnabled(Qt.UI_General, True)
+    QApplication.setEffectEnabled(Qt.UI_AnimateCombo, True)
+    try:
+        assert QApplication.isEffectEnabled(Qt.UI_AnimateCombo)
+        theme.apply_theme(qapp, "")
+        assert not QApplication.isEffectEnabled(Qt.UI_AnimateCombo)
+    finally:
+        QApplication.setEffectEnabled(Qt.UI_General, general)
 
 
 def test_selected_cards_are_marked_in_ink():

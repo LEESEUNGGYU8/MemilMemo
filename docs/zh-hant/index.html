@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="蕎麥便利貼">
 <meta property="og:description" content="辦公室電腦之間共用的桌面便利貼。不需連上網際網路，只在區域網路內同步。">
-<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/zh-hant/hero.png?v=1.2.0">
+<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/zh-hant/hero.png?v=1.3.0">
 <meta property="og:url" content="https://leeseunggyu8.github.io/MemilMemo/zh-hant/">
 <meta property="og:locale" content="zh_TW">
 <meta property="og:site_name" content="蕎麥便利貼">
@@ -27,7 +27,7 @@
 <link rel="icon" type="image/png" href="../images/icon-64.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <!-- The look is shared by every language page: assets/site.css. -->
-<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/site.css?v=1.3.0">
 <script>document.documentElement.classList.add("js");</script>
 <!-- 검색 엔진이 읽는 앱 정보(schema.org). 그림 주소의 ?v= 는 위의 og:image 와 같이 바꾼다. -->
 <script type="application/ld+json">
@@ -47,7 +47,7 @@
   "applicationCategory": "BusinessApplication",
   "operatingSystem": "Windows 10, Windows 11",
   "image": "https://leeseunggyu8.github.io/MemilMemo/images/icon.png",
-  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/zh-hant/hero.png?v=1.2.0",
+  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/zh-hant/hero.png?v=1.3.0",
   "downloadUrl": "https://github.com/LEESEUNGGYU8/MemilMemo/releases/latest/download/MemilMemo-Setup.exe",
   "installUrl": "https://apps.microsoft.com/detail/9MVF2H21PKRJ",
   "offers": {
@@ -111,15 +111,15 @@
               下載最新版本
             </a>
             <!-- The badge artwork is Microsoft's, used as given (no recoloring, same proportions). -->
-            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?referrer=appbadge&amp;mode=full">
+            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?cid=site-zh-hant&amp;referrer=appbadge&amp;mode=full">
               <img src="https://get.microsoft.com/images/zh-tw%20dark.svg" width="161" height="44" alt="從 Microsoft Store 下載">
             </a>
           </div>
         </div>
         <div class="vis">
           <!-- assets/scene.js draws the moving scene here. Its text is at the bottom of this file. -->
-          <figure class="shot" id="scene" role="img" aria-label="兩台電腦一起使用同一批便利貼，接著在一台電腦的桌面上把便利貼摺成紙條和圖示、停靠在螢幕邊緣，再放進資料夾">
-            <noscript><img src="../images/zh-hant/hero.png?v=1.2.0" width="1600" height="790" alt="桌面上的便利貼與主視窗"></noscript>
+          <figure class="shot" id="scene" role="img" aria-label="兩台電腦一起使用同一批便利貼，接著在一台電腦的桌面上把便利貼摺成紙條和圖示、停靠在螢幕邊緣，放進資料夾，再把新便利貼貼附到 Excel 視窗，並將儲存格範圍貼上為表格">
+            <noscript><img src="../images/zh-hant/hero.png?v=1.3.0" width="1600" height="790" alt="桌面上的便利貼與主視窗"></noscript>
           </figure>
           <ol class="trail" id="trail" aria-hidden="true">
             <li>共用</li>
@@ -130,6 +130,8 @@
             <li>拖曳選取</li>
             <li>放進資料夾</li>
             <li>展開</li>
+            <li>貼附到視窗</li>
+            <li>貼上 Excel 儲存格</li>
           </ol>
         </div>
       </div>
@@ -164,7 +166,7 @@
             <h3>即時查看編輯狀態，還原歷史版本</h3>
             <p>顯示正在編輯的使用者，並可從編輯記錄還原到任何時間點。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hant/together.png?v=1.2.0" width="1700" height="700" loading="lazy" alt="「參與者」視窗、「編輯記錄」視窗，以及其他人正在編輯的便利貼"></figure>
+          <figure class="shot"><img src="../images/zh-hant/together.png?v=1.3.0" width="1700" height="700" loading="lazy" alt="「參與者」視窗、「編輯記錄」視窗，以及其他人正在編輯的便利貼"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -172,7 +174,7 @@
             <h3>公告、已讀確認與 @提及</h3>
             <p>可將任何便利貼設為公告並查看誰已讀，也能 @提及參與者。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hant/notice.png?v=1.2.0" width="1272" height="704" loading="lazy" alt="固定在清單最上方的公告、已讀名單，以及 @提及通知"></figure>
+          <figure class="shot"><img src="../images/zh-hant/notice.png?v=1.3.0" width="1272" height="704" loading="lazy" alt="固定在清單最上方的公告、已讀名單，以及 @提及通知"></figure>
         </div>
 
         <div class="feature reveal">
@@ -180,7 +182,7 @@
             <h3>便利貼提醒與排程取消勾選</h3>
             <p>為便利貼設定提醒，在指定的時間和週期提醒指定的人。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hant/reminders.png?v=1.2.0" width="1440" height="647" loading="lazy" alt="便利貼的提醒視窗、螢幕角落的提醒通知，以及顯示鈴鐺的便利貼"></figure>
+          <figure class="shot"><img src="../images/zh-hant/reminders.png?v=1.3.0" width="1440" height="662" loading="lazy" alt="便利貼的提醒視窗、螢幕角落的提醒通知，以及顯示鈴鐺的便利貼"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -188,15 +190,31 @@
             <h3>待辦清單與格式</h3>
             <p>支援核取方塊、項目符號、文字色彩、螢光筆、圖片和表格。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hant/editing.png?v=1.2.0" width="1480" height="680" loading="lazy" alt="正在編輯的便利貼、格式選單，以及圖片檢視器"></figure>
+          <figure class="shot"><img src="../images/zh-hant/editing.png?v=1.3.0" width="1480" height="680" loading="lazy" alt="正在編輯的便利貼、格式選單，以及圖片檢視器"></figure>
         </div>
 
         <div class="feature reveal">
           <div class="text">
+            <h3>將 Excel 儲存格貼上為表格</h3>
+            <p>把複製的儲存格範圍貼到便利貼，就會成為<span class="k">表格，</span><span class="k">並保留</span>合併、對齊和粗體。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hant/sheet.png?v=1.3.0" width="1050" height="513" loading="lazy" alt="選取儲存格範圍的 Excel 視窗，以及將其貼上為表格的便利貼"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
             <h3>便利貼中的小工具</h3>
             <p>可以在便利貼中建立各種小工具，與大家一起使用。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hant/widgets.png?v=1.2.0" width="1244" height="630" loading="lazy" alt="含有投票、日曆和圖表小工具的便利貼"></figure>
+          <figure class="shot"><img src="../images/zh-hant/widgets.png?v=1.3.0" width="1244" height="630" loading="lazy" alt="含有投票、日曆和圖表小工具的便利貼"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>影片與投影片</h3>
+            <p>在便利貼中播放影片，並逐頁翻閱 PowerPoint 和 PDF。新增 PowerPoint 檔案時，電腦上需要<span class="k">安裝</span> PowerPoint。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hant/media.png?v=1.3.0" width="1104" height="580" loading="lazy" alt="含有影片的便利貼和含有投影片的便利貼"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -204,7 +222,7 @@
             <h3>檔案與資料夾捷徑連結</h3>
             <p>以連結方式加入共用資料夾中的檔案和資料夾，並依類型顯示不同圖示。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hant/links.png?v=1.2.0" width="1120" height="470" loading="lazy" alt="以檔案類型圖示標示連結的便利貼，以及連結視窗"></figure>
+          <figure class="shot"><img src="../images/zh-hant/links.png?v=1.3.0" width="1120" height="470" loading="lazy" alt="以檔案類型圖示標示連結的便利貼，以及連結視窗"></figure>
         </div>
 
         <div class="feature reveal">
@@ -212,7 +230,7 @@
             <h3>摺疊便利貼並停靠在螢幕邊緣</h3>
             <p>將便利貼摺成紙條或圖示，拖到螢幕邊緣即可停靠成索引標籤。展開後會回到原來的位置。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hant/fold.gif?v=1.2.0" width="560" height="380" loading="lazy" alt="便利貼摺成紙條，並以索引標籤停靠在螢幕邊緣"></figure>
+          <figure class="shot"><img src="../images/zh-hant/fold.gif?v=1.3.0" width="560" height="380" loading="lazy" alt="便利貼摺成紙條，並以索引標籤停靠在螢幕邊緣"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -220,7 +238,7 @@
             <h3>摺成桌面圖示</h3>
             <p>摺成圖示的便利貼和資料夾，會以相同的大小和間距與其他桌面圖示排列在一起。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hant/desktop-icons.png?v=1.2.0" width="1328" height="656" loading="lazy" alt="與本機、資源回收筒、網路圖示大小相同的便利貼圖示和資料夾圖示，旁邊是一張開啟的便利貼"></figure>
+          <figure class="shot"><img src="../images/zh-hant/desktop-icons.png?v=1.3.0" width="1328" height="656" loading="lazy" alt="與本機、資源回收筒、網路圖示大小相同的便利貼圖示和資料夾圖示，旁邊是一張開啟的便利貼"></figure>
         </div>
 
         <dl class="more">
@@ -272,7 +290,6 @@
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/releases">版本資訊</a>
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/issues">支援</a>
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/blob/main/LICENSE.txt">授權</a>
-      <a href="guide.html">使用說明</a>
       <a href="privacy.html">隱私權政策</a>
     </footer>
   </div>
@@ -294,9 +311,14 @@ window.MEMIL_SCENE = {
     title: "本週待辦",
     lines: ["開發票", "列印宅配單", "整理出貨單", "訂購碳粉匣"],
   },
+  app: {
+    title: "報價單", sheet: "工作表1",
+    tabs: ["檔案", "常用", "插入", "公式", "資料"],
+    rows: [["品名", "數量", "金額"], ["影印紙", "10", "990"], ["碳粉匣", "2", "1,780"], ["信封", "50", "1,750"], ["標籤紙", "4", "920"], ["原子筆", "30", "300"]],
+  },
 };
 </script>
-<script src="../assets/scene.js" defer></script>
-<script src="../assets/site.js" defer></script>
+<script src="../assets/scene.js?v=1.3.0" defer></script>
+<script src="../assets/site.js?v=1.3.0" defer></script>
 </body>
 </html>

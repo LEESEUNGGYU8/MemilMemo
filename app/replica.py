@@ -105,6 +105,8 @@ class CopyInfo:
     kind: str = "copy"
     # 사용자가 직접 고르거나 끌어다 놓은 파일인가.
     picked: bool = False
+    # 업데이트하기 전에 떠 둔 사본인가(``db_update``).
+    before_update: bool = False
 
 
 def read_copy(path: Path | str) -> tuple[list[dict[str, Any]], list[dict[str, Any]],
@@ -222,14 +224,16 @@ def file_kind(path: Path | str) -> str:
     return ""
 
 
-def backup_source(path: Path | str, *, picked: bool = False) -> CopyInfo:
+def backup_source(path: Path | str, *, picked: bool = False,
+                  before_update: bool = False) -> CopyInfo:
     """백업 파일 하나를 목록의 한 줄로. 메모는 고를 때 읽는다(개수는 -1)."""
     from .backup import backup_time
 
     path = Path(path)
     return CopyInfo(path=path, current=False,
                     synced_at=int(backup_time(path) * 1000), host="", nickname="",
-                    host_id="", note_count=-1, kind="backup", picked=picked)
+                    host_id="", note_count=-1, kind="backup", picked=picked,
+                    before_update=before_update)
 
 
 def source_from_file(path: Path | str) -> CopyInfo | None:
@@ -447,7 +451,7 @@ def build_host_database_from_backup(backup_path: Path | str,
         if problem:
             raise ValueError(problem)
         # 옛 버전의 백업일 수 있다. 빠진 표와 열을 채우고 식별값을 새로 받는다.
-        repo = SqliteRepository(fresh)
+        repo = SqliteRepository(fresh, snapshot=False)
         try:
             repo.renew_host_id()
         finally:

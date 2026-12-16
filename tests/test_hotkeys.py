@@ -11,7 +11,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QEvent, QMimeData, QPoint, QPointF, Qt  # noqa: E402
+from PySide6.QtCore import QEvent, QMimeData, QPointF, Qt  # noqa: E402
 from PySide6.QtGui import QGuiApplication, QKeyEvent, QMouseEvent  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -277,7 +277,7 @@ def test_the_clipboard_shortcut_makes_a_note_with_the_clipboard(window, qapp, mo
     monkeypatch.setattr(QGuiApplication, "clipboard",
                         staticmethod(lambda: type("C", (), {"mimeData": lambda self: empty})()))
     window._on_global_key("clip_note")
-    assert len(made) == 1 and shown == ["클립보드가 비어 있습니다"]
+    assert len(made) == 1 and shown == ["클립보드가 비어 있습니다."]
 
 
 def test_copy_mime_keeps_text_html_and_images():

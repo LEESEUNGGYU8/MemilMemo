@@ -8,7 +8,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtWidgets import QApplication, QMenu  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app import i18n, widgets  # noqa: E402
 from app.database import SqliteRepository  # noqa: E402

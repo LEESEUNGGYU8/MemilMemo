@@ -131,7 +131,7 @@ def test_the_more_menu_picks_the_transparency(qapp, monkeypatch):
 
     def run(menu, pos):
         sliders = menu.findChildren(QSlider)
-        assert len(sliders) == 1
+        assert len(sliders) == 1 and sliders[0].width() == 90
         assert sliders[0].value() == 0                 # 투명도 0%
         assert w._opacity_preview
         sliders[0].setValue(7)                         # 35%

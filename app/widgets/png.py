@@ -188,6 +188,27 @@ def id_from_data_url(url) -> str | None:
 _IMG_SRC = re.compile(r"""data:image/png;base64,[A-Za-z0-9+/=]{16,}""", re.I)
 
 
+def retag_html(html, mapping: dict) -> str:
+    """본문(HTML)의 위젯 그림 가운데 id 가 ``mapping`` 에 있는 것을 새 id 로 바꾼다(메모를
+    복제할 때: 위젯은 메모 하나에만 속하므로 사본에는 새 id 를 준다). 보이는 이름은 그대로다."""
+    if not isinstance(html, str) or not mapping:
+        return html
+
+    def swap(m):
+        url = m.group(0)
+        old = id_from_data_url(url[:len(DATA_URL_PREFIX) + _HEAD_CHARS])
+        new = mapping.get(old) if old else None
+        if not new:
+            return url
+        try:
+            png = base64.b64decode(url[len(DATA_URL_PREFIX):], validate=True)
+            return to_data_url(with_id(png, new, read_label(png)))
+        except (binascii.Error, ValueError):
+            return url
+
+    return _IMG_SRC.sub(swap, html)
+
+
 def ids_in_html(html) -> list[str]:
     """본문(HTML)에 든 위젯 그림의 id 들(나온 차례, 겹치면 한 번)."""
     if not isinstance(html, str):

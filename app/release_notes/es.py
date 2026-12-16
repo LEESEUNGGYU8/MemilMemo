@@ -1,6 +1,48 @@
 """Novedades (español). Traducido de ``ko.py``. Formato: ver ``__init__.py``."""
 
 TEXT = """
+## 1.3.0
+### Vídeos, diapositivas y tablas
+- Puedes agregar un vídeo a una nota y reproducirlo dentro de ella o a pantalla completa.
+- Puedes pasar las páginas de los archivos de PowerPoint y PDF dentro de una nota o mostrarlos como presentación a pantalla completa (los archivos de PowerPoint se agregan desde un PC que tenga PowerPoint).
+- Los vídeos y diapositivas que agregas también aparecen en los demás PC y se pueden guardar como archivo original (versión 1.3.0 o posterior).
+- Un rango de celdas copiado de Excel se pega en la nota como tabla y conserva las celdas combinadas, la alineación y la negrita.
+- Puedes cambiar la forma de adjuntar un archivo desde la barra superior de los vídeos y diapositivas o desde el menú contextual de un vínculo a un archivo.
+### Comodidad
+- Puedes buscar en el texto de una nota con Ctrl+F. Las notas abiertas desde los resultados de la lista muestran dónde aparece el término buscado.
+- Se agregó 'Duplicar' al menú de las notas y al de la lista.
+- Puedes ocultar todas las notas por ahora y volver a mostrarlas desde el menú de la bandeja o con un atajo.
+- Al arrastrar una nota de la lista a una carpeta de la izquierda, la nota pasa a esa carpeta.
+- Puedes ordenar la lista por fecha de edición, fecha de creación o título.
+- Se agregó la búsqueda a la ventana Historial de cambios.
+- Se agregaron 'Buscar notas' y 'Nota del Portapapeles' al menú contextual del icono de la barra de tareas (excepto en la versión de la Store).
+- Se agregó 'Buscar actualizaciones' en Configuración > Acerca de. Ahora la aplicación también busca una versión nueva una vez al día mientras está abierta (excepto en la versión de la Store).
+- Se agregó 'Valorar' en Configuración > Acerca de (solo en la versión de la Store).
+### Protección de datos
+- La primera vez que se abre la aplicación tras una actualización, se guarda una copia de los datos de tus notas y se comprueba que coincide con el original antes de aplicar la actualización.
+- La copia automática ahora incluye los archivos de vídeo y las diapositivas de tus notas.
+### Interfaz
+- Las notas plegadas en iconos ahora tienen forma de hoja de notas.
+- Se redujo el tamaño de la instalación de 180 MB a 126 MB.
+- Los avisos de mención permanecen en pantalla hasta que los cierras.
+- Al pasar el ratón por el icono de usuario de la barra superior se muestran tu nombre y si estás en línea.
+- El control de transparencia del menú de las notas ahora es más estrecho.
+- Al pulsar Esc en el cuadro de búsqueda de la ventana principal se borra el término buscado.
+- En la vista de cuadrícula, las teclas de dirección llevan a la nota de arriba, abajo, izquierda o derecha.
+- En los textos que se pueden seleccionar con el ratón, como las direcciones, 'Copiar' del menú contextual copia todo el texto si no hay nada seleccionado.
+- Se corrigieron erratas y se unificó la redacción de la interfaz.
+### Correcciones
+- Se corrigió que no apareciera el aviso al mencionar, o volver a mencionar, a alguien en una nota.
+- Se corrigió que los avisos mostraran '(nota vacía)' en lugar del título en las notas con la primera línea en blanco.
+- Se corrigió que no se pudieran abrir la configuración ni el historial de cambios con la ventana principal estrecha.
+- Se corrigió el parpadeo de las listas desplegables, que al abrirse dejaban ver lo que había detrás.
+- Se corrigió que se abriera un menú en inglés al pulsar la tecla Menú en una nota o al hacer clic derecho en una vista previa, un cuadro numérico o una barra de desplazamiento.
+- Se corrigió que el menú exterior siguiera abierto después de elegir una opción de un submenú.
+- Se corrigió que los widgets no cambiaran de tamaño hasta detener el ratón al arrastrar para redimensionarlos.
+- Se corrigió que no se guardara el cambio en la forma de adjuntar los archivos arrastrados desde el Explorador.
+- Se corrigió que se perdiera la entrada seleccionada al actualizarse la lista del historial de cambios.
+- Se corrigió el contorno azul que aparecía alrededor del icono de usuario de la barra superior.
+
 ## 1.2.0
 ### Idiomas
 - Se agregaron las interfaces en chino simplificado, chino tradicional y español.

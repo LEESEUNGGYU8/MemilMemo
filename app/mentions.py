@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import html
 import re
+from collections import Counter
 
 from .text_detect import find_mentions
 
@@ -25,6 +26,13 @@ def mentioned(text: str, names) -> set[str]:
     return {hit.name for hit in find_mentions(text or "", [n for n in names if n])}
 
 
+def _counts(content: str, names) -> Counter:
+    return Counter(hit.name for hit in find_mentions(plain_of(content), names))
+
+
 def new_mentions(old_content: str, new_content: str, names) -> set[str]:
-    """고친 뒤에 새로 부른 사람(전에도 불렀던 사람은 빼고)."""
-    return mentioned(plain_of(new_content), names) - mentioned(plain_of(old_content), names)
+    """고친 뒤에 새로 부른 사람. 전에 부른 줄이 남아 있어도 한 번 더 적으면 다시 부른 것이다
+    (할 일을 이어 적는 메모). 줄을 옮기거나 다른 글을 고친 것은 부른 것이 아니다."""
+    names = [n for n in names if n]
+    before = _counts(old_content, names)
+    return {name for name, n in _counts(new_content, names).items() if n > before[name]}

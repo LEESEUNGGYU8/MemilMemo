@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="荞麦便签">
 <meta property="og:description" content="办公室电脑之间共享的桌面便签。无需连接互联网，只在局域网内同步。">
-<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/zh-hans/hero.png?v=1.2.0">
+<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/zh-hans/hero.png?v=1.3.0">
 <meta property="og:url" content="https://leeseunggyu8.github.io/MemilMemo/zh-hans/">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:site_name" content="荞麦便签">
@@ -27,7 +27,7 @@
 <link rel="icon" type="image/png" href="../images/icon-64.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <!-- The look is shared by every language page: assets/site.css. -->
-<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/site.css?v=1.3.0">
 <script>document.documentElement.classList.add("js");</script>
 <!-- 검색 엔진이 읽는 앱 정보(schema.org). 그림 주소의 ?v= 는 위의 og:image 와 같이 바꾼다. -->
 <script type="application/ld+json">
@@ -47,7 +47,7 @@
   "applicationCategory": "BusinessApplication",
   "operatingSystem": "Windows 10, Windows 11",
   "image": "https://leeseunggyu8.github.io/MemilMemo/images/icon.png",
-  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/zh-hans/hero.png?v=1.2.0",
+  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/zh-hans/hero.png?v=1.3.0",
   "downloadUrl": "https://github.com/LEESEUNGGYU8/MemilMemo/releases/latest/download/MemilMemo-Setup.exe",
   "installUrl": "https://apps.microsoft.com/detail/9MVF2H21PKRJ",
   "offers": {
@@ -111,15 +111,15 @@
               下载最新版本
             </a>
             <!-- The badge artwork is Microsoft's, used as given (no recoloring, same proportions). -->
-            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?referrer=appbadge&amp;mode=full">
+            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?cid=site-zh-hans&amp;referrer=appbadge&amp;mode=full">
               <img src="https://get.microsoft.com/images/zh-cn%20dark.svg" width="161" height="44" alt="从 Microsoft Store 下载">
             </a>
           </div>
         </div>
         <div class="vis">
           <!-- assets/scene.js draws the moving scene here. Its text is at the bottom of this file. -->
-          <figure class="shot" id="scene" role="img" aria-label="两台电脑一起使用同一批便签，之后在桌面上把便签折叠成纸条和图标、停靠到屏幕边缘并放入文件夹">
-            <noscript><img src="../images/zh-hans/hero.png?v=1.2.0" width="1600" height="790" alt="桌面上的便签和主窗口"></noscript>
+          <figure class="shot" id="scene" role="img" aria-label="两台电脑一起使用同一批便签，之后在桌面上把便签折叠成纸条和图标、停靠到屏幕边缘、放入文件夹，再把新便签贴到 Excel 窗口上，并将单元格区域粘贴为表格">
+            <noscript><img src="../images/zh-hans/hero.png?v=1.3.0" width="1600" height="790" alt="桌面上的便签和主窗口"></noscript>
           </figure>
           <ol class="trail" id="trail" aria-hidden="true">
             <li>共享</li>
@@ -130,6 +130,8 @@
             <li>拖动选择</li>
             <li>放入文件夹</li>
             <li>展开</li>
+            <li>贴到窗口</li>
+            <li>粘贴 Excel 单元格</li>
           </ol>
         </div>
       </div>
@@ -164,7 +166,7 @@
             <h3>实时查看编辑状态，恢复历史版本</h3>
             <p>显示正在编辑的用户，并可从编辑记录恢复到任意时间点。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hans/together.png?v=1.2.0" width="1700" height="700" loading="lazy" alt="“参与者”窗口、“编辑记录”窗口，以及他人正在编辑的便签"></figure>
+          <figure class="shot"><img src="../images/zh-hans/together.png?v=1.3.0" width="1700" height="700" loading="lazy" alt="“参与者”窗口、“编辑记录”窗口，以及他人正在编辑的便签"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -172,7 +174,7 @@
             <h3>公告、已读确认与 @提及</h3>
             <p>可将任意便签设为公告并查看谁已读，还可以 @提及参与者。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hans/notice.png?v=1.2.0" width="1272" height="704" loading="lazy" alt="固定在列表顶部的公告、已读人员列表和 @提及通知"></figure>
+          <figure class="shot"><img src="../images/zh-hans/notice.png?v=1.3.0" width="1272" height="704" loading="lazy" alt="固定在列表顶部的公告、已读人员列表和 @提及通知"></figure>
         </div>
 
         <div class="feature reveal">
@@ -180,7 +182,7 @@
             <h3>便签提醒与定时取消勾选</h3>
             <p>为便签设置提醒，按指定的时间和周期提醒指定的人。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hans/reminders.png?v=1.2.0" width="1440" height="647" loading="lazy" alt="便签的提醒窗口、屏幕角落的提醒通知，以及带铃铛图标的便签"></figure>
+          <figure class="shot"><img src="../images/zh-hans/reminders.png?v=1.3.0" width="1440" height="662" loading="lazy" alt="便签的提醒窗口、屏幕角落的提醒通知，以及带铃铛图标的便签"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -188,15 +190,31 @@
             <h3>待办清单与格式</h3>
             <p>支持复选框、项目符号、文字颜色、荧光笔、图片和表格。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hans/editing.png?v=1.2.0" width="1480" height="680" loading="lazy" alt="正在编辑的便签、格式菜单和图片查看器"></figure>
+          <figure class="shot"><img src="../images/zh-hans/editing.png?v=1.3.0" width="1480" height="680" loading="lazy" alt="正在编辑的便签、格式菜单和图片查看器"></figure>
         </div>
 
         <div class="feature reveal">
           <div class="text">
+            <h3>将 Excel 单元格粘贴为表格</h3>
+            <p>把复制的单元格区域粘贴到便签，即可成为<span class="k">表格，</span><span class="k">并保留</span>合并、对齐和粗体。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hans/sheet.png?v=1.3.0" width="1050" height="513" loading="lazy" alt="选中单元格区域的 Excel 窗口，以及将其粘贴为表格的便签"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
             <h3>便签中的小组件</h3>
             <p>可以在便签中创建各种小组件，与大家一起使用。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hans/widgets.png?v=1.2.0" width="1244" height="630" loading="lazy" alt="包含投票、日历和图表小组件的便签"></figure>
+          <figure class="shot"><img src="../images/zh-hans/widgets.png?v=1.3.0" width="1244" height="630" loading="lazy" alt="包含投票、日历和图表小组件的便签"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>视频与幻灯片</h3>
+            <p>在便签中播放视频，并逐页翻阅 PowerPoint 和 PDF。添加 PowerPoint 文件时，电脑上需要<span class="k">安装</span> PowerPoint。</p>
+          </div>
+          <figure class="shot"><img src="../images/zh-hans/media.png?v=1.3.0" width="1104" height="580" loading="lazy" alt="包含视频的便签和包含幻灯片的便签"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -204,7 +222,7 @@
             <h3>文件和文件夹快捷链接</h3>
             <p>以链接形式添加共享文件夹中的文件和文件夹，并按类型显示不同图标。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hans/links.png?v=1.2.0" width="1120" height="470" loading="lazy" alt="带有文件类型图标的链接便签和链接窗口"></figure>
+          <figure class="shot"><img src="../images/zh-hans/links.png?v=1.3.0" width="1120" height="470" loading="lazy" alt="带有文件类型图标的链接便签和链接窗口"></figure>
         </div>
 
         <div class="feature reveal">
@@ -212,7 +230,7 @@
             <h3>折叠便签并停靠在屏幕边缘</h3>
             <p>将便签折叠成纸条或图标，拖到屏幕边缘即可作为标签页停靠。展开后会回到原来的位置。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hans/fold.gif?v=1.2.0" width="560" height="380" loading="lazy" alt="便签折叠成纸条，并作为标签页停靠在屏幕边缘"></figure>
+          <figure class="shot"><img src="../images/zh-hans/fold.gif?v=1.3.0" width="560" height="380" loading="lazy" alt="便签折叠成纸条，并作为标签页停靠在屏幕边缘"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -220,7 +238,7 @@
             <h3>折叠成桌面图标</h3>
             <p>折叠成图标的便签和文件夹，会与桌面上的其他图标以相同的大小和间距排列。</p>
           </div>
-          <figure class="shot"><img src="../images/zh-hans/desktop-icons.png?v=1.2.0" width="1328" height="656" loading="lazy" alt="“此电脑”“回收站”“网络”图标旁边排列着大小相同的便签图标和文件夹图标，一旁还有一个打开的便签"></figure>
+          <figure class="shot"><img src="../images/zh-hans/desktop-icons.png?v=1.3.0" width="1328" height="656" loading="lazy" alt="“此电脑”“回收站”“网络”图标旁边排列着大小相同的便签图标和文件夹图标，一旁还有一个打开的便签"></figure>
         </div>
 
         <dl class="more">
@@ -272,7 +290,6 @@
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/releases">更新日志</a>
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/issues">问题反馈</a>
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/blob/main/LICENSE.txt">许可协议</a>
-      <a href="guide.html">使用方法</a>
       <a href="privacy.html">隐私政策</a>
     </footer>
   </div>
@@ -294,9 +311,14 @@ window.MEMIL_SCENE = {
     title: "本周待办",
     lines: ["开发票", "打印快递面单", "整理送货单", "订购打印机硒鼓"],
   },
+  app: {
+    title: "报价单", sheet: "Sheet1",
+    tabs: ["文件", "开始", "插入", "公式", "数据"],
+    rows: [["品名", "数量", "金额"], ["复印纸", "10", "210"], ["硒鼓", "2", "380"], ["信封", "50", "400"], ["标签纸", "4", "196"], ["签字笔", "30", "60"]],
+  },
 };
 </script>
-<script src="../assets/scene.js" defer></script>
-<script src="../assets/site.js" defer></script>
+<script src="../assets/scene.js?v=1.3.0" defer></script>
+<script src="../assets/site.js?v=1.3.0" defer></script>
 </body>
 </html>

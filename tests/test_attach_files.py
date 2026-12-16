@@ -42,6 +42,7 @@ def test_a_text_file_goes_in_as_text_and_can_switch_to_a_link(qapp, tmp_path):
     assert button is not None and button.text().startswith("첨부 방식")
     edit._switch_attachment("link")
     assert "첫 줄" not in edit.toPlainText() and "회의.txt" in edit.toPlainText()
+    assert edit.attach_button() is None         # 링크로 바꾼 뒤에는 우클릭 메뉴에서 바꾼다
     edit.document().undo()          # 바꾸기 전으로(한 번에)
     assert "첫 줄" in edit.toPlainText() and "회의.txt" not in edit.toPlainText()
     edit.document().undo()          # 첨부 전으로(한 번에 빠진다)
@@ -113,3 +114,63 @@ def test_markdown_lists_become_note_lists_only_inside_the_attachment(qapp, tmp_p
     assert any("토너 주문" in t for t in marked) and any("메모" in t for t in marked)
     note._teardown = True
     note.close()
+
+
+def test_a_mode_chosen_after_the_edit_ended_waits_for_the_edit(qapp, tmp_path):
+    """편집이 끝난 메모에서는 문(switch_gate)이 닫혀 있다. 화면만 바꾸고 저장하지 않는 일이 없다."""
+    txt = tmp_path / "회의.txt"
+    txt.write_text("첫 줄", encoding="utf-8")
+    edit = RichTextEdit()
+    edit.insertFromMimeData(files_mime(txt))
+    asked = []
+    edit.switch_gate = lambda mode: bool(asked.append(mode))
+    edit._switch_attachment("link")
+    assert asked == ["link"] and "첫 줄" in edit.toPlainText()
+    assert edit.attach_button() is not None             # 편집을 받으면 이어서 바꾼다
+    edit.switch_gate = lambda mode: True
+    edit._switch_attachment("link")
+    assert "첫 줄" not in edit.toPlainText() and "회의.txt" in edit.toPlainText()
+
+
+def test_a_link_offers_the_modes_of_its_file(qapp, tmp_path):
+    """링크의 우클릭 메뉴: 방식이 둘 이상인 파일만. 없는 파일과 웹 링크에는 없고, 네트워크
+    경로는 파일에 닿지 않고 이름만 본다."""
+    from app import file_links as fl
+    edit = RichTextEdit()
+    txt, docx, etc = tmp_path / "회의.txt", tmp_path / "보고.docx", tmp_path / "자료.bin"
+    for path in (txt, docx, etc):
+        path.write_text("첫 줄", encoding="utf-8")
+    href = {p: fl.path_to_href(str(p)) for p in (txt, docx, etc)}
+    assert edit.link_modes(href[txt]) == ["text", "link", "both"]
+    assert edit.link_modes(href[docx]) == ["link", "text"]
+    assert edit.link_modes(fl.path_to_href(str(tmp_path), is_dir=True)) == ["link", "list"]
+    gone = fl.path_to_href(str(tmp_path / "없음.txt"))
+    for other in (href[etc], gone, "https://example.com/a.txt", r"file://server/share/a.txt",
+                  "file://server/share/a.pdf"):
+        assert edit.link_modes(other) == []
+    edit.media_insert = lambda *_a: None
+    assert edit.link_modes("file://server/share/a.pdf") == ["link", "slides"]
+
+
+def test_a_link_changes_in_place(qapp, tmp_path):
+    from app import file_links as fl
+    txt = tmp_path / "회의.txt"
+    txt.write_text("첫 줄", encoding="utf-8")
+    edit = RichTextEdit()
+    edit.insert_file_links([str(txt)])
+    edit.textCursor().insertBlock()
+    edit.insert_file_links([str(txt)])
+    href = fl.path_to_href(str(txt))
+    second = edit.toPlainText().rindex("회의.txt") + 1
+    edit.switch_link(second, href, "text")
+    lines = [line.strip() for line in edit.toPlainText().split("\n")]
+    assert lines[0].endswith("회의.txt") and lines[1] == "첫 줄"
+    assert edit.attach_button() is not None             # 글에는 우클릭 메뉴가 없으므로 단추를 단다
+    edit.document().undo()
+    assert edit.toPlainText().count("회의.txt") == 2
+    # 그사이 글이 밀렸으면 같은 주소의 링크를 찾는다. 사라졌으면 아무 일도 없다.
+    edit.switch_link(0, href, "text")
+    assert edit.toPlainText().count("회의.txt") == 1
+    edit.setPlainText("글")
+    edit.switch_link(0, href, "text")
+    assert edit.toPlainText() == "글"

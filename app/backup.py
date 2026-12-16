@@ -9,7 +9,7 @@ from pathlib import Path
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from . import i18n
+from . import db_update, i18n
 from .database import check_database, snapshot_database
 from .settings import AppSettings
 
@@ -44,9 +44,13 @@ def list_backups(folder: Path) -> list[Path]:
     return sorted(found, key=backup_time, reverse=True)
 
 
-def latest_good_backup(folder: Path) -> Path | None:
-    """온전한 백업 가운데 가장 새것."""
-    for p in list_backups(folder):
+def latest_good_backup(folder: Path, db_path: Path | None = None) -> Path | None:
+    """온전한 백업 가운데 가장 새것. ``db_path`` 를 주면 업데이트 전에 떠 둔 사본도
+    함께 본다."""
+    found = list_backups(folder)
+    if db_path is not None:
+        found += db_update.list_snapshots(db_path)
+    for p in sorted(found, key=backup_time, reverse=True):
         if not check_database(p):
             return p
     return None

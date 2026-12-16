@@ -9,7 +9,7 @@
 <meta property="og:type" content="website">
 <meta property="og:title" content="メミメモ">
 <meta property="og:description" content="オフィスの PC 同士で一緒に使うデスクトップメモ。外部のインターネットには接続せず、社内ネットワークの中だけで同期します。">
-<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/ja/hero.png?v=1.2.0">
+<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/ja/hero.png?v=1.3.0">
 <meta property="og:url" content="https://leeseunggyu8.github.io/MemilMemo/ja/">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:site_name" content="メミメモ">
@@ -27,7 +27,7 @@
 <link rel="icon" type="image/png" href="../images/icon-64.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-jp-dynamic-subset.min.css">
 <!-- The look is shared by every language page: assets/site.css. -->
-<link rel="stylesheet" href="../assets/site.css">
+<link rel="stylesheet" href="../assets/site.css?v=1.3.0">
 <script>document.documentElement.classList.add("js");</script>
 <!-- 검색 엔진이 읽는 앱 정보(schema.org). 그림 주소의 ?v= 는 위의 og:image 와 같이 바꾼다. -->
 <script type="application/ld+json">
@@ -47,7 +47,7 @@
   "applicationCategory": "BusinessApplication",
   "operatingSystem": "Windows 10, Windows 11",
   "image": "https://leeseunggyu8.github.io/MemilMemo/images/icon.png",
-  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/ja/hero.png?v=1.2.0",
+  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/ja/hero.png?v=1.3.0",
   "downloadUrl": "https://github.com/LEESEUNGGYU8/MemilMemo/releases/latest/download/MemilMemo-Setup.exe",
   "installUrl": "https://apps.microsoft.com/detail/9MVF2H21PKRJ",
   "offers": {
@@ -111,15 +111,15 @@
               最新版をダウンロード
             </a>
             <!-- The badge artwork is Microsoft's, used as given (no recoloring, same proportions). -->
-            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?referrer=appbadge&amp;mode=full">
+            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?cid=site-ja&amp;referrer=appbadge&amp;mode=full">
               <img src="https://get.microsoft.com/images/ja%20dark.svg" width="161" height="44" alt="Microsoft Store で入手">
             </a>
           </div>
         </div>
         <div class="vis">
           <!-- assets/scene.js draws the moving scene here. Its text is at the bottom of this file. -->
-          <figure class="shot" id="scene" role="img" aria-label="2台の PC が同じメモを一緒に使い、デスクトップでメモを付箋やアイコンに折りたたんで画面の端に固定したりフォルダーに入れたりする様子">
-            <noscript><img src="../images/ja/hero.png?v=1.2.0" width="1600" height="790" alt="デスクトップに貼ったメモとメインウィンドウ"></noscript>
+          <figure class="shot" id="scene" role="img" aria-label="2台の PC が同じメモを一緒に使い、デスクトップでメモを付箋やアイコンに折りたたんで画面の端に固定したりフォルダーに入れたり、Excel のウィンドウに付けた新しいメモにセル範囲を表として貼り付けたりする様子">
+            <noscript><img src="../images/ja/hero.png?v=1.3.0" width="1600" height="790" alt="デスクトップに貼ったメモとメインウィンドウ"></noscript>
           </figure>
           <ol class="trail" id="trail" aria-hidden="true">
             <li>一緒に使う</li>
@@ -130,6 +130,8 @@
             <li>ドラッグで選択</li>
             <li>フォルダーに入れる</li>
             <li>もう一度開く</li>
+            <li>ウィンドウに付ける</li>
+            <li>Excel のセルを貼り付け</li>
           </ol>
         </div>
       </div>
@@ -164,7 +166,7 @@
             <h3>編集履歴のリアルタイム確認と復元</h3>
             <p>編集中のユーザーを表示し、編集履歴から好きな時点に復元します。</p>
           </div>
-          <figure class="shot"><img src="../images/ja/together.png?v=1.2.0" width="1700" height="700" loading="lazy" alt="参加者ウィンドウ、編集履歴ウィンドウ、ほかの人が編集中のメモ"></figure>
+          <figure class="shot"><img src="../images/ja/together.png?v=1.3.0" width="1700" height="700" loading="lazy" alt="参加者ウィンドウ、編集履歴ウィンドウ、ほかの人が編集中のメモ"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -172,7 +174,7 @@
             <h3>お知らせ、既読確認、@メンション</h3>
             <p>好きなメモをお知らせに指定して既読を確認し、参加者をメンションできます。</p>
           </div>
-          <figure class="shot"><img src="../images/ja/notice.png?v=1.2.0" width="1272" height="704" loading="lazy" alt="一覧の一番上に固定されたお知らせ、読んだ人の一覧、@メンションの通知"></figure>
+          <figure class="shot"><img src="../images/ja/notice.png?v=1.3.0" width="1272" height="704" loading="lazy" alt="一覧の一番上に固定されたお知らせ、読んだ人の一覧、@メンションの通知"></figure>
         </div>
 
         <div class="feature reveal">
@@ -180,7 +182,7 @@
             <h3>メモの通知とチェック解除の予約</h3>
             <p>メモに通知を設定して、決まった時間と周期で、知らせたい人にリマインドできます。</p>
           </div>
-          <figure class="shot"><img src="../images/ja/reminders.png?v=1.2.0" width="1440" height="647" loading="lazy" alt="メモの通知ウィンドウ、画面の隅に出た通知、ベルの付いたメモ"></figure>
+          <figure class="shot"><img src="../images/ja/reminders.png?v=1.3.0" width="1440" height="647" loading="lazy" alt="メモの通知ウィンドウ、画面の隅に出た通知、ベルの付いたメモ"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -188,15 +190,31 @@
             <h3>やることリストと書式</h3>
             <p>チェックボックス、箇条書き、文字色、蛍光ペン、画像、表に対応しています。</p>
           </div>
-          <figure class="shot"><img src="../images/ja/editing.png?v=1.2.0" width="1480" height="680" loading="lazy" alt="編集中のメモ、書式メニュー、画像ビューアー"></figure>
+          <figure class="shot"><img src="../images/ja/editing.png?v=1.3.0" width="1480" height="680" loading="lazy" alt="編集中のメモ、書式メニュー、画像ビューアー"></figure>
         </div>
 
         <div class="feature reveal">
           <div class="text">
+            <h3>Excelのセルを表として貼り付け</h3>
+            <p>コピーしたセル範囲をメモに貼り付けると、結合、配置、太字を保ったまま表になります。</p>
+          </div>
+          <figure class="shot"><img src="../images/ja/sheet.png?v=1.3.0" width="1050" height="513" loading="lazy" alt="セル範囲を選択したExcelのウィンドウと、その範囲が表になったメモ"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
             <h3>メモの中のウィジェット</h3>
             <p>さまざまなウィジェットをメモの中に作成して、みんなで使えます。</p>
           </div>
-          <figure class="shot"><img src="../images/ja/widgets.png?v=1.2.0" width="1244" height="630" loading="lazy" alt="投票、カレンダー、グラフのウィジェットが入ったメモ"></figure>
+          <figure class="shot"><img src="../images/ja/widgets.png?v=1.3.0" width="1244" height="630" loading="lazy" alt="投票、カレンダー、グラフのウィジェットが入ったメモ"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>動画とスライド</h3>
+            <p>動画はメモの中で再生でき、PowerPointとPDFは<span class="k">1ページずつ</span>めくって表示できます。PowerPointファイルの追加には、PowerPointがインストールされたPCが必要です。</p>
+          </div>
+          <figure class="shot"><img src="../images/ja/media.png?v=1.3.0" width="1104" height="564" loading="lazy" alt="動画の入ったメモとスライドの入ったメモ"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -204,7 +222,7 @@
             <h3>ファイルとフォルダーへのショートカットリンク</h3>
             <p>共有フォルダーのファイルやフォルダーをリンクとして入れ、種類ごとのアイコンで見分けます。</p>
           </div>
-          <figure class="shot"><img src="../images/ja/links.png?v=1.2.0" width="1120" height="470" loading="lazy" alt="種類ごとのアイコンが付いたリンク入りのメモと、リンクのウィンドウ"></figure>
+          <figure class="shot"><img src="../images/ja/links.png?v=1.3.0" width="1120" height="470" loading="lazy" alt="種類ごとのアイコンが付いたリンク入りのメモと、リンクのウィンドウ"></figure>
         </div>
 
         <div class="feature reveal">
@@ -212,7 +230,7 @@
             <h3>メモの折りたたみと画面端への固定</h3>
             <p>付箋やアイコンに折りたたみ、画面の端までドラッグしてタブとして固定します。開くと元の場所に戻ります。</p>
           </div>
-          <figure class="shot"><img src="../images/ja/fold.gif?v=1.2.0" width="560" height="380" loading="lazy" alt="メモが付箋に折りたたまれ、画面の端にタブとして固定される様子"></figure>
+          <figure class="shot"><img src="../images/ja/fold.gif?v=1.3.0" width="560" height="380" loading="lazy" alt="メモが付箋に折りたたまれ、画面の端にタブとして固定される様子"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -220,7 +238,7 @@
             <h3>デスクトップアイコンへの折りたたみ</h3>
             <p>メモとフォルダーをアイコンに折りたたむと、デスクトップのほかのアイコンと同じ大きさ、同じ間隔で並びます。</p>
           </div>
-          <figure class="shot"><img src="../images/ja/desktop-icons.png?v=1.2.0" width="1328" height="656" loading="lazy" alt="PC、ごみ箱、ネットワークのアイコンの横に同じ大きさで並んだメモのアイコンとフォルダーのアイコン、その横に開いたメモ"></figure>
+          <figure class="shot"><img src="../images/ja/desktop-icons.png?v=1.3.0" width="1328" height="656" loading="lazy" alt="PC、ごみ箱、ネットワークのアイコンの横に同じ大きさで並んだメモのアイコンとフォルダーのアイコン、その横に開いたメモ"></figure>
         </div>
 
         <dl class="more">
@@ -272,7 +290,6 @@
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/releases">更新履歴</a>
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/issues">お問い合わせ</a>
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/blob/main/LICENSE.txt">ライセンス</a>
-      <a href="guide.html">使い方</a>
       <a href="privacy.html">プライバシーポリシー</a>
     </footer>
   </div>
@@ -294,9 +311,14 @@ window.MEMIL_SCENE = {
     title: "今週のやること",
     lines: ["請求書を発行", "宅配の送り状を印刷", "納品書を整理", "トナーを注文"],
   },
+  app: {
+    title: "見積書", sheet: "Sheet1",
+    tabs: ["ファイル", "ホーム", "挿入", "数式", "データ"],
+    rows: [["品目", "数量", "金額"], ["用紙", "10", "4,200"], ["トナー", "2", "7,600"], ["封筒", "50", "7,500"], ["ラベル", "4", "3,920"], ["ペン", "30", "1,500"]],
+  },
 };
 </script>
-<script src="../assets/scene.js" defer></script>
-<script src="../assets/site.js" defer></script>
+<script src="../assets/scene.js?v=1.3.0" defer></script>
+<script src="../assets/site.js?v=1.3.0" defer></script>
 </body>
 </html>

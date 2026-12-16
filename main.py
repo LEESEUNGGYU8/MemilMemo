@@ -8,16 +8,18 @@ from PySide6.QtCore import QEvent, QTimer
 from PySide6.QtGui import QCursor, QIcon
 from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
 
-from app import config, data_home, i18n, packaging, shell_menu
+from app import attachments, config, data_home, i18n, packaging, shell_menu
+from app.attachment_care import AttachmentCare
 from app.backup import (
     BackupManager, backup_time, latest_good_backup, replace_database, set_aside,
 )
 from app.database import SqliteRepository
+from app.db_update import UpdateHeld
 from app.datetime_fmt import fmt_relative
 from app.ipc import (
     CMD_NEW_NOTE_HERE, CMD_SHOW, IpcReceiver, claim_boot, forward_command,
     forward_when_ready, link_note_command, link_note_paths, new_folder_command,
-    new_note_command, clip_note_command,
+    new_note_command, clip_note_command, find_command, CMD_CLIP_NOTE_HERE,
 )
 from app.local_state import LocalStateStore
 from app.network.discovery import Responder
@@ -148,6 +150,12 @@ def _open_repository(db_path: Path,
         if not repo.check():
             return repo
         repo.close()
+    except UpdateHeld as e:
+        # 새 버전에 맞추기 전에 멈췄다. 메모 파일은 그대로다.
+        confirm.notify(
+            None, i18n.t("boot.start_failed_title"), i18n.t(f"boot.update_held_{e.reason}"),
+            icon=QMessageBox.Critical)
+        return None
     except sqlite3.OperationalError as e:
         # 잠겨 있다, 쓸 권한이 없다 같은 일. 파일이 상한 것이 아니므로 손대지 않는다.
         confirm.notify(
@@ -165,7 +173,7 @@ def _recover_database(db_path: Path,
     """상한 메모 파일을 옮겨 두고(지우지 않는다) 백업이나 빈 파일로 다시 시작한다."""
     title = i18n.t("boot.db_damaged_title")
     detail = i18n.t("boot.db_damaged_detail")
-    backup = latest_good_backup(settings.resolved_backup_dir())
+    backup = latest_good_backup(settings.resolved_backup_dir(), db_path)
     try:
         if backup is not None:
             if not confirm.ask(
@@ -252,6 +260,11 @@ def _restart_app(window: MainWindow) -> None:
     window._quit_app()
 
 
+def _file_store() -> attachments.BlobStore:
+    """메모에 추가한 파일을 본문과 따로 두는 곳."""
+    return attachments.BlobStore(config.app_data_dir() / attachments.FOLDER)
+
+
 def _open_replica() -> ReplicaStore | None:
     """이 PC 에 두는 메모 사본. 열지 못해도 앱은 그대로 쓴다(사본만 없다)."""
     try:
@@ -332,8 +345,13 @@ def main() -> int:
     clip_cmd = clip_note_command(sys.argv)
     if clip_cmd and forward_command(clip_cmd):
         return 0
+    # 작업 표시줄 목록의 '메모 검색'으로 실행됐는가.
+    find_cmd = find_command(sys.argv)
+    if find_cmd and forward_command(find_cmd):
+        return 0
     if _already_running(sys.argv,
-                        bool(new_note_cmd or link_paths or new_folder_cmd or clip_cmd)):
+                        bool(new_note_cmd or link_paths or new_folder_cmd or clip_cmd
+                             or find_cmd)):
         return 0
     # 여기부터는 앱을 켠다. 파일을 여럿 골랐으면 같은 실행이 동시에 여러 개
     # 뜨므로 하나만 켜고, 나머지는 그쪽이 뜨기를 기다렸다가 넘기고 끝난다.
@@ -356,7 +374,7 @@ def main() -> int:
     # 다른 데 가 있으므로 지금 적어 둔다.
     new_note_spot = (QCursor.pos()
                      if (new_note_cmd == CMD_NEW_NOTE_HERE or link_paths
-                         or new_folder_cmd or clip_cmd)
+                         or new_folder_cmd or clip_cmd == CMD_CLIP_NOTE_HERE)
                      else None)
 
     # 스토어판을 처음 켰으면 설치판이 쓰던 메모와 설정을 가져온다(설정을 읽기
@@ -416,11 +434,13 @@ def main() -> int:
                 local_store.state.share_auth = (
                     picked.to_dict() if picked is not None else None)
                 choice.password = None
+            files = _file_store()
             server = HostServer(
                 repo=repo, lock_manager=locks, history_tracker=history,
                 host_nickname=choice.nickname, heartbeat_ms=choice.heartbeat_ms,
                 auth=(None if solo
                       else ShareAuth.from_dict(local_store.state.share_auth)),
+                files=files,
             )
             server.old_version_message = i18n.t("auth.old_version")
             if solo:
@@ -493,6 +513,26 @@ def main() -> int:
             window.backupRequested.connect(_on_backup_now)
             # 때맞춰 도는 자동 백업의 실패는 창을 띄우지 않고 상태줄에 남긴다.
             backup_manager.backupFailed.connect(window.show_backup_failure)
+            # 메모에 추가한 파일(동영상, 슬라이드): 백업할 때 함께 베끼고, 없어지면
+            # 백업에서 되살리고, 쓰지 않은 지 오래되면 걷어 낸다.
+            care = AttachmentCare(
+                files, config.app_data_dir(),
+                lambda: set(repo.files_used()) | (window.files_used() or set()),
+                backup_dir=settings.resolved_backup_dir,
+                extra=([config.classic_data_dir() / attachments.FOLDER]
+                       if packaging.is_packaged() else ()),
+                parent=app)
+
+            def _on_healed(digests: list):
+                for digest in digests:
+                    server.files.arrived(digest)
+                window.files_healed(digests)
+
+            care.healed.connect(_on_healed)
+            care.backupIncomplete.connect(
+                lambda _count: window.show_files_backup_failure())
+            backup_manager.backupCreated.connect(care.after_backup)
+            care.start()
 
             def _on_restore(chosen_path: str):
                 # 복원 창에서 백업을 골라 '복원'을 눌렀다. 고른 파일은 읽기만 하고,
@@ -525,6 +565,8 @@ def main() -> int:
                     return
                 # 참가자 모두에게 되살린 내용을 다시 보낸다.
                 server.resync_all()
+                # 그 백업의 메모가 쓰던 파일이 지금 없으면 백업 폴더에서 되살린다.
+                care.heal([chosen.parent])
                 confirm.notify(
                     parent, i18n.t("boot.restore_done_title"),
                     i18n.t("boot.restore_done_body", when=_when(chosen)))
@@ -543,6 +585,8 @@ def main() -> int:
                     window._teardown_stickies()
                 except Exception:
                     pass
+                window.stop_media()
+                care.stop()
                 if backup_manager is not None:
                     backup_manager.stop()
                 if beacon is not None:
@@ -558,7 +602,8 @@ def main() -> int:
             break
         else:  # guest
             _persist_choice(local_store, choice)
-            client = GuestClient(choice.host_ip, choice.port, choice.nickname)
+            files = _file_store()
+            client = GuestClient(choice.host_ip, choice.port, choice.nickname, store=files)
             # 붙던 공유 PC 의 비밀번호 열쇠. 있으면 묻지 않고 들어간다.
             client.set_auth(ShareAuth.from_dict(local_store.state.share_auth))
             # 받은 메모를 이 PC 에도 적어 둔다. 호스트가 꺼져 있으면 이것을 보여 준다.
@@ -611,6 +656,10 @@ def main() -> int:
 
             window.takeoverRequested.connect(_on_takeover)
             client.start()
+            # 받아 둔 파일 가운데 오래 쓰지 않은 것을 걷어 낸다.
+            care = AttachmentCare(files, config.app_data_dir(), window.files_used,
+                                  grace=attachments.GRACE_GUEST, parent=app)
+            care.start()
 
             def _shutdown_guest():
                 try:
@@ -619,6 +668,8 @@ def main() -> int:
                     window._teardown_stickies()
                 except Exception:
                     pass
+                window.stop_media()
+                care.stop()
                 client.stop()
                 if replica is not None:
                     replica.close()
@@ -681,6 +732,18 @@ def main() -> int:
         QTimer.singleShot(NEW_NOTE_HOST_WAIT_MS,
                           lambda: None if window._connected else _clip_after_welcome())
 
+    if find_cmd:
+        # '메모 검색'으로 켜졌다. 메모를 받은 뒤에(붙지 못하면 잠깐 기다려) 검색 창을 연다.
+        def _find_after_welcome(_data=None):
+            try:
+                client.welcomed.disconnect(_find_after_welcome)
+            except (RuntimeError, TypeError):
+                return              # 이미 열었다
+            QTimer.singleShot(0, window.handle_find_request)
+        client.welcomed.connect(_find_after_welcome)
+        QTimer.singleShot(NEW_NOTE_HOST_WAIT_MS,
+                          lambda: None if window._connected else _find_after_welcome())
+
     if new_folder_cmd:
         # '새 메모 폴더 추가'로 켜졌다. 폴더는 공유 PC 에 만들므로 붙은 뒤에 만든다.
         def _folder_after_welcome(_data=None):
@@ -700,36 +763,94 @@ def main() -> int:
     return app.exec()
 
 
+# 켜 둔 동안 새 버전을 다시 확인하는 간격. 트레이에 몇 주씩 켜 두는 앱이라 실행할 때만
+# 확인하면 새 버전을 오래 모른다.
+UPDATE_RECHECK_MS = 24 * 60 * 60 * 1000
+
+# 확인을 부른 까닭: 실행 직후, 켜 둔 동안의 다시 확인, 설정의 '업데이트 확인' 단추.
+_CHECK_STARTUP, _CHECK_TIMER, _CHECK_MANUAL = "startup", "timer", "manual"
+
+
 def _schedule_update_check(app: QApplication, window: MainWindow,
                            settings: AppSettings) -> None:
     if packaging.is_packaged():
         # 스토어판은 스토어가 올린다. 설치 파일을 받아 실행하지 않는다.
         return
+    run_update_checks(app, window, settings)
 
-    def _begin_check():
-        checker = UpdateChecker(config.APP_VERSION, parent=app)
+
+def run_update_checks(app: QApplication, window: MainWindow, settings: AppSettings, *,
+                      make_checker=None, startup_ms: int = 5000,
+                      recheck_ms: int = UPDATE_RECHECK_MS):
+    """업데이트 확인을 건다: 실행 직후 한 번, 켜 둔 동안 하루에 한 번, 그리고 설정의
+    '업데이트 확인' 단추를 누를 때. ``확인(why)`` 함수를 돌려준다(시험이 부른다).
+
+    * 실행 직후에는 전처럼 자동 업데이트면 바로 설치하고 아니면 창으로 묻는다.
+    * 켜 둔 동안 찾은 새 버전은 알림으로만 알린다. 글을 쓰는 중에 창이 뜨거나 설치 허용
+      창이 뜨면 일을 끊는다. 같은 버전은 이번 실행에서 한 번만 알린다.
+    * 단추로 확인하면 결과를 단추에 보이고, 새 버전이 있으면 창으로 묻는다."""
+    make_checker = make_checker or (
+        lambda: UpdateChecker(config.APP_VERSION, parent=app))
+    state = {"busy": False, "told": set()}
+
+    def _check(why: str) -> None:
+        manual = why == _CHECK_MANUAL
+        if state["busy"]:
+            return
+        state["busy"] = True
+        checker = make_checker()
+
+        def _finish() -> None:
+            state["busy"] = False
+            checker.deleteLater()
 
         def _on_available(info: dict):
+            _finish()
             version = str(info.get("version") or "")
-            if (settings.auto_update and version
+            if manual:
+                window.show_update_check("")
+                state["told"].add(version)
+                _prompt_and_install(app, window, info)
+            elif why == _CHECK_TIMER:
+                if version not in state["told"] and window.offer_update(
+                        version, lambda: _prompt_and_install(app, window, info)):
+                    state["told"].add(version)
+            elif (settings.auto_update and version
                     and settings.auto_update_tried != version):
+                state["told"].add(version)
                 _install_quietly(app, window, settings, info)
             else:
                 # 자동 업데이트를 켜지 않았거나, 이 버전을 한 번 설치하려다
                 # 끝내지 못했다(설치 허용 창에서 거절한 경우 등). 묻는다.
+                state["told"].add(version)
                 _prompt_and_install(app, window, info)
 
+        def _on_up_to_date():
+            _finish()
+            if manual:
+                window.show_update_check("latest")
+
         def _on_error(_msg: str):
-            # 네트워크 오류는 흔하다(오프라인, rate-limit 등).
+            # 네트워크 오류는 흔하다(오프라인, rate-limit 등). 스스로 확인한 것이면
             # 사용자에게 노출하지 않는다.
-            pass
+            _finish()
+            if manual:
+                window.show_update_check("failed")
 
         checker.updateAvailable.connect(_on_available)
-        checker.upToDate.connect(lambda: None)
+        checker.upToDate.connect(_on_up_to_date)
         checker.error.connect(_on_error)
+        if manual:
+            window.show_update_check("checking")
         checker.check()
 
-    QTimer.singleShot(5000, _begin_check)
+    QTimer.singleShot(startup_ms, lambda: _check(_CHECK_STARTUP))
+    again = QTimer(window)
+    again.setInterval(recheck_ms)
+    again.timeout.connect(lambda: _check(_CHECK_TIMER))
+    again.start()
+    window.updateCheckRequested.connect(lambda: _check(_CHECK_MANUAL))
+    return _check
 
 
 # 자동 업데이트가 편집이 끝나기를 기다리며 다시 확인하는 간격.

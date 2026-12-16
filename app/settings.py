@@ -23,6 +23,11 @@ VIEW_DENSITIES = (VIEW_COMPACT, VIEW_STANDARD, VIEW_DETAILED)
 VIEW_LIST = "list"
 VIEW_GRID = "grid"
 VIEW_LAYOUTS = (VIEW_LIST, VIEW_GRID)
+# 메인 창 목록의 정렬: 수정한 때(최근이 위), 생성한 때(최근이 위), 제목(가나다).
+NOTES_SORT_UPDATED = "updated"
+NOTES_SORT_CREATED = "created"
+NOTES_SORT_TITLE = "title"
+NOTES_SORTS = (NOTES_SORT_UPDATED, NOTES_SORT_CREATED, NOTES_SORT_TITLE)
 # 폴더 창은 탐색기처럼 아이콘으로도 보인다.
 VIEW_ICONS = "icons"
 FOLDER_VIEW_LAYOUTS = (VIEW_ICONS, VIEW_LIST, VIEW_GRID)
@@ -75,6 +80,7 @@ class AppSettings:
 
     notes_view_density: str = VIEW_STANDARD
     notes_view_layout: str = VIEW_LIST
+    notes_sort: str = NOTES_SORT_UPDATED
     # 폴더 아이콘을 열면 뜨는 창의 보기 방식(아이콘, 리스트, 그리드)과 밀도.
     folder_view_layout: str = VIEW_ICONS
     folder_view_density: str = VIEW_STANDARD
@@ -168,6 +174,8 @@ class AppSettings:
             loaded.notes_view_density = VIEW_STANDARD
         if loaded.notes_view_layout not in VIEW_LAYOUTS:
             loaded.notes_view_layout = VIEW_LIST
+        if loaded.notes_sort not in NOTES_SORTS:
+            loaded.notes_sort = NOTES_SORT_UPDATED
         if loaded.folder_view_layout not in FOLDER_VIEW_LAYOUTS:
             loaded.folder_view_layout = VIEW_ICONS
         if loaded.folder_view_density not in VIEW_DENSITIES:

@@ -11,7 +11,7 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QPoint, Qt  # noqa: E402
+from PySide6.QtCore import QObject, QPoint, Qt, Signal  # noqa: E402
 from PySide6.QtTest import QTest  # noqa: E402
 from PySide6.QtWidgets import QApplication, QLabel, QPushButton  # noqa: E402
 
@@ -361,11 +361,25 @@ def test_settings_file_keeps_the_new_options(tmp_path):
 
 # ── 자동 업데이트 ───────────────────────────────────────────────────────
 
-class _FakeWindow:
+class _FakeWindow(QObject):
+    updateCheckRequested = Signal()
+
     def __init__(self):
+        super().__init__()
         self.editing = False
         self.notices: list[str] = []
         self.quit_calls = 0
+        self.check_states: list[str] = []
+        self.offers: list = []
+        self.shows_offers = True
+
+    def show_update_check(self, state: str) -> None:
+        self.check_states.append(state)
+
+    def offer_update(self, version: str, on_open) -> bool:
+        if self.shows_offers:
+            self.offers.append((version, on_open))
+        return self.shows_offers
 
     def is_editing(self) -> bool:
         return self.editing
@@ -488,6 +502,9 @@ def test_update_check_chooses_between_asking_and_installing(qapp, update_env, mo
         def check(self):
             pass
 
+        def deleteLater(self):  # noqa: N802
+            pass
+
     monkeypatch.setattr(main, "UpdateChecker", FakeChecker)
     monkeypatch.setattr(main.QTimer, "singleShot",
                         staticmethod(lambda ms, fn: fn()))
@@ -512,6 +529,149 @@ def test_update_check_chooses_between_asking_and_installing(qapp, update_env, mo
     stuck.auto_update_tried = "1.0.2"
     run(stuck)
     assert len(prompted) == 2 and len(made) == 1
+
+
+class _Checker(QObject):
+    updateAvailable = Signal(dict)
+    upToDate = Signal()
+    error = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.checks = 0
+
+    def check(self):
+        self.checks += 1
+
+
+def _update_checks(main, qapp, settings=None):
+    """업데이트 확인을 걸고 ``(창, 만든 확인기들, 확인 함수)`` 를 준다. 실행 직후의 확인과
+    하루 뒤의 확인은 스스로 돌지 않게 멀리 미룬다."""
+    win, made = _FakeWindow(), []
+
+    def make():
+        made.append(_Checker())
+        return made[-1]
+
+    check = main.run_update_checks(qapp, win, settings or AppSettings(), make_checker=make,
+                                   startup_ms=10 ** 9, recheck_ms=10 ** 9)
+    return win, made, check
+
+
+def test_the_app_checks_for_updates_again_every_day(qapp, update_env):
+    main, _made, _launched, _prompted = update_env
+    assert main.UPDATE_RECHECK_MS == 24 * 60 * 60 * 1000
+    win = _FakeWindow()
+    main.run_update_checks(qapp, win, AppSettings(), make_checker=_Checker,
+                           startup_ms=10 ** 9)
+    again = win.findChildren(main.QTimer)
+    assert len(again) == 1 and again[0].isActive()
+    assert again[0].interval() == main.UPDATE_RECHECK_MS and not again[0].isSingleShot()
+
+
+def test_an_update_found_while_running_is_only_announced(qapp, update_env):
+    main, made_downloads, _launched, prompted = update_env
+    on = AppSettings()
+    on.auto_update = True                      # 켜 둔 동안에는 자동 업데이트여도 설치하지 않는다
+    win, made, check = _update_checks(main, qapp, on)
+    check("timer")
+    made[-1].updateAvailable.emit(dict(INFO))
+    assert [v for v, _ in win.offers] == ["1.0.2"]
+    assert prompted == [] and made_downloads == [] and win.check_states == []
+    check("timer")                             # 같은 버전은 이번 실행에서 한 번만 알린다
+    made[-1].updateAvailable.emit(dict(INFO))
+    assert len(win.offers) == 1
+    win.offers[0][1]()                         # 알림의 단추를 누르면 그때 묻는다
+    assert prompted == [INFO]
+
+
+def test_an_update_notice_that_could_not_show_is_tried_again(qapp, update_env):
+    main, _made, _launched, _prompted = update_env
+    win, made, check = _update_checks(main, qapp)
+    win.shows_offers = False                   # 발표나 전체 화면 중
+    check("timer")
+    made[-1].updateAvailable.emit(dict(INFO))
+    assert win.offers == []
+    win.shows_offers = True
+    check("timer")
+    made[-1].updateAvailable.emit(dict(INFO))
+    assert [v for v, _ in win.offers] == ["1.0.2"]
+
+
+def test_the_check_button_reports_what_it_found(qapp, update_env):
+    main, _made, _launched, prompted = update_env
+    win, made, _check = _update_checks(main, qapp)
+    win.updateCheckRequested.emit()
+    assert win.check_states == ["checking"] and made[-1].checks == 1
+    win.updateCheckRequested.emit()            # 확인하는 중에는 다시 걸지 않는다
+    assert len(made) == 1
+    made[-1].upToDate.emit()
+    assert win.check_states == ["checking", "latest"]
+    win.updateCheckRequested.emit()
+    made[-1].error.emit("offline")
+    assert win.check_states[-2:] == ["checking", "failed"]
+    win.updateCheckRequested.emit()
+    made[-1].updateAvailable.emit(dict(INFO))
+    assert win.check_states[-2:] == ["checking", ""] and prompted == [INFO]
+    # 스스로 한 확인은 실패해도 알리지 않는다.
+    quiet, made2, check = _update_checks(main, qapp)
+    check("timer")
+    made2[-1].error.emit("offline")
+    check("startup")
+    made2[-1].upToDate.emit()
+    assert quiet.check_states == []
+
+
+def test_settings_have_a_check_for_updates_button(qapp):
+    dlg = SettingsDialog(AppSettings(), role="host")
+    button = dlg._check_update_btn
+    asked = []
+    dlg.updateCheckRequested.connect(lambda: asked.append(1))
+    assert button.text() == "업데이트 확인" and not button.isHidden()
+    width = button.minimumWidth()
+    button.click()
+    assert asked == [1] and button.text() == "확인하는 중입니다" and not button.isEnabled()
+    dlg.set_update_state("latest")
+    assert button.text() == "최신 버전입니다" and button.isEnabled()
+    assert dlg._update_state_timer.isActive()   # 잠깐 뒤 처음 글로 돌아간다
+    dlg.set_update_state("failed")
+    assert button.text() == "확인하지 못했습니다"
+    dlg.set_update_state("")
+    assert button.text() == "업데이트 확인" and not dlg._update_state_timer.isActive()
+    # 글이 바뀌어도 단추 폭은 그대로다(옆의 단추가 밀리지 않는다).
+    for key in ("settings.update_checking", "settings.update_latest", "settings.update_failed"):
+        button.setText(i18n.t(key))
+        assert button.sizeHint().width() <= width
+    dlg.close()
+    dlg.deleteLater()
+
+
+def test_the_main_window_passes_the_update_check_to_the_settings(qapp, tmp_path, monkeypatch):
+    monkeypatch.setattr(StickyNoteWidget, "bring_to_front",
+                        lambda self, *, start_editing=False: None)
+    client = ClientBase("지우")
+    win = MainWindow(client=client, local_state=LocalStateStore(tmp_path / "ls.json"),
+                     role="host", settings=AppSettings(fold_animation=False))
+    asked = []
+    win.updateCheckRequested.connect(lambda: asked.append(1))
+    win.show_update_check("latest")             # 설정 창이 없으면 아무 일도 없다
+    win._settings_dialog = win._build_settings_dialog()
+    win._settings_dialog._check_update_btn.click()
+    assert asked == [1]
+    win.show_update_check("latest")
+    assert win._settings_dialog._check_update_btn.text() == "최신 버전입니다"
+    shown = []
+    toast = win.offer_update("1.3.0", lambda: shown.append(1))
+    if toast:                                   # 화면이 바쁘다고 판단하면 띄우지 않는다
+        card = win._toasts.toasts()[-1]
+        assert card.text() == "1.3.0 업데이트가 있습니다."
+        card.action.emit("open")
+        assert shown == [1]
+    win._toasts.close_all()
+    win._force_quit = True
+    win._teardown_stickies()
+    win.close()
+    win.deleteLater()
 
 
 # ── 창 둘레의 판 ────────────────────────────────────────────────────────
@@ -590,10 +750,17 @@ def test_settings_dialog_shows_no_stray_windows(qapp):
 def test_no_settings_control_sticks_out_of_its_row(qapp):
     """백업 주기의 단위 칸이 줄 밖으로 밀려 오른쪽이 잘렸다. 어느 쪽에서도 칸이
     제 자리(부모) 밖으로 나가지 않아야 한다."""
+    from PySide6.QtCore import QEvent
     from PySide6.QtWidgets import QWidget
 
     from app.ui import settings_dialog
 
+    def free() -> None:
+        # 닫은 창을 바로 없앤다. 남아 있으면 글꼴을 바꿀 때마다 그 창들의 모양까지
+        # 다시 입혀서 이 시험이 30초 넘게 걸렸다.
+        qapp.sendPostedEvents(None, QEvent.DeferredDelete)
+
+    free()
     try:
         for lang in ("en", "ja", "zh-Hans", "zh-Hant", "es", "ko"):
             i18n.set_language(lang)
@@ -626,6 +793,8 @@ def test_no_settings_control_sticks_out_of_its_row(qapp):
                         == settings_dialog._FIELD_WIDTH)
                 dlg.close()
                 dlg.deleteLater()
+                del dlg, page, spin, unit
+                free()
     finally:
         i18n.set_language("ko")
         theme.apply_theme(qapp, "")

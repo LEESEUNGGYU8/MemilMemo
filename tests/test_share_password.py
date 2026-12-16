@@ -655,7 +655,7 @@ def test_cancelling_waits_with_a_line_to_try_again(qapp, guest):
     qapp.processEvents()
 
     assert guest._client.calls == [("pause",)]            # 거듭 묻지 않게 멈춘다
-    assert notice(guest) == ("비밀번호가 필요합니다", "입력")
+    assert notice(guest) == ("비밀번호가 필요합니다.", "입력")
 
     guest.answers = [PASSWORD]
     guest._copies_btn.click()
@@ -676,7 +676,7 @@ def test_the_question_is_not_put_over_a_presentation(qapp, guest, monkeypatch):
     guest._client.passwordRequired.emit({"wrong": False, "wait": 0})
     qapp.processEvents()
     assert guest.typed == [] and guest._client.calls == []
-    assert notice(guest) == ("비밀번호가 필요합니다", "입력")
+    assert notice(guest) == ("비밀번호가 필요합니다.", "입력")
 
 
 def test_a_host_without_its_password_needs_a_yes(qapp, guest, monkeypatch):
@@ -688,7 +688,7 @@ def test_a_host_without_its_password_needs_a_yes(qapp, guest, monkeypatch):
 
     assert asked == [i18n.t("auth.open_body")]
     assert guest._client.calls == []                      # 붙지 않는다
-    assert notice(guest) == ("비밀번호 없이 공유 중인 PC입니다", "연결")
+    assert notice(guest) == ("비밀번호 없이 공유 중인 PC입니다.", "연결")
     assert guest._local.state.share_auth is not None
 
     monkeypatch.setattr(confirm, "ask", lambda *a, **k: True)
@@ -703,7 +703,7 @@ def test_a_pretender_is_reported_and_left_alone(qapp, guest, monkeypatch):
     guest._client.hostUnverified.emit()
     qapp.processEvents()
     assert told == [i18n.t("auth.unverified_body")]
-    assert notice(guest) == ("공유 PC를 확인하지 못했습니다", "다시 연결")
+    assert notice(guest) == ("공유 PC를 확인하지 못했습니다.", "다시 연결")
     guest._copies_btn.click()
     assert guest._client.calls == [("resume",)]
 

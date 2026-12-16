@@ -12,7 +12,7 @@ from __future__ import annotations
 
 from datetime import date
 
-from PySide6.QtCore import QDate, QEvent, QObject, QPoint, QSize, Qt, Signal
+from PySide6.QtCore import QDate, QEvent, QObject, QPoint, QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (
     QAbstractItemView,
@@ -34,11 +34,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import i18n
+from .. import file_insert, i18n
 from ..widgets import holidays
 from ..widgets import texts as wtexts
-from ..widgets.base import MAX_WIDTH, MIN_WIDTH, as_date
+from ..widgets.base import MAX_WIDTH, as_date
 from ..widgets.draw import MIN_WIDTH as DRAW_MIN
+from . import edit_menu
 from .icons import svg_icon
 from .pick_list import BAR_QSS
 from .theme import ALIGNED_MENU_QSS, RoundedScrollBar, refresh_style
@@ -47,6 +48,7 @@ from .theme import ALIGNED_MENU_QSS, RoundedScrollBar, refresh_style
 SIZES = (("widget.size_small", 240), ("widget.size_medium", 320),
          ("widget.size_large", 440), ("widget.size_fit", 0))
 EDGE = 6                    # 폭을 바꾸는 오른쪽 가장자리
+HOLD_MS = 2000              # 놓은 크기를 공유 PC 의 답 없이 지키는 시간
 
 # 설정 칸: 위젯 카드와 같은 흰 판(10px 모서리, 14px 여백). 입력 칸은 메모 글보다 크지
 # 않게(높이 30). 이름표는 12px 옅은 회색, 이름표와 칸 사이 4px, 칸과 칸 사이 12px.
@@ -645,6 +647,12 @@ class WidgetBlock(QWidget):
         self.viewer = viewer
         self.can_delete = can_delete
         self.preview_width = 0          # 끄는 동안의 폭(0 이면 데이터의 폭)
+        # 놓은 뒤 공유 PC 의 답이 올 때까지 놓은 크기를 지킨다(옛 크기로 튀었다가 돌아오지
+        # 않게). 답이 오지 않으면 데이터의 크기로 돌아간다.
+        self._hold = QTimer(self)
+        self._hold.setSingleShot(True)
+        self._hold.setInterval(HOLD_MS)
+        self._hold.timeout.connect(self._end_hold)
         self._setup_first = False
         self._drag_from: tuple[int, int] | None = None
         self.setMouseTracking(True)
@@ -712,15 +720,82 @@ class WidgetBlock(QWidget):
 
     def set_data(self, data: dict) -> None:
         before = self.content_height(self.width() or 320)
+        held = self._drop_hold()
         self.editor.set_data(data)
         self._hide_extras()
-        if self.content_height(self.width() or 320) != before:
+        if held or self.content_height(self.width() or 320) != before:
             self.sizeChanged.emit()
 
     def set_readonly(self, on: bool) -> None:
         self.editor.readonly = bool(on) or self.editor.readonly
-        self.editor.view["menu_ok"] = not on
+        # 동영상과 슬라이드는 고칠 수 없을 때도 메뉴에 할 일(전체 화면, 파일 저장)이 있다.
+        self.editor.view["menu_ok"] = not on or self.is_media()
         self.editor.canvas.update()
+
+    # ── 동영상과 슬라이드 ──
+
+    saveRequested = Signal(dict)
+    modeRequested = Signal(str)         # 첨부 방식을 이것으로(file_insert.M_…)
+
+    def is_media(self) -> bool:
+        return hasattr(self.editor, "set_hub")
+
+    def set_mode_ok(self, on: bool) -> None:
+        """상단바에 '첨부 방식'을 보일 것인가."""
+        if self.is_media() and bool(self.editor.view.get("mode_ok")) != bool(on):
+            self.editor.view["mode_ok"] = bool(on)
+            self.editor.canvas.update()
+
+    def _show_modes(self, at: QPoint) -> None:
+        """상단바의 '첨부 방식' 메뉴. 지금 방식 앞에 체크가 있다."""
+        _kind, modes, now = file_insert.widget_modes(self.data())
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WA_NoMouseReplay)
+        menu.setStyleSheet(ALIGNED_MENU_QSS)
+        for mode in modes:
+            act = menu.addAction(i18n.t("attach.mode_" + mode))
+            act.setCheckable(True)
+            act.setChecked(mode == now)
+            if mode != now:
+                act.triggered.connect(lambda _c=False, m=mode: self.modeRequested.emit(m))
+        view, canvas = self.editor.view, self.editor.canvas
+        view["mode_open"] = True
+        canvas.update()
+        try:
+            edit_menu.run_menu(menu, at)
+        finally:
+            view["mode_open"] = False
+            view["hover"] = None
+            canvas.update()
+            menu.deleteLater()
+
+    def set_hub(self, hub) -> None:
+        if self.is_media():
+            self.editor.set_hub(hub)
+
+    def set_work(self, work, adrift: bool) -> None:
+        if self.is_media():
+            self.editor.set_work(work, adrift)
+
+    def shut_down(self) -> None:
+        """본문에서 빠졌다. 재생을 멈추고 전체 화면을 닫는다."""
+        if self.is_media():
+            self.editor.shut_down()
+
+    def _add_media_items(self, menu: QMenu) -> None:
+        editor = self.editor
+        if not editor.ready():
+            return
+        if self.kind.kind == "slides":
+            menu.addAction(svg_icon("slides", color="#3A3A3A"), wtexts.tr("media.show"),
+                           lambda: editor.open_full())
+            menu.addAction(wtexts.tr("media.show_all"), lambda: editor.open_full(True))
+        else:
+            menu.addAction(svg_icon("fullscreen", color="#3A3A3A"), wtexts.tr("media.full"),
+                           lambda: editor.open_full())
+        if editor.current().get("file"):
+            menu.addAction(svg_icon("download", color="#3A3A3A"), wtexts.tr("media.save"),
+                           lambda: self.saveRequested.emit(self.data()))
 
     def _hide_extras(self) -> None:
         for w in self.editor.extras.values():
@@ -883,6 +958,9 @@ class WidgetBlock(QWidget):
         elif name == "menu":
             at = rect.bottomLeft() + QPoint(0, 4) if rect is not None else QPoint(0, 0)
             self._show_menu(self.editor.canvas.mapToGlobal(at))
+        elif name == "mode":
+            at = rect.bottomLeft() + QPoint(0, 4) if rect is not None else QPoint(0, 0)
+            self._show_modes(self.editor.canvas.mapToGlobal(at))
         elif name == "input" and rect is not None:
             self.open_input(action, rect)
 
@@ -928,6 +1006,12 @@ class WidgetBlock(QWidget):
         menu = QMenu(self)
         menu.setAttribute(Qt.WA_NoMouseReplay)
         menu.setStyleSheet(ALIGNED_MENU_QSS)
+        if self.is_media():
+            self._add_media_items(menu)
+            if self.editor.readonly:
+                return menu
+            if menu.actions():
+                menu.addSeparator()
         if self.can_configure():
             menu.addAction(svg_icon("edit", color="#3A3A3A"), i18n.t("widget.edit"),
                            lambda: self.open_setup(False))
@@ -1011,7 +1095,26 @@ class WidgetBlock(QWidget):
     def _sized_height(self) -> bool:
         return bool(getattr(self.kind, "sized_height", False)) and not self._panel_wanted
 
+    def dragging(self) -> bool:
+        return self._drag_from is not None
+
+    def _drop_hold(self) -> bool:
+        """놓은 크기를 지키던 것을 그만둔다. 지키고 있었으면 True."""
+        if self.dragging() or not self.preview_width:
+            return False
+        self._hold.stop()
+        self.preview_width = 0
+        self.preview_height = 0
+        self.editor.view.pop("preview_h", None)
+        return True
+
+    def _end_hold(self) -> None:
+        if self._drop_hold():
+            self.editor.canvas.refresh()
+            self.sizeChanged.emit()
+
     def begin_resize(self) -> None:
+        self._drop_hold()
         self._drag_from = (0, self.width())
         self.editor.view["resizing"] = True
         self.editor.canvas.update()
@@ -1032,15 +1135,18 @@ class WidgetBlock(QWidget):
 
     def end_resize(self) -> None:
         self._drag_from = None
-        width = self.preview_width or self.width()
-        op = {"op": "set_size", "w": int(round(width / 10) * 10)}
+        self.editor.view["resizing"] = False
+        self.editor.canvas.update()
+        if not self.preview_width:
+            return                      # 누르기만 했다
+        op = {"op": "set_size", "w": int(round(self.preview_width / 10) * 10)}
+        self.preview_width = op["w"]
         if self.preview_height:
             op["h"] = int(round(self.preview_height / 10) * 10)
-        self.preview_width = 0
-        self.preview_height = 0
-        self.editor.view["resizing"] = False
-        self.editor.view.pop("preview_h", None)
-        self.editor.canvas.update()
+            self.preview_height = self.editor.view["preview_h"] = op["h"]
+            self.editor.canvas.refresh()
+        self.sizeChanged.emit()
+        self._hold.start()
         self.opRequested.emit(op)
 
     def resizeEvent(self, event) -> None:  # noqa: N802

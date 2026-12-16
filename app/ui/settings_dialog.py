@@ -4,8 +4,17 @@ import os
 import platform
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QRectF, QSize, Qt, QVariantAnimation, Signal
-from PySide6.QtGui import QColor, QPainter, QPen, QPixmap
+from PySide6.QtCore import (
+    QEvent,
+    QRectF,
+    QSize,
+    Qt,
+    QTimer,
+    QUrl,
+    QVariantAnimation,
+    Signal,
+)
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
     QSizePolicy,
     QButtonGroup,
@@ -52,6 +61,12 @@ _DIALOG_BUTTON_WIDTH = 112
 _NAV_WIDTH = 168
 _FIELD_WIDTH = 184           # 고르는 칸과 숫자 칸의 폭. 줄마다 오른쪽 끝이 맞는다.
 _ABOUT_ICON = 92
+# '업데이트 확인' 단추가 결과를 알릴 때의 글.
+_UPDATE_STATE_KEYS = {
+    "checking": "settings.update_checking",
+    "latest": "settings.update_latest",
+    "failed": "settings.update_failed",
+}
 
 # 이 창 안에서만 쓰는 모양. 앱 전체 스타일 위에 덧입힌다.
 _QSS = """
@@ -394,6 +409,7 @@ class SettingsDialog(QDialog):
     stickyImportRequested = Signal(dict)    # 스티커 메모에서 인계(지금 고른 선택)
     resetConnectionRequested = Signal()     # 접속 정보 바꾸기
     shareRequested = Signal()               # 혼자 쓰던 메모의 공유 시작
+    updateCheckRequested = Signal()         # 정보 쪽의 '업데이트 확인'
 
     def __init__(self, settings: AppSettings, role: str = "guest",
                  parent: QWidget | None = None, *, solo: bool = False):
@@ -626,7 +642,8 @@ class SettingsDialog(QDialog):
             row.hint.setVisible(bool(lines))
 
     # 설정에서 고를 수 있는 첨부 종류(방식이 둘 이상인 것).
-    _ATTACH_KINDS = ("text", "markdown", "table", "folder", "document", "mail", "url", "image")
+    _ATTACH_KINDS = ("text", "markdown", "table", "folder", "document", "mail", "url", "image",
+                     "video", "slides", "pdf")
 
     def _build_attach_page(self, title: str) -> QWidget:
         page = _Page(title)
@@ -926,6 +943,12 @@ class SettingsDialog(QDialog):
         version.setAlignment(Qt.AlignHCenter)
         v.addWidget(version)
         v.addSpacing(10)
+        credit = QLabel(i18n.t("settings.about_credit"))
+        credit.setObjectName("RowHint")
+        credit.setAlignment(Qt.AlignHCenter)
+        credit.setWordWrap(True)
+        v.addWidget(credit)
+        v.addSpacing(12)
         desc = QLabel(i18n.t("settings.about_description"))
         desc.setObjectName("AboutText")
         desc.setAlignment(Qt.AlignHCenter)
@@ -949,19 +972,76 @@ class SettingsDialog(QDialog):
             v.addWidget(line)
 
         v.addStretch(1)
-        # 다른 쪽처럼 창을 여는 흰 단추는 쪽 아래 오른쪽에 둔다. 왼쪽은 만든 사람과 글꼴.
+        # 다른 쪽처럼 창을 여는 흰 단추는 쪽 아래 오른쪽에 둔다.
         bottom = QHBoxLayout()
         bottom.setContentsMargins(0, 0, 0, 0)
         bottom.setSpacing(12)
-        credit = QLabel(i18n.t("settings.about_credit"))
-        credit.setObjectName("RowHint")
-        credit.setWordWrap(True)
-        bottom.addWidget(credit, 1, Qt.AlignBottom)
+        self._check_update_btn = self._action_button(
+            i18n.t("settings.btn_check_update"), self._ask_update_check)
+        self._update_state_timer = QTimer(self)
+        self._update_state_timer.setSingleShot(True)
+        self._update_state_timer.setInterval(4000)
+        self._update_state_timer.timeout.connect(lambda: self.set_update_state(""))
+        # 스토어판은 스토어가 올리므로 확인할 것이 없다. 아직 부모가 없는 단추이므로
+        # 숨기기만 한다(setVisible(True) 는 단추를 따로 뜬 창으로 잠깐 보이게 한다).
+        if packaging.is_packaged():
+            self._check_update_btn.hide()
+        bottom.addWidget(self._check_update_btn, 0, Qt.AlignBottom)
+        # 평가는 스토어에서 받은 사람만 남길 수 있다. 설치판에는 보이지 않는다.
+        self._rate_btn = self._action_button(
+            i18n.t("settings.btn_rate"), self._open_store_review)
+        if not packaging.is_packaged():
+            self._rate_btn.hide()
+        bottom.addWidget(self._rate_btn, 0, Qt.AlignBottom)
         self._release_notes_btn = self._action_button(
             i18n.t("settings.btn_release_notes"), self._open_release_notes)
         bottom.addWidget(self._release_notes_btn, 0, Qt.AlignBottom)
+        self._level_about_buttons()
+        bottom.insertStretch(0, 1)
         v.addLayout(bottom)
         return page
+
+    def _level_about_buttons(self) -> None:
+        """'정보' 쪽의 단추들을 같은 폭으로. 업데이트를 확인한 결과는 그 단추의 글로 잠깐
+        보이므로('주소 복사' 단추와 같다), 글이 바뀌어도 폭이 그대로이게 그 글들까지 센다."""
+        # 아직 부모가 없는 단추는 숨긴 것으로 나오므로 isHidden() 으로 가리지 않는다.
+        shown = [self._rate_btn if packaging.is_packaged() else self._check_update_btn,
+                 self._release_notes_btn]
+        widest = 0
+        for button in shown:
+            own = button.text()
+            texts = [own]
+            if button is self._check_update_btn:
+                texts += [i18n.t(key) for key in _UPDATE_STATE_KEYS.values()]
+            button.ensurePolished()
+            for text in texts:
+                button.setText(text)
+                widest = max(widest, button.sizeHint().width())
+            button.setText(own)
+        for button in shown:
+            button.setFixedWidth(widest)
+
+    def _ask_update_check(self) -> None:
+        self.set_update_state("checking")
+        self.updateCheckRequested.emit()
+
+    def set_update_state(self, state: str) -> None:
+        """'업데이트 확인'의 결과를 단추에 보인다. ``state`` 는 ``checking``(확인하는
+        중), ``latest``(최신), ``failed``(확인 실패), 빈 글(처음 모습)이다. 최신과 실패는
+        잠깐 뒤 처음 모습으로 돌아간다."""
+        self._update_state_timer.stop()
+        self._check_update_btn.setText(
+            i18n.t(_UPDATE_STATE_KEYS.get(state, "settings.btn_check_update")))
+        self._check_update_btn.setEnabled(state != "checking")
+        if state in ("latest", "failed"):
+            self._update_state_timer.start()
+
+    def _open_store_review(self) -> None:
+        """스토어의 평가 창을 연다. 회사 정책으로 스토어를 막은 PC 에서는 알린다."""
+        if not QDesktopServices.openUrl(QUrl(packaging.STORE_REVIEW_URL)):
+            from . import confirm
+            confirm.notify(self, i18n.t("settings.btn_rate"),
+                           i18n.t("settings.rate_failed"))
 
     def _open_release_notes(self) -> None:
         from .release_notes_dialog import ReleaseNotesDialog

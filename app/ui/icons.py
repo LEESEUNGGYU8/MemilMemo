@@ -216,6 +216,25 @@ _SVG = {
         '<path d="M3.5 17.5l4.5-4 4 4 3.5-3 5 4.5" '
         'stroke="{color}" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>'
     ),
+    "video": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="5" width="18" height="14" rx="2.5" '
+        'stroke="{color}" stroke-width="2" fill="none"/>'
+        '<path d="M10.2 9.2v5.6l4.6-2.8z" fill="{color}" stroke="{color}" '
+        'stroke-width="1.2" stroke-linejoin="round"/></svg>'
+    ),
+    "slides": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M3 4.5h18M4.8 4.5v11h14.4v-11M12 15.5v3M8.5 20.5l3.5-2 3.5 2" '
+        'stroke="{color}" stroke-width="2" fill="none" stroke-linecap="round" '
+        'stroke-linejoin="round"/></svg>'
+    ),
+    "fullscreen": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M9 4.5H4.5V9M15 4.5h4.5V9M9 19.5H4.5V15M15 19.5h4.5V15" '
+        'stroke="{color}" stroke-width="2" fill="none" stroke-linecap="round" '
+        'stroke-linejoin="round"/></svg>'
+    ),
     "settings": (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
         '<circle cx="12" cy="12" r="3.2" stroke="{color}" stroke-width="2" fill="none"/>'

@@ -11,12 +11,15 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QBuffer, QIODevice, QMimeData, QPointF, QRectF, Qt  # noqa: E402
+from PySide6.QtCore import (  # noqa: E402
+    QBuffer, QIODevice, QMimeData, QPointF, QRectF, Qt, QTimer,
+)
 from PySide6.QtGui import (  # noqa: E402
-    QColor, QDragEnterEvent, QDropEvent, QImage, QPainter,
+    QColor, QContextMenuEvent, QDragEnterEvent, QDropEvent, QImage, QPainter, QTextCursor,
 )
 from PySide6.QtWidgets import (  # noqa: E402
-    QApplication, QLineEdit, QMessageBox, QPushButton,
+    QApplication, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTextBrowser,
+    QWidget,
 )
 
 from app import i18n, replica as replica_mod  # noqa: E402
@@ -376,12 +379,14 @@ def test_note_menu_while_resting(qapp, monkeypatch):
     w._show_text_menu(w._text.viewport().rect().center(), w.mapToGlobal(w.rect().center()))
     # 서식은 보기 상태에서도 뜰 수 있다. 입히는 것은 편집 중일 때만 나온다.
     # 끝에는 접기 두 가지(쪽지, 아이콘).
-    assert seen[-1] == [("편집", True), ("전체 복사", True), ("서식 복사", True),
+    assert seen[-1] == [("편집", True), ("전체 복사", True),
+                        ("검색 (Ctrl+F)", True), ("서식 복사", True),
                         ("쪽지로 접기", True), ("아이콘으로 접기", True)]
 
     w.set_lock_holder(OTHER)
     w._show_text_menu(w._text.viewport().rect().center(), w.mapToGlobal(w.rect().center()))
-    assert seen[-1] == [("편집", False), ("전체 복사", True), ("서식 복사", True),
+    assert seen[-1] == [("편집", False), ("전체 복사", True),
+                        ("검색 (Ctrl+F)", True), ("서식 복사", True),
                         ("쪽지로 접기", True), ("아이콘으로 접기", True)]
     w._teardown = True
     w.close()
@@ -395,7 +400,7 @@ def test_note_menu_while_editing_is_in_the_app_language(qapp, monkeypatch):
     w._show_text_menu(w._text.viewport().rect().center(), w.mapToGlobal(w.rect().center()))
     texts = [t for t, _on in seen[-1]]
     assert texts == ["실행 취소", "다시 실행", "잘라내기", "복사", "붙여넣기", "모두 선택",
-                     "서식 복사", "서식 붙여넣기", "쪽지로 접기", "아이콘으로 접기"]
+                     "검색 (Ctrl+F)", "서식 복사", "서식 붙여넣기", "쪽지로 접기", "아이콘으로 접기"]
     assert dict(seen[-1])["잘라내기"] and dict(seen[-1])["복사"]
     assert not dict(seen[-1])["실행 취소"]           # 아직 고친 것이 없다
     w._teardown = True
@@ -408,6 +413,74 @@ def test_note_menu_on_an_image(qapp, monkeypatch):
     monkeypatch.setattr(w._text, "content_image_at", lambda pos: (image_url(200, 120), 0))
     w._show_text_menu(w._text.viewport().rect().center(), w.mapToGlobal(w.rect().center()))
     assert [t for t, _ in seen[-1]][:3] == ["크게 보기", "이미지 복사", "이미지 저장"]
+    w._teardown = True
+    w.close()
+
+
+def _press_menu_key(qapp, w) -> None:
+    """키보드의 메뉴 키. 창이 받아 초점을 가진 위젯에 넘기는 Qt 의 길을 그대로 지난다."""
+    w.activateWindow()
+    w._text.setFocus()
+    qapp.processEvents()
+    center = w.rect().center()
+    qapp.sendEvent(w.windowHandle(), QContextMenuEvent(
+        QContextMenuEvent.Keyboard, center, w.mapToGlobal(center)))
+    assert qapp.activePopupWidget() is None          # Qt 의 기본 메뉴가 뜨지 않는다
+
+
+def test_the_menu_key_opens_the_same_note_menu(qapp, monkeypatch):
+    seen = _captured_menu(monkeypatch)
+    w, _sent, _locks = make_sticky(qapp, "회의는 3시")
+    _press_menu_key(qapp, w)
+    assert [t for t, _ in seen[-1]][:2] == ["편집", "전체 복사"] and len(seen) == 1
+
+    w.enter_edit_mode()
+    _press_menu_key(qapp, w)
+    texts = [t for t, _on in seen[-1]]
+    assert texts[:6] == ["실행 취소", "다시 실행", "잘라내기", "복사", "붙여넣기", "모두 선택"]
+    assert len(seen) == 2
+    w._teardown = True
+    w.close()
+
+
+def test_the_menu_key_opens_under_the_caret(qapp, monkeypatch):
+    at = []
+    monkeypatch.setattr(edit_menu, "run_menu", lambda menu, pos: at.append(pos))
+    w, _sent, _locks = make_sticky(qapp, "첫 줄<br>" * 60 + "끝 줄")
+    view = w._text.viewport()
+    # 보기 상태에서 커서가 화면 밖에 있어도 메뉴는 본문 안에서 열린다.
+    w._text.moveCursor(QTextCursor.Start)
+    w._text.verticalScrollBar().setValue(w._text.verticalScrollBar().maximum())
+    _press_menu_key(qapp, w)
+    assert view.rect().contains(view.mapFromGlobal(at[-1]))
+
+    w.enter_edit_mode()
+    w._text.moveCursor(QTextCursor.Start)
+    _press_menu_key(qapp, w)
+    caret = w._text.cursorRect()
+    assert view.mapFromGlobal(at[-1]).y() == caret.bottom() + 1
+    w._teardown = True
+    w.close()
+
+
+def test_the_menu_key_on_a_link_opens_the_link_menu(qapp, monkeypatch):
+    seen = _captured_menu(monkeypatch)
+    w, _sent, _locks = make_sticky(qapp, '<a href="https://example.com/">example</a> 글')
+    w.enter_edit_mode()
+    start, end, _href = w._text.link_at(2)
+    cursor = w._text.textCursor()
+    cursor.setPosition(start + 3)
+    w._text.setTextCursor(cursor)
+    _press_menu_key(qapp, w)
+    assert i18n.t("link.menu_open") in [t for t, _ in seen[-1]]
+    # 링크 끝에 닿아 있을 때와 글을 선택했을 때는 본문 메뉴다.
+    cursor.setPosition(end)
+    w._text.setTextCursor(cursor)
+    _press_menu_key(qapp, w)
+    assert "붙여넣기" in [t for t, _ in seen[-1]]
+    w._text.selectAll()
+    _press_menu_key(qapp, w)
+    assert dict(seen[-1])["복사"]
     w._teardown = True
     w.close()
 
@@ -428,6 +501,178 @@ def test_line_edits_get_the_same_menu(qapp, monkeypatch):
         i18n.set_language(lang)
         assert all(t and "." not in t for t in _menu_texts(edit_menu.build_edit_menu(edit)))
     i18n.set_language("ko")
+
+
+def _send_menu_event(qapp, target, reason=QContextMenuEvent.Mouse) -> None:
+    """우클릭이나 메뉴 키를 보낸다. Qt 의 기본 메뉴가 뜨면 닫고 실패로 친다(숫자 칸의
+    기본 메뉴는 닫힐 때까지 기다리므로, 닫아 주지 않으면 시험이 멈춘다)."""
+    stray = []
+
+    def close_stray() -> None:
+        popup = qapp.activePopupWidget()
+        if popup is not None:
+            stray.append(popup)
+            popup.close()
+
+    QTimer.singleShot(0, close_stray)
+    center = target.rect().center()
+    qapp.sendEvent(target, QContextMenuEvent(reason, center, target.mapToGlobal(center)))
+    qapp.processEvents()
+    close_stray()
+    assert not stray
+
+
+def test_a_right_click_on_the_note_body_opens_only_the_note_menu(qapp, monkeypatch):
+    seen = _captured_menu(monkeypatch)
+    w, _sent, _locks = make_sticky(qapp, "회의는 3시")
+    _send_menu_event(qapp, w._text.viewport())
+    # 앱 전체의 글 상자 메뉴가 먼저 받지 않는다.
+    assert len(seen) == 1 and [t for t, _ in seen[0]][:2] == ["편집", "전체 복사"]
+    w._teardown = True
+    w.close()
+
+
+def test_text_boxes_open_the_app_menu(qapp, monkeypatch):
+    seen = _captured_menu(monkeypatch)
+    preview, browser, typing = QPlainTextEdit("가나다"), QTextBrowser(), QPlainTextEdit("가나다")
+    preview.setReadOnly(True)
+    browser.setHtml("<p>가나다</p>")
+    for box, want in ((preview, ["복사", "모두 선택"]), (browser, ["복사", "모두 선택"]),
+                      (typing, ["실행 취소", "다시 실행", "잘라내기", "복사", "붙여넣기",
+                                "모두 선택"])):
+        box.show()
+        qapp.processEvents()
+        seen.clear()
+        _send_menu_event(qapp, box.viewport())                    # 마우스는 뷰포트로 온다
+        _send_menu_event(qapp, box, QContextMenuEvent.Keyboard)   # 메뉴 키는 글 상자로 온다
+        assert [[t for t, _ in menu] for menu in seen] == [want, want]
+        box.close()
+
+
+def test_the_windows_with_a_preview_open_the_app_menu(qapp, monkeypatch):
+    from app.ui.release_notes_dialog import ReleaseNotesDialog
+    seen = _captured_menu(monkeypatch)
+    dlg = ReleaseNotesDialog()
+    dlg.show()
+    qapp.processEvents()
+    _send_menu_event(qapp, dlg._notes.viewport())
+    _send_menu_event(qapp, dlg._notes, QContextMenuEvent.Keyboard)
+    assert [[t for t, _ in menu] for menu in seen] == [["복사", "모두 선택"]] * 2
+    dlg.close()
+    dlg.deleteLater()
+
+
+def test_number_fields_open_the_app_menu(qapp, monkeypatch):
+    from app.ui.number_field import IntField
+    seen = _captured_menu(monkeypatch)
+    field = IntField(1, 99)
+    field.show()
+    qapp.processEvents()
+    _send_menu_event(qapp, field.lineEdit())                      # 우클릭은 안의 입력칸으로
+    _send_menu_event(qapp, field, QContextMenuEvent.Keyboard)     # 메뉴 키는 숫자 칸으로
+    want = ["실행 취소", "다시 실행", "잘라내기", "복사", "붙여넣기", "모두 선택"]
+    assert [[t for t, _ in menu] for menu in seen] == [want, want]
+    field.close()
+
+
+def test_the_menu_key_opens_under_the_caret_of_a_line_edit(qapp, monkeypatch):
+    at = []
+    monkeypatch.setattr(edit_menu, "run_menu", lambda menu, pos: at.append(pos))
+    edit = QLineEdit("검색어")
+    edit.show()
+    qapp.processEvents()
+    _send_menu_event(qapp, edit, QContextMenuEvent.Keyboard)
+    spot = edit.mapFromGlobal(at[-1])
+    assert spot.x() == edit.cursorRect().center().x()
+    assert spot.y() == min(edit.cursorRect().bottom() + 1, edit.rect().bottom())
+    edit.close()
+
+
+def test_selectable_text_opens_the_app_menu(qapp, monkeypatch):
+    picks: list[str] = []
+    seen: list = []
+
+    def run(menu, pos) -> None:
+        items = [a for a in menu.actions() if not a.isSeparator()]
+        seen.append([(a.text(), a.isEnabled()) for a in items])
+        for a in items:
+            if picks and a.text() == picks[0]:
+                picks.pop(0)
+                a.trigger()
+                break
+
+    monkeypatch.setattr(edit_menu, "run_menu", run)
+    label = QLabel("192.168.0.12 \U0001F600")
+    label.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    label.show()
+    qapp.processEvents()
+    assert label.textFormat() == Qt.PlainText
+    QApplication.clipboard().clear()
+    picks.append("복사")
+    _send_menu_event(qapp, label)
+    assert seen[-1] == [("복사", True), ("모두 선택", True)]
+    assert QApplication.clipboard().text() == label.text()        # 고르지 않으면 전체
+    picks.append("모두 선택")
+    _send_menu_event(qapp, label)
+    assert label.selectedText() == label.text()                   # 이모지까지 다 고른다
+    label.setSelection(0, 7)
+    picks.append("복사")
+    _send_menu_event(qapp, label, QContextMenuEvent.Keyboard)
+    assert QApplication.clipboard().text() == "192.168"           # 고른 글만
+    empty = QLabel("")
+    empty.setTextInteractionFlags(Qt.TextSelectableByMouse)
+    empty.show()
+    qapp.processEvents()
+    _send_menu_event(qapp, empty)
+    assert seen[-1] == [("복사", False), ("모두 선택", False)]
+    empty.close()
+    label.close()
+
+
+def test_plain_labels_leave_the_menu_to_their_parent(qapp, monkeypatch):
+    seen = _captured_menu(monkeypatch)
+    asked = []
+
+    class Card(QWidget):
+        def contextMenuEvent(self, event) -> None:  # noqa: N802
+            asked.append(event.reason())
+
+    card = Card()
+    title = QLabel("제목", card)
+    card.show()
+    qapp.processEvents()
+    _send_menu_event(qapp, title)
+    # 고를 수 없는 글은 받지 않는다. 카드나 목록의 메뉴가 그대로 뜬다.
+    assert asked == [QContextMenuEvent.Mouse] and seen == []
+    card.close()
+
+
+def test_scroll_bars_open_no_menu(qapp, monkeypatch):
+    seen = _captured_menu(monkeypatch)
+    asked = []
+
+    class Pane(QWidget):
+        def contextMenuEvent(self, event) -> None:  # noqa: N802
+            asked.append(event.reason())
+
+    pane = Pane()
+    box = QPlainTextEdit("\n".join(str(n) * 80 for n in range(200)), pane)
+    box.setLineWrapMode(QPlainTextEdit.NoWrap)
+    box.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+    box.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOn)
+    own = theme.RoundedScrollBar(parent=pane)
+    pane.show()
+    qapp.processEvents()
+    for bar in (box.verticalScrollBar(), box.horizontalScrollBar(), own):
+        _send_menu_event(qapp, bar)        # Qt 의 영어 메뉴(Scroll here, Top…)가 뜨면 실패
+    # 앱 메뉴도, 막대를 품은 창의 메뉴도 뜨지 않는다.
+    assert seen == [] and asked == []
+    pane.close()
+    w, _sent, _locks = make_sticky(qapp, "회의는 3시")
+    _send_menu_event(qapp, w._text.verticalScrollBar())
+    assert seen == []                      # 메모 본문의 막대에서도 메모 메뉴가 뜨지 않는다
+    w._teardown = True
+    w.close()
 
 
 # ── 참가자 창 ───────────────────────────────────────────────────────────
@@ -648,3 +893,22 @@ def test_settings_and_banner_lead_to_the_copies(qapp, make_window, monkeypatch, 
     assert shown[0].sources() == [] and not shown[0]._pick.isEnabled()
     assert not shown[0]._takeover_btn.isEnabled()
     assert QMessageBox is not None
+
+
+def test_choosing_in_a_submenu_closes_every_menu(qapp):
+    from PySide6.QtCore import QPoint
+    from PySide6.QtTest import QTest
+
+    from app.ui.menu_item import add_centered_menu_action
+    menu = edit_menu.new_menu()
+    add_centered_menu_action(menu, None, "열기", lambda: None)
+    sub = edit_menu.new_menu(menu)
+    chosen = []
+    act = add_centered_menu_action(sub, None, "슬라이드", lambda: chosen.append(1))
+    menu.addMenu(sub)
+    menu.popup(QPoint(50, 50))
+    menu.setActiveAction(menu.actions()[-1])
+    QTest.keyClick(menu, Qt.Key_Right)
+    assert sub.isVisible()
+    QTest.mouseClick(act.defaultWidget(), Qt.LeftButton)
+    assert chosen == [1] and not sub.isVisible() and not menu.isVisible()

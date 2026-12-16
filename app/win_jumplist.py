@@ -7,7 +7,7 @@ Windows 빌드)에도 등록만 건너뛰고 앱은 정상 동작한다."""
 from __future__ import annotations
 
 from . import config, i18n, packaging
-from .ipc import NEW_NOTE_FLAG
+from .ipc import CLIP_NOTE_FLAG, FIND_FLAG, NEW_NOTE_FLAG, NO_CURSOR_FLAG
 
 import ctypes
 import os
@@ -272,6 +272,15 @@ def _make_task(exe_path: str, arguments: str, title: str,
     return link
 
 
+def extra_tasks() -> list[tuple[str, str, str]]:
+    """'새 메모' 아래에 놓는 항목들: (실행 인자, 이름, 설명)."""
+    return [
+        (FIND_FLAG, i18n.t("hotkey.act_find"), i18n.t("jumplist.find_desc")),
+        (f"{CLIP_NOTE_FLAG} {NO_CURSOR_FLAG}", i18n.t("hotkey.act_clip_note"),
+         i18n.t("jumplist.clip_desc")),
+    ]
+
+
 def register(*, exe_path: str = "", icon_path: str = "") -> None:
     """앱 시작 시 1회 호출하면 되며, 멱등하다."""
     if sys.platform != "win32" or not _COMTYPES_OK:
@@ -310,6 +319,10 @@ def register(*, exe_path: str = "", icon_path: str = "") -> None:
             icon_index=0,
         )
         tasks.AddObject(new_note)
+        for arguments, title, description in extra_tasks():
+            tasks.AddObject(_make_task(
+                exe_path=exe, arguments=arguments, title=title,
+                description=description, icon_path=icon, icon_index=0))
 
         tasks_array = tasks.QueryInterface(IObjectArray)
         dest_list.AddUserTasks(tasks_array)

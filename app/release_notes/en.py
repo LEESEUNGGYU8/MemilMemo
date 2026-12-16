@@ -1,6 +1,48 @@
 """Release notes (English). Translated from ``ko.py``. Format: see ``__init__.py``."""
 
 TEXT = """
+## 1.3.0
+### Videos, slides, and tables
+- You can add a video to a note and play it inside the note or in full screen.
+- PowerPoint and PDF files can be paged through inside a note or shown as a full-screen slide show (PowerPoint files can be added on PCs with PowerPoint installed).
+- Videos and slides you add also appear on the other PCs and can be saved as the original file (version 1.3.0 or later).
+- A range of cells copied from Excel is pasted into a note as a table, with merged cells, alignment, and bold text kept.
+- You can change how a file is attached from the bar at the top of a video or slides, or from the right-click menu of a file link.
+### Convenience
+- You can search the text of a note with Ctrl+F. Notes opened from the list's search results show where the search term appears.
+- Added "Duplicate" to the note menu and the list menu.
+- You can hide all notes for now and show them again from the tray menu or with a shortcut.
+- Dragging a note from the list onto a folder on the left moves it to that folder.
+- You can sort the list by edited time, created time, or title.
+- Added search to the Edit history window.
+- Added "Find notes" and "New note from clipboard" to the taskbar icon's right-click list (except in the Store version).
+- Added "Check for updates" to Settings > About. The app now also checks for a new version once a day while it is running (except in the Store version).
+- Added "Rate app" to Settings > About (Store version only).
+### Data protection
+- The first time the app runs after an update, a copy of your note data is saved and checked against the original before the update is applied.
+- Automatic backups now include the video and slide files in your notes.
+### Interface
+- Notes folded into icons now look like a sheet of notepaper.
+- Reduced the installed size from 180 MB to 126 MB.
+- Mention alerts stay on the screen until you close them.
+- Hovering over the user icon in the title bar shows your name and whether you are online.
+- Made the transparency slider in the note menu narrower.
+- Pressing Esc in the main window's search box clears the search term.
+- In the grid view, the arrow keys move to the note above, below, left, or right.
+- For text you can select with the mouse, such as addresses, "Copy" in the right-click menu copies all of it when nothing is selected.
+- Corrected typos and made the wording more consistent.
+### Fixes
+- Fixed alerts not appearing for people who were mentioned, or mentioned again, in a note.
+- Fixed alerts showing "(empty note)" instead of the title for notes whose first line is blank.
+- Fixed Settings and Edit history being impossible to open when the main window is narrow.
+- Fixed drop-down lists flickering and showing what is behind them while opening.
+- Fixed the wrong menu opening when you pressed the Menu key in a note or right-clicked a preview, a number box, or a scroll bar.
+- Fixed the outer menu staying open after an item in a submenu was chosen.
+- Fixed widgets changing size only after the mouse stopped while dragging to resize them.
+- Fixed changes to how a file is attached not being saved for files dropped from File Explorer.
+- Fixed the selected entry being cleared when the Edit history list was refreshed.
+- Fixed a blue outline appearing around the user icon in the title bar.
+
 ## 1.2.0
 ### Languages
 - Added Simplified Chinese, Traditional Chinese, and Spanish.

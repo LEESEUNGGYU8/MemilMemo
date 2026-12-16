@@ -18,7 +18,7 @@ from __future__ import annotations
 import itertools
 
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QPainter, QPen
+from PySide6.QtGui import QPainter
 
 from . import draw
 from .base import (E_CLOSED, E_INVALID, E_LIMIT, E_NOT_ALLOWED, Hit, WidgetKind, as_bool,

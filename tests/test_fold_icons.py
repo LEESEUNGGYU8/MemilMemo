@@ -440,3 +440,15 @@ def test_settings_fold_style_round_trip(tmp_path):
     assert AppSettings.load(path).fold_style == "icon"
     path.write_text('{"fold_style": "모름"}', encoding="utf-8")
     assert AppSettings.load(path).fold_style == "slip"
+
+
+def test_the_site_scene_draws_the_same_note_icon():
+    """소개 사이트의 장면은 앱의 메모 아이콘과 같은 모양이다(noteGlyph)."""
+    from pathlib import Path
+    js = (Path(__file__).parents[1] / "docs/assets/scene.js").read_text(encoding="utf-8")
+    body = nf.note_glyph_rect(QRectF(0, 0, 48, 48)).adjusted(0.5, 0.5, -0.5, -0.5)
+    want = (f"const x0 = {body.left():.2f}, y0 = {body.top():.2f}, w = {body.width():.2f}, "
+            f"x1 = x0 + w, y1 = y0 + w, r = {body.width() * 0.055:.1f}, c = {body.width() * nf._CURL:.2f}")
+    assert want in js
+    cell = nf.note_glyph_rect(nf.icon_glyph_rect(QRectF(0, 0, 76, 100)))
+    assert f"x: fx + {cell.left():.2f}, y: {cell.top():.2f}, w: {cell.width():.2f}" in js

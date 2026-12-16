@@ -6,7 +6,8 @@
 
    차례: PC 두 대가 같은 메모를 함께 쓰는 모습(고친 글과 새 메모가 내부망으로 건너간다),
    그 뒤로 한 PC 의 바탕화면에서 할 일 체크, 쪽지로 접기, 가장자리에 붙이기, 아이콘으로
-   접기, 끌어서 고르기, 폴더에 넣기, 다시 펴기.
+   접기, 끌어서 고르기, 폴더에 넣기, 다시 펴기. 끝으로 새 메모를 Excel 창에 붙이고, 끌어서
+   고른 셀 범위를 그 메모에 표로 붙여넣는다.
 
    크기와 색, 접는 차례와 시간은 앱이 그리는 값이다(app/ui/note_fold.py, app/config.py):
    머리 줄 32, 쪽지 184x40, 탭 46x40, 아이콘 칸 76x100(그림 48). 접을 때는 아래 절반을
@@ -92,6 +93,9 @@
   <symbol id="mi-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.5" fill="currentColor"/><circle cx="12" cy="12" r="1.5" fill="currentColor"/><circle cx="19" cy="12" r="1.5" fill="currentColor"/></symbol>
   <symbol id="mi-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="mi-grip" viewBox="0 0 22 22"><path d="M17 13l-4 4M17 8.5 8.5 17M17 4 4 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></symbol>
+  <symbol id="mi-window" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3.5 9.5h17" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="mi-min" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1" fill="none"/></symbol>
+  <symbol id="mi-max" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" stroke="currentColor" stroke-width="1" fill="none"/></symbol>
   <symbol id="mi-check" viewBox="0 0 12 12"><path d="M2.4 6.3l2.4 2.4 4.8-5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
 </svg>`;
   function ensureSprite() {
@@ -104,21 +108,23 @@
   const use = (name) => `<svg aria-hidden="true"><use href="#mi-${name}"/></svg>`;
 
   let uid = 0;
-  // 메모 색의 작은 종이: 위쪽 띠, 글줄 세 가닥, 접어 넣은 모서리(paint_note_glyph).
+  // 메모 색의 접착 메모지: 위쪽 접착 띠, 글줄 세 가닥, 들린 모서리(paint_note_glyph).
   function noteGlyph(color) {
     const id = "ng" + (++uid);
-    const x0 = 3.27, y0 = 0.5, x1 = 44.73, y1 = 47.5, w = x1 - x0, h = y1 - y0, r = 4.97, ear = 11.6;
-    const path = `M${x0 + r} ${y0}H${x1 - ear}L${x1} ${y0 + ear}V${y1 - r}Q${x1} ${y1} ${x1 - r} ${y1}H${x0 + r}Q${x0} ${y1} ${x0} ${y1 - r}V${y0 + r}Q${x0} ${y0} ${x0 + r} ${y0}Z`;
-    const ink = "rgba(0,0,0,.36)", edge = "rgba(0,0,0,.27)";
-    const left = x0 + w * 0.2;
-    const lines = [[0.42, 0.6], [0.58, 0.6], [0.74, 0.38]].map(([f, k]) =>
-      `<path d="M${left} ${y0 + h * f}H${left + w * k}"/>`).join("");
-    return `<svg viewBox="0 0 48 48" aria-hidden="true"><defs><clipPath id="${id}"><path d="${path}"/></clipPath></defs>
-<path d="${path}" fill="${color}"/>
-<g clip-path="url(#${id})"><rect x="${x0}" y="${y0}" width="${w}" height="${h * 0.2}" fill="${shade(color, true, 20)}"/>
-<g stroke="${ink}" stroke-width="2.1" stroke-linecap="round">${lines}</g></g>
-<path d="M${x1 - ear} ${y0}L${x1} ${y0 + ear}H${x1 - ear}Z" fill="${shade(color, false, 34)}"/>
-<path d="M${x1 - ear} ${y0}V${y0 + ear}H${x1}" fill="none" stroke="${edge}"/><path d="${path}" fill="none" stroke="${edge}"/></svg>`;
+    const x0 = 2.18, y0 = 1.46, w = 43.64, x1 = x0 + w, y1 = y0 + w, r = 2.4, c = 11.78, q = c * 0.3;
+    const path = `M${x0 + r} ${y0}H${x1 - r}Q${x1} ${y0} ${x1} ${y0 + r}V${y1 - c}L${x1 - c} ${y1}H${x0 + r}Q${x0} ${y1} ${x0} ${y1 - r}V${y0 + r}Q${x0} ${y0} ${x0 + r} ${y0}Z`;
+    const curl = `M${x1 - c} ${y1}V${y1 - c + q}Q${x1 - c} ${y1 - c} ${x1 - c + q} ${y1 - c}H${x1}Z`;
+    const left = x0 + w * 0.16;
+    const lines = [[0.38, 0.68], [0.56, 0.68], [0.74, 0.36]].map(([f, k]) =>
+      `<path d="M${left} ${y0 + w * f}H${left + w * k}"/>`).join("");
+    const drop = [[1.36, .055], [.91, .07], [.45, .1]].map(([d, a]) =>
+      `<path d="${path}" transform="translate(0 ${d})" fill="rgba(0,0,0,${a})"/>`).join("");
+    return `<svg viewBox="0 0 48 48" aria-hidden="true"><defs><clipPath id="${id}"><path d="${path}"/></clipPath>
+<linearGradient id="${id}c" x1="0" y1="0" x2=".5" y2=".5"><stop offset="0" stop-color="${shade(color, false, 52)}"/><stop offset="1" stop-color="${shade(color, false, 24)}"/></linearGradient></defs>
+${drop}<path d="${path}" fill="${color}"/>
+<g clip-path="url(#${id})"><rect x="${x0}" y="${y0}" width="${w}" height="${w * 0.19}" fill="${shade(color, false, 22)}"/></g>
+<g stroke="rgba(0,0,0,.41)" stroke-width="2.2" stroke-linecap="round">${lines}</g>
+<path d="${curl}" fill="url(#${id}c)"/><path d="${path}" fill="none" stroke="rgba(0,0,0,.26)" stroke-width=".85"/></svg>`;
   }
   // 폴더 색의 폴더(paint_folder_glyph).
   function folderGlyph(color) {
@@ -183,6 +189,99 @@
     m.append(bar, body);
     m.insertAdjacentHTML("beforeend", '<svg class="mm-grip" aria-hidden="true"><use href="#mi-grip"/></svg>');
     return m;
+  }
+  // 메모를 붙이는 프로그램 창: Excel 처럼 생긴 표 창. 로고는 그리지 않는다.
+  // d: {title, tabs: [리본 탭], sheet, rows: [[글, 수, 수]], x, y, cols: [행 머리글, A, B, ...], lines: 보이는 행}
+  const XL = { title: 26, tabs: 20, tools: 25, bar: 20, head: 17, row: 19, foot: 20 };
+  const XL_TOOLS = `<svg viewBox="0 0 232 24" width="232" height="24" aria-hidden="true">
+    <g fill="none" stroke="#6B6B6B" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round">
+    <rect x="8.5" y="5.5" width="10" height="13" rx="1.5"/><path d="M11.5 5.5v-1.5h4v1.5"/>
+    <rect x="30.5" y="6.5" width="46" height="11" rx="2" stroke="#C4C4C4" fill="#FFFFFF"/><path d="M69 10.7l2 2 2-2"/>
+    <path d="M127 7.5h12M127 12h8M127 16.5h12M147 7.5h12M149 12h8M147 16.5h12"/>
+    <rect x="169.5" y="6.5" width="13" height="11"/><path d="M176 6.5v11M169.5 12h13"/></g>
+    <g fill="#444444" font-size="12.5" text-anchor="middle"><text x="89" y="16.5" font-weight="800">B</text>
+    <text x="101" y="16.5" font-style="italic" font-weight="600">I</text><text x="113" y="16" text-decoration="underline" font-weight="600">U</text>
+    <text x="199" y="16.5" font-weight="600">%</text><text x="218" y="16.5" font-weight="700" fill="#1E7145">Σ</text></g></svg>`;
+  function sheetEl(d) {
+    const left = [0];
+    for (const c of d.cols) left.push(left[left.length - 1] + c);
+    const width = left[left.length - 1], letters = "ABCDEF";
+    const win = css(el("div", "pwin xl"), { left: px(d.x), top: px(d.y), width: px(width) });
+    const bar = css(el("div", "xl-title"), { height: px(XL.title) });
+    bar.appendChild(el("b", "", d.title + ".xlsx"));
+    for (const name of ["min", "max", "close"]) bar.insertAdjacentHTML("beforeend", use(name));
+    const tabs = css(el("div", "xl-tabs"), { height: px(XL.tabs) });
+    d.tabs.forEach((t, i) => tabs.appendChild(el("span", i === 1 ? "on" : "", t)));
+    const tools = css(el("div", "xl-tools"), { height: px(XL.tools) });
+    tools.innerHTML = XL_TOOLS;
+    const line = css(el("div", "xl-bar"), { height: px(XL.bar) });
+    const name = el("b", "", "A1"), value = el("span", "", d.rows[0][0]);
+    line.append(name, el("i", "", "fx"), value);
+
+    const grid = css(el("div", "xl-grid"), { height: px(XL.head + XL.row * d.lines) });
+    const put = (cls, text, c, y, h) => {
+      const n = css(el("span", cls, text), { left: px(left[c]), top: px(y), width: px(d.cols[c]), height: px(h) });
+      grid.appendChild(n);
+      return n;
+    };
+    put("hd", "", 0, 0, XL.head);
+    const heads = [], nums = [];
+    for (let c = 1; c < d.cols.length; c++) heads.push(put("hd", letters[c - 1], c, 0, XL.head));
+    for (let r = 0; r < d.lines; r++) {
+      const y = XL.head + r * XL.row;
+      nums.push(put("hd", String(r + 1), 0, y, XL.row));
+      for (let c = 1; c < d.cols.length; c++) {
+        const text = (d.rows[r] || [])[c - 1] || "";
+        put(r ? (c > 1 ? "num" : "") : "top", text, c, y, XL.row);
+      }
+    }
+    const sel = el("div", "xl-sel");
+    sel.innerHTML = '<svg aria-hidden="true"><rect x="1" y="1" width="100%" height="100%"/></svg>';
+    grid.appendChild(sel);
+    const foot = css(el("div", "xl-foot"), { height: px(XL.foot) });
+    foot.append(el("b", "", d.sheet), el("span", "", "+"));
+    const near = el("div", "pwin-near");
+    win.append(bar, tabs, tools, line, grid, foot, near);
+
+    const top = XL.title + XL.tabs + XL.tools + XL.bar + XL.head;
+    const api = {
+      win, near, width, height: top + XL.row * d.lines + XL.foot,
+      // 셀 한가운데(창 안의 좌표). 열과 행은 0 부터.
+      cell: (r, c) => ({ x: left[c + 1] + d.cols[c + 1] / 2, y: top + r * XL.row + XL.row / 2 }),
+      // 창 안의 좌표에 있는 셀.
+      hit: (x, y) => ({
+        r: Math.max(0, Math.min(d.lines - 1, Math.floor((y - top) / XL.row))),
+        c: Math.max(0, left.slice(2).filter((v) => v <= x).length),
+      }),
+      // A1 부터 (r, c) 까지 고른다. 끄는 동안에는 이름 상자에 크기가 보인다.
+      select(r, c, dragging) {
+        css(sel, { width: px(left[c + 2] - left[1] + 1), height: px((r + 1) * XL.row + 1), left: px(left[1] - 1), top: px(XL.head - 1) });
+        sel.classList.toggle("many", r + c > 0);
+        heads.forEach((n, k) => n.classList.toggle("on", k <= c));
+        nums.forEach((n, k) => n.classList.toggle("on", k <= r));
+        name.textContent = dragging && r + c ? `${r + 1}R x ${c + 1}C` : "A1";
+      },
+      copied: () => sel.classList.add("ants"),
+    };
+    api.select(0, 0);
+    return api;
+  }
+  // 붙여넣은 셀 범위: 앱의 표처럼 선만 긋고 머리 행은 굵게 가운데에 둔다.
+  function tableEl(rows) {
+    const t = el("table", "mm-table");
+    rows.forEach((row, i) => {
+      const tr = el("tr");
+      for (const text of row) tr.appendChild(el(i ? "td" : "th", "", text));
+      t.appendChild(tr);
+    });
+    return t;
+  }
+  // 붙은 창의 이름을 머리 줄 왼쪽에 단다(앱의 창 표시).
+  function setAttached(memo, name) {
+    const lock = memo.querySelector(".mm-lock");
+    lock.innerHTML = use("window");
+    lock.append(name);
+    lock.classList.add("win");
   }
   const setLock = (memo, text) => { memo.querySelector(".mm-lock").textContent = text || ""; };
   function slipEl(d) {
@@ -308,10 +407,11 @@
       async (d) => {
         const fw = kind === "icon" ? CELL.w : kind === "tab" ? TAB.w : SLIP.w;
         const fx = right ? W - fw : 0;
-        const to = kind === "icon" ? { x: fx + 16.77, y: 2, w: 42.46, h: 48, r: "5px" }
+        const to = kind === "icon" ? { x: fx + 15.68, y: 2.96, w: 44.64, h: 44.64, r: "3px" }
           : kind === "tab" ? { x: fx, y: 0, w: TAB.w, h: TAB.h, r: right ? "10px 0 0 10px" : "0 10px 10px 0" }
             : { x: fx, y: 0, w: SLIP.w, h: SLIP.h, r: "10px" };
-        const ear = kind === "slip" ? 13 : 0;
+        const ear = kind === "slip" ? 13 : 0, curl = kind === "icon" ? 12 : 0;
+        const cut = (a, b) => `polygon(0 0, calc(100% - ${a}px) 0, 100% ${a}px, 100% calc(100% - ${b}px), calc(100% - ${b}px) 100%, 0 100%)`;
         const box = css(el("div", "fold-settle"), { background: color });
         const kept = copy(keepX, 0);
         if (right) css(kept, { left: "auto", right: "0" });
@@ -330,9 +430,9 @@
         await anim(box, [
           { left: px(keepX), top: "0px", width: px(keepW), height: px(hh),
             borderRadius: right ? "0 12px 0 0" : "12px 0 0 0",
-            clipPath: "polygon(0 0, calc(100% - 0px) 0, 100% 0px, 100% 100%, 0 100%)" },
+            clipPath: cut(0, 0) },
           { left: px(to.x), top: px(to.y), width: px(to.w), height: px(to.h), borderRadius: to.r,
-            clipPath: `polygon(0 0, calc(100% - ${ear}px) 0, 100% ${ear}px, 100% 100%, 0 100%)` },
+            clipPath: cut(ear, curl) },
         ], run(d));
         box.remove(); shown.remove();
       },
@@ -368,7 +468,8 @@
   // ── 흉내 내는 마우스 ──
   function cursor(layer, x, y) {
     const c = el("div", "cur");
-    c.innerHTML = '<svg viewBox="0 0 20 28" aria-hidden="true"><path d="M2 2v20.5l5.3-4.7 3.5 8.2 3.1-1.3-3.5-8H18z" fill="#FFFFFF" stroke="#111111" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+    c.innerHTML = '<svg viewBox="0 0 20 28" aria-hidden="true"><path d="M2 2v20.5l5.3-4.7 3.5 8.2 3.1-1.3-3.5-8H18z" fill="#FFFFFF" stroke="#111111" stroke-width="1.4" stroke-linejoin="round"/></svg>'
+      + '<svg class="plus" viewBox="0 0 20 20" aria-hidden="true"><path d="M7.5 2h5v5.5H18v5h-5.5V18h-5v-5.5H2v-5h5.5z" fill="#FFFFFF" stroke="#111111" stroke-width="1.4" stroke-linejoin="round"/></svg>';
     layer.appendChild(c);
     const at = { x, y };
     const put = () => { c.style.transform = `translate(${at.x - 2}px, ${at.y - 2}px)`; };
@@ -391,6 +492,8 @@
           requestAnimationFrame(step);
         });
       },
+      // 표의 셀 위에서는 화살표 대신 십자다.
+      cell(on) { c.classList.toggle("cell", on); },
       down() { c.classList.add("down"); },
       up() { c.classList.remove("down"); },
       async click() { c.classList.add("down"); await sleep(110); c.classList.remove("down"); await sleep(60); },
@@ -430,13 +533,15 @@
       return { narrow: true, W: 400, H: 440, gx: 6, gy: 10, pcW: 400, pcH: 206, strip: 28,
         split: [150, 10], rest: [112, 150], prest: [112, 60], pblank: [116, 150],
         todo: [170, 16], todoW: 220, todoLines: 3, lunch: [154, 240], lunchW: 240,
-        tabY: 40, mq: [166, 316, 20, 120], blank: [262, 348] };
+        tabY: 40, mq: [166, 316, 20, 120], blank: [262, 348],
+        xl: { x: 5, y: 172, cols: [18, 78, 44, 66], lines: 6 }, menu2: [226, 62], note: [214, 54, 182], xlEnd: [5, 118] };
     }
     return { narrow: false, W: 660, H: 440, gx: 4, gy: 12, pcW: 326, pcH: 400, strip: 40,
       split: [80, 10], rest: [250, 306], prest: [262, 318], pblank: [40, 300],
       menuAt: [116, 228], blankMe: [42, 356],
       todo: [228, 34], todoW: 228, todoLines: 4, lunch: [404, 250], lunchW: 240,
-      tabY: 58, mq: [180, 320, 24, 124], blank: [300, 396] };
+      tabY: 58, mq: [180, 320, 24, 124], blank: [300, 396],
+      xl: { x: 168, y: 40, cols: [22, 80, 44, 62, 46], lines: 7 }, menu2: [470, 236], note: [430, 222, 226], xlEnd: [116, 142] };
   }
 
   function build(host) {
@@ -525,6 +630,20 @@
     // ── 함께 쓰기 ──
     // 다른 PC 에서 메모를 고친다. 고치는 동안 내 PC 의 같은 메모에 편집 중 표시가 붙고,
     // 고치기를 마치면 글이 건너온다.
+    // 바탕화면 우클릭 메뉴의 '새 메모 추가'.
+    const newNote = async ([x, y], ms) => {
+      await go(cur.to(x, y, ms));
+      await go(cur.click());
+      const menu = css(el("div", "sc-menu"), { left: px(x + 3), top: px(y + 3) });
+      menu.append(el("div", "", tx.newNote), el("div", "", tx.newFolder));
+      layer.appendChild(menu);
+      anim(menu, [{ opacity: 0 }, { opacity: 1 }], { duration: 110 });
+      const first = at(menu.firstChild, layer, 0.3);
+      await go(cur.to(first.x, first.y, 240));
+      menu.firstChild.classList.add("hot");
+      await go(cur.click());
+      menu.remove();
+    };
     let p = at(s.peerLunch.querySelector(".mm-text"), s.peer.layer, 0.96);
     await go(pcur.to(p.x, p.y, 520));
     await go(pcur.click());
@@ -551,17 +670,7 @@
 
     if (!L.narrow) {
       // 내 PC 에서 새 메모를 만든다(바탕화면 우클릭 메뉴). 다 쓰면 다른 PC 에도 생긴다.
-      await go(cur.to(L.menuAt[0], L.menuAt[1], 420));
-      await go(cur.click());
-      const menu = css(el("div", "sc-menu"), { left: px(L.menuAt[0] + 3), top: px(L.menuAt[1] + 3) });
-      menu.append(el("div", "", tx.newNote), el("div", "", tx.newFolder));
-      layer.appendChild(menu);
-      anim(menu, [{ opacity: 0 }, { opacity: 1 }], { duration: 110 });
-      p = at(menu.firstChild, layer, 0.3);
-      await go(cur.to(p.x, p.y, 240));
-      menu.firstChild.classList.add("hot");
-      await go(cur.click());
-      menu.remove();
+      await newNote(L.menuAt, 420);
       const y = todoTop(s.lunch), parts = Array.from(s.todo.querySelector(".mm-body").children);
       for (const n of parts) n.style.display = "none";
       s.todo.style.top = px(y);
@@ -704,8 +813,89 @@
     tab.style.transition = "none";
     css(s.todo, { left: px(L.W - L.todoW), top: px(L.tabY) });
     await go(unfoldFrom(tab, s.todo, { anchor: "right" }));
-    await go(cur.to(L.W - L.todoW - 60, L.tabY + 150, 500));
-    await go(sleep(900));
+    await go(sleep(360));
+    const shut = s.todo.querySelector('[data-act="close"]');
+    p = at(shut, layer);
+    await go(cur.to(p.x, p.y, 420));
+    shut.classList.add("hot");
+    await go(sleep(260));
+    await go(cur.click());
+    await go(fade(s.todo, false));
+
+    // 8. 프로그램 창에 붙이기: 새 메모를 만들어 Excel 창의 옆면에 대면 창에 파란 테두리가
+    //    생기고, 놓으면 붙는다.
+    ctx.step(8);
+    const X = L.xl, book = sheetEl(Object.assign({}, tx.app, X)), win = book.win, near = book.near;
+    layer.appendChild(win);
+    await go(anim(win, [{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "none" }],
+      { duration: 180, easing: "ease-out" }));
+    await newNote(L.menu2, 460);
+    const memo = memoEl({ color: YELLOW, x: L.note[0], y: L.note[1], w: L.note[2] });
+    memo.classList.add("blank");
+    memo.classList.toggle("tight", L.narrow);
+    layer.appendChild(memo);
+    await go(fade(memo, true));
+    await go(sleep(160));
+    const snapX = X.x + book.width, snapY = X.y;
+    await go(cur.to(memo.offsetLeft + (L.narrow ? 20 : 34), memo.offsetTop + 16, 360));
+    cur.down();
+    const nx = memo.offsetLeft - cur.x, ny = memo.offsetTop - cur.y;
+    await go(cur.to(snapX + 7 - nx, snapY + 5 - ny, 780, (x, y) => {
+      css(memo, { left: px(x + nx), top: px(y + ny) });
+      near.classList.toggle("on", Math.abs(x + nx - snapX) < 24 && Math.abs(y + ny - snapY) < 90);
+    }));
+    await go(sleep(220));
+    cur.up();
+    near.classList.remove("on");
+    setAttached(memo, L.narrow ? "" : tx.app.title);     // 좁으면 앱처럼 그림만 남긴다
+    await go(slide(memo, snapX, snapY, 120));
+    await go(sleep(620));
+
+    // 9. 셀 범위 붙여넣기: 창의 셀을 끌어 고르고 복사해, 붙은 메모에 표로 붙여넣는다.
+    ctx.step(9);
+    const key = async (text) => {
+      const k = css(el("div", "sc-key", text), { left: px(cur.x + 16), top: px(cur.y + 20) });
+      layer.appendChild(k);
+      anim(k, [{ opacity: 0, transform: "translateY(5px)" }, { opacity: 1, transform: "none" }], { duration: 130 });
+      await go(sleep(430));
+      anim(k, [{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: "forwards" }).then(() => k.remove());
+    };
+    const from = book.cell(0, 0), to = book.cell(3, 2);
+    await go(cur.to(X.x + from.x, X.y + from.y, 520, (x, y) => {
+      cur.cell(y > X.y + from.y - XL.row / 2 && x < snapX);
+    }));
+    cur.down();
+    await go(sleep(120));
+    await go(cur.to(X.x + to.x, X.y + to.y, 760, (x, y) => {
+      const h = book.hit(x - X.x, y - X.y);
+      book.select(h.r, h.c, true);
+    }));
+    cur.up();
+    book.select(3, 2);
+    await go(sleep(160));
+    book.copied();
+    await key("Ctrl+C");
+    const body = memo.querySelector(".mm-body");
+    await go(cur.to(memo.offsetLeft + 60, memo.offsetTop + 58, 460, (x) => cur.cell(x < snapX)));
+    await go(cur.click());
+    body.appendChild(el("i", "mm-caret"));
+    await key("Ctrl+V");
+    body.textContent = "";
+    const table = tableEl(tx.app.rows.slice(0, 4));
+    body.appendChild(table);
+    await go(arrive(table));
+    await go(sleep(120));
+
+    // 창의 제목 줄을 끌면 붙은 메모가 따라온다.
+    await go(cur.to(X.x + 60, X.y + 13, 460));
+    cur.down();
+    const gx = X.x - cur.x, gy = X.y - cur.y;
+    await go(cur.to(L.xlEnd[0] - gx, L.xlEnd[1] - gy, 820, (x, y) => {
+      css(win, { left: px(x + gx), top: px(y + gy) });
+      css(memo, { left: px(x + gx + book.width), top: px(y + gy) });
+    }));
+    cur.up();
+    await go(sleep(1000));
     await go(anim(s.f.stage, [{ opacity: 1 }, { opacity: 0 }], { duration: 320, fill: "forwards" }));
     s.f.off();
   }

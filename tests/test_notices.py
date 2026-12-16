@@ -308,7 +308,7 @@ def test_someone_elses_notice_is_read_only_and_says_who_may_edit(ui):
     assert win._cards_layout.itemAt(0).widget() is win._cards["rule"]   # 맨 위
     sticky._request_edit()
     assert ("lock", "rule") not in client.sent
-    assert sticky._lock_label.text() == "지우님만 수정할 수 있습니다"
+    assert sticky._lock_label.text() == "지우님만 수정할 수 있습니다."
     win._stickies["plain"]._request_edit()
     assert ("lock", "plain") in client.sent
 
@@ -378,5 +378,5 @@ def test_mentions_show_a_toast_now_and_from_the_welcome(ui, monkeypatch):
     monkeypatch.setattr(win._toasts, "show_actions",
                         lambda title, sub, actions, **kw: shown.append((title, sub)) or None)
     client._dispatch("mentioned", {"note_id": "rule", "by": GUEST, "at": 5})
-    assert shown == [("rule 메모", "지우님이 불렀습니다")]
+    assert shown == [("rule 메모", "지우님이 불렀습니다.")]
     assert toasts is not None

@@ -1,4 +1,4 @@
-"""어디서나 쓰는 단축키: 새 메모, 메모 찾기, 클립보드로 새 메모.
+"""어디서나 쓰는 단축키: 새 메모, 메모 찾기, 클립보드로 새 메모, 모든 메모 잠시 숨기기.
 
 일마다 키보드 조합 하나와 마우스 단추 하나를 걸 수 있다.
 
@@ -25,13 +25,15 @@ from typing import Callable
 ACT_NEW_NOTE = "new_note"
 ACT_FIND = "find"
 ACT_CLIP_NOTE = "clip_note"
-ACTIONS = (ACT_NEW_NOTE, ACT_FIND, ACT_CLIP_NOTE)
+ACT_HIDE_NOTES = "hide_notes"
+ACTIONS = (ACT_NEW_NOTE, ACT_FIND, ACT_CLIP_NOTE, ACT_HIDE_NOTES)
 
 # 처음 깔았을 때. 마우스 단추는 비워 둔다(다른 프로그램의 뒤로 가기를 막지 않게).
 DEFAULTS: dict[str, dict[str, str]] = {
     ACT_NEW_NOTE: {"key": "Ctrl+Alt+N", "mouse": ""},
     ACT_FIND: {"key": "Ctrl+Alt+F", "mouse": ""},
     ACT_CLIP_NOTE: {"key": "", "mouse": ""},
+    ACT_HIDE_NOTES: {"key": "", "mouse": ""},
 }
 
 MODS = ("Ctrl", "Alt", "Shift", "Win")

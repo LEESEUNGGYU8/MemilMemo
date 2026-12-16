@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>메밀메모 | 사무실 PC끼리 같이 쓰는 무료 스티커 메모</title>
-<meta name="description" content="사무실 PC끼리 같이 쓰는 무료 스티커 메모입니다. 외부 인터넷 접속 없이 내부망 안에서만 동기화되어, 인터넷이 막힌 폐쇄망에서도 쓸 수 있습니다.">
+<meta name="description" content="사무실 PC끼리 같이 쓰는 무료 스티커 메모입니다. 외부 인터넷 접속 없이 내부망 안에서만 동기화되어, 인터넷이 막힌 폐쇄망에서도 사용할 수 있습니다.">
 <meta name="theme-color" content="#FFF8DC">
 <meta name="google-site-verification" content="l0aMd5jqvin9f8QsICinouMM4RrCs_fB3JiMvGCVoYY">
 <meta property="og:type" content="website">
 <meta property="og:title" content="메밀메모">
-<meta property="og:description" content="사무실 PC끼리 같이 쓰는 무료 스티커 메모입니다. 외부 인터넷 접속 없이 내부망 안에서만 동기화되어, 인터넷이 막힌 폐쇄망에서도 쓸 수 있습니다.">
-<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/hero.png?v=1.2.0">
+<meta property="og:description" content="사무실 PC끼리 같이 쓰는 무료 스티커 메모입니다. 외부 인터넷 접속 없이 내부망 안에서만 동기화되어, 인터넷이 막힌 폐쇄망에서도 사용할 수 있습니다.">
+<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/hero.png?v=1.3.0">
 <meta property="og:url" content="https://leeseunggyu8.github.io/MemilMemo/">
 <meta property="og:locale" content="ko_KR">
 <meta property="og:site_name" content="메밀메모">
@@ -28,7 +28,7 @@
 <link rel="icon" type="image/png" href="images/icon-64.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <!-- 모양은 모든 언어 페이지가 함께 쓰는 assets/site.css 에 있다. -->
-<link rel="stylesheet" href="assets/site.css">
+<link rel="stylesheet" href="assets/site.css?v=1.3.0">
 <script>document.documentElement.classList.add("js");</script>
 <!-- 검색 엔진이 읽는 앱 정보(schema.org). 그림 주소의 ?v= 는 위의 og:image 와 같이 바꾼다. -->
 <script type="application/ld+json">
@@ -42,14 +42,14 @@
     "荞麦便签",
     "蕎麥便利貼"
   ],
-  "description": "사무실 PC끼리 같이 쓰는 무료 스티커 메모입니다. 외부 인터넷 접속 없이 내부망 안에서만 동기화되어, 인터넷이 막힌 폐쇄망에서도 쓸 수 있습니다.",
+  "description": "사무실 PC끼리 같이 쓰는 무료 스티커 메모입니다. 외부 인터넷 접속 없이 내부망 안에서만 동기화되어, 인터넷이 막힌 폐쇄망에서도 사용할 수 있습니다.",
   "keywords": "스티커 메모, 포스트잇, 바탕화면 메모, 메모 공유, 내부망, 폐쇄망, 무료",
   "url": "https://leeseunggyu8.github.io/MemilMemo/",
   "inLanguage": "ko",
   "applicationCategory": "BusinessApplication",
   "operatingSystem": "Windows 10, Windows 11",
   "image": "https://leeseunggyu8.github.io/MemilMemo/images/icon.png",
-  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/hero.png?v=1.2.0",
+  "screenshot": "https://leeseunggyu8.github.io/MemilMemo/images/hero.png?v=1.3.0",
   "downloadUrl": "https://github.com/LEESEUNGGYU8/MemilMemo/releases/latest/download/MemilMemo-Setup.exe",
   "installUrl": "https://apps.microsoft.com/detail/9MVF2H21PKRJ",
   "offers": {
@@ -89,7 +89,7 @@
       <nav aria-label="바로 가기">
         <a href="#features">기능</a>
         <a href="#faq">질문</a>
-        <a href="guide.html">쓰는 법</a>
+        <a href="guide.html">사용법</a>
         <a href="https://github.com/LEESEUNGGYU8/MemilMemo">GitHub</a>
       </nav>
       <nav class="langs" aria-label="언어">
@@ -113,25 +113,27 @@
               최신 버전 내려받기
             </a>
             <!-- Microsoft 가 주는 배지 그림 그대로다(색과 비율을 바꾸지 않는다). -->
-            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?referrer=appbadge&amp;mode=full">
+            <a class="store" href="https://apps.microsoft.com/detail/9MVF2H21PKRJ?cid=site-ko&amp;referrer=appbadge&amp;mode=full">
               <img src="https://get.microsoft.com/images/ko%20dark.svg" width="161" height="44" alt="Microsoft Store에서 받기">
             </a>
           </div>
         </div>
         <div class="vis">
           <!-- 움직이는 장면은 assets/scene.js 가 여기에 그린다. 장면 안의 글은 이 파일 맨 아래에 있다. -->
-          <figure class="shot" id="scene" role="img" aria-label="PC 두 대가 같은 메모를 함께 쓰고, 바탕화면에서 메모를 쪽지와 아이콘으로 접어 화면 끝에 붙이거나 폴더에 넣는 모습">
-            <noscript><img src="images/hero.png?v=1.2.0" width="1600" height="790" alt="바탕화면에 붙은 메모들과 메인 창"></noscript>
+          <figure class="shot" id="scene" role="img" aria-label="PC 두 대가 같은 메모를 함께 사용하고, 바탕화면에서 메모를 쪽지와 아이콘으로 접어 화면 끝에 붙이거나 폴더로 옮기고, Excel 창에 붙인 새 메모에 셀 범위를 표로 붙여넣는 모습">
+            <noscript><img src="images/hero.png?v=1.3.0" width="1600" height="790" alt="바탕화면에 붙은 메모들과 메인 창"></noscript>
           </figure>
           <ol class="trail" id="trail" aria-hidden="true">
-            <li>함께 쓰기</li>
+            <li>함께 사용</li>
             <li>할 일 체크</li>
             <li>쪽지로 접기</li>
             <li>가장자리에 붙이기</li>
             <li>아이콘으로 접기</li>
-            <li>끌어서 고르기</li>
-            <li>폴더에 넣기</li>
+            <li>끌어서 선택</li>
+            <li>폴더로 이동</li>
             <li>다시 펴기</li>
+            <li>창에 붙이기</li>
+            <li>Excel 셀 붙여넣기</li>
           </ol>
         </div>
       </div>
@@ -155,19 +157,18 @@
             <svg class="memo-grip" aria-hidden="true"><use href="#i-grip"/></svg>
           </li>
         </ol>
-        <p class="note reveal"><span class="note-face"><svg aria-hidden="true"><use href="#i-info"/></svg><span>Windows가 "PC 보호" 창을 띄우면 <b class="nb">추가 정보 → 실행</b>을 누릅니다.</span></span></p>
+        <p class="note reveal"><span class="note-face"><svg aria-hidden="true"><use href="#i-info"/></svg><span>Windows의 'PC 보호' 창이 표시되면 <b class="nb">'추가 정보'와 '실행'</b>을 차례로 누르세요.</span></span></p>
       </section>
 
       <section aria-labelledby="features" id="features-section">
         <h2 id="features" class="reveal">주요 기능</h2>
-        <p class="intro reveal"><span>포스트잇처럼 바탕화면에 붙여 쓰는 무료 스티커 메모입니다.</span> <span>인터넷이 막힌 폐쇄망 사무실에서도 내부망의 PC끼리 함께 씁니다. <a href="guide.html">쓰는 법 보기</a></span></p>
 
         <div class="feature reveal">
           <div class="text">
             <h3>메모 이력 실시간 확인 및 복원</h3>
             <p>편집 중인 사용자를 표시하고, 수정 이력에서 원하는 시점으로 복원합니다.</p>
           </div>
-          <figure class="shot"><img src="images/together.png?v=1.2.0" width="1700" height="700" loading="lazy" alt="참가자 창, 수정 이력 창, 다른 사람이 편집 중인 메모"></figure>
+          <figure class="shot"><img src="images/together.png?v=1.3.0" width="1700" height="700" loading="lazy" alt="참가자 창, 수정 이력 창, 다른 사람이 편집 중인 메모"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -175,7 +176,7 @@
             <h3>공지와 읽음 확인, @이름 알림</h3>
             <p>원하는 메모를 공지로 지정해 열람 여부를 확인하고, 참여자를 멘션할 수 있습니다.</p>
           </div>
-          <figure class="shot"><img src="images/notice.png?v=1.2.0" width="1272" height="704" loading="lazy" alt="목록 맨 위에 고정된 공지, 읽은 사람 목록, @이름 알림"></figure>
+          <figure class="shot"><img src="images/notice.png?v=1.3.0" width="1272" height="704" loading="lazy" alt="목록 맨 위에 고정된 공지, 읽은 사람 목록, @이름 알림"></figure>
         </div>
 
         <div class="feature reveal">
@@ -183,7 +184,7 @@
             <h3>메모 알림과 체크 해제 예약</h3>
             <p>메모에 알림을 설정하여, 정해진 시간과 주기에 원하는 사람에게 리마인드가 가능합니다.</p>
           </div>
-          <figure class="shot"><img src="images/reminders.png?v=1.2.0" width="1440" height="647" loading="lazy" alt="메모의 알림 창, 화면 구석에 뜬 알림, 종 표시가 붙은 메모"></figure>
+          <figure class="shot"><img src="images/reminders.png?v=1.3.0" width="1440" height="647" loading="lazy" alt="메모의 알림 창, 화면 구석에 표시된 알림, 종 표시가 붙은 메모"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -191,23 +192,39 @@
             <h3>할 일 목록과 서식</h3>
             <p>체크박스, 글머리 기호, 글자 색, 형광펜, 이미지, 표를 지원합니다.</p>
           </div>
-          <figure class="shot"><img src="images/editing.png?v=1.2.0" width="1480" height="680" loading="lazy" alt="편집 중인 메모, 서식 메뉴, 이미지 뷰어"></figure>
+          <figure class="shot"><img src="images/editing.png?v=1.3.0" width="1480" height="680" loading="lazy" alt="편집 중인 메모, 서식 메뉴, 이미지 뷰어"></figure>
         </div>
 
         <div class="feature reveal">
           <div class="text">
+            <h3>Excel 셀을 표로 추가</h3>
+            <p>셀 범위를 복사해 메모에 붙여넣으면 병합과 정렬, <span class="k">굵은 글씨까지</span> 유지됩니다.</p>
+          </div>
+          <figure class="shot"><img src="images/sheet.png?v=1.3.0" width="1050" height="513" loading="lazy" alt="셀 범위를 선택한 Excel 창과 그 범위가 표로 추가된 메모"></figure>
+        </div>
+
+        <div class="feature flip reveal">
+          <div class="text">
             <h3>메모 안의 위젯</h3>
             <p>다양한 위젯을 메모 안에 생성해 함께 사용할 수 있습니다.</p>
           </div>
-          <figure class="shot"><img src="images/widgets.png?v=1.2.0" width="1244" height="630" loading="lazy" alt="투표, 달력, 그래프 위젯이 든 메모"></figure>
+          <figure class="shot"><img src="images/widgets.png?v=1.3.0" width="1244" height="630" loading="lazy" alt="투표, 달력, 그래프 위젯이 있는 메모"></figure>
+        </div>
+
+        <div class="feature reveal">
+          <div class="text">
+            <h3>동영상과 슬라이드</h3>
+            <p>동영상은 메모 안에서 재생하고, PowerPoint와 PDF는 <span class="k">한 쪽씩</span> 넘겨 확인합니다. PowerPoint 파일은 PowerPoint가 설치된 PC에서 추가할 수 있습니다.</p>
+          </div>
+          <figure class="shot"><img src="images/media.png?v=1.3.0" width="1104" height="564" loading="lazy" alt="동영상이 있는 메모와 슬라이드가 있는 메모"></figure>
         </div>
 
         <div class="feature flip reveal">
           <div class="text">
             <h3>파일과 폴더 바로 가기 링크</h3>
-            <p>공유 폴더의 파일과 폴더를 링크로 넣고, 종류별 아이콘으로 구분합니다.</p>
+            <p>공유 폴더의 파일과 폴더를 링크로 추가하고, 종류별 아이콘으로 구분합니다.</p>
           </div>
-          <figure class="shot"><img src="images/links.png?v=1.2.0" width="1120" height="470" loading="lazy" alt="종류별 아이콘이 붙은 링크가 든 메모와 링크 창"></figure>
+          <figure class="shot"><img src="images/links.png?v=1.3.0" width="1120" height="470" loading="lazy" alt="종류별 아이콘이 붙은 링크가 있는 메모와 링크 창"></figure>
         </div>
 
         <div class="feature reveal">
@@ -215,7 +232,7 @@
             <h3>메모 접기 및 화면 가장자리 고정</h3>
             <p>쪽지나 아이콘으로 접고, 화면 끝으로 끌어 탭으로 고정합니다. 펴면 원래 자리로 돌아옵니다.</p>
           </div>
-          <figure class="shot"><img src="images/fold.gif?v=1.2.0" width="560" height="380" loading="lazy" alt="메모가 쪽지로 접히고 화면 가장자리에 탭으로 붙는 모습"></figure>
+          <figure class="shot"><img src="images/fold.gif?v=1.3.0" width="560" height="380" loading="lazy" alt="메모가 쪽지로 접히고 화면 가장자리에 탭으로 붙는 모습"></figure>
         </div>
 
         <div class="feature flip reveal">
@@ -223,18 +240,18 @@
             <h3>바탕화면 아이콘으로 접기</h3>
             <p>메모와 폴더를 아이콘으로 접으면 바탕화면의 다른 아이콘과 같은 크기, 같은 간격으로 정렬됩니다.</p>
           </div>
-          <figure class="shot"><img src="images/desktop-icons.png?v=1.2.0" width="1328" height="656" loading="lazy" alt="내 PC, 휴지통, 네트워크 아이콘 옆에 같은 크기로 놓인 메모 아이콘과 폴더 아이콘, 그 옆에 펼쳐 둔 메모"></figure>
+          <figure class="shot"><img src="images/desktop-icons.png?v=1.3.0" width="1328" height="656" loading="lazy" alt="내 PC, 휴지통, 네트워크 아이콘 옆에 같은 크기로 놓인 메모 아이콘과 폴더 아이콘, 그 옆에 펼친 메모"></figure>
         </div>
 
         <dl class="more">
-          <div class="reveal"><dt>폴더, 태그, 찾기</dt><dd>메모를 폴더와 #태그로 나누고, 찾기 창에서 바로 찾습니다.</dd></div>
+          <div class="reveal"><dt>폴더, 태그, 검색</dt><dd>메모를 폴더와 #태그로 분류하고, 검색으로 바로 찾습니다.</dd></div>
           <div class="reveal" style="--d:.05s"><dt>나만 보기</dt><dd>메모와 폴더를 본인에게만 표시합니다.</dd></div>
           <div class="reveal" style="--d:.1s"><dt>목록 보기 방식</dt><dd>리스트와 그리드, 세 가지 크기 중에서 선택합니다.</dd></div>
-          <div class="reveal"><dt>혼자 쓰기</dt><dd>공유 없이 이 PC에서만 씁니다. 나중에 공유를 시작할 수 있습니다.</dd></div>
+          <div class="reveal"><dt>혼자 사용</dt><dd>공유 없이 이 PC에서만 사용합니다. 나중에 공유를 시작할 수 있습니다.</dd></div>
           <div class="reveal" style="--d:.05s"><dt>새 메모 바로 가기</dt><dd>바탕화면 우클릭 메뉴, 작업 표시줄, 단축키로 만들고, 클립보드의 글과 그림으로도 만듭니다.</dd></div>
-          <div class="reveal" style="--d:.1s"><dt>계산과 합계</dt><dd>'='로 끝나는 줄에 계산 결과를 넣고, 고른 숫자의 합계와 평균을 보여 줍니다.</dd></div>
+          <div class="reveal" style="--d:.1s"><dt>계산과 합계</dt><dd>'='로 끝나는 줄에 계산 결과를 추가하고, 선택한 숫자의 합계와 평균을 표시합니다.</dd></div>
           <div class="reveal"><dt>인쇄와 PDF</dt><dd>인쇄 전에 미리 보고, PDF로도 저장합니다.</dd></div>
-          <div class="reveal" style="--d:.05s"><dt>자동 백업과 복원</dt><dd>정해 둔 주기로 백업하고, 백업에서 복원합니다.</dd></div>
+          <div class="reveal" style="--d:.05s"><dt>자동 백업과 복원</dt><dd>설정한 주기로 백업하고, 원하는 시점으로 복원합니다.</dd></div>
           <div class="reveal" style="--d:.1s"><dt>다국어</dt><dd>한국어, 영어, 일본어, 중국어 간체와 번체, 스페인어 화면을 지원합니다.</dd></div>
         </dl>
       </section>
@@ -275,7 +292,6 @@
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/releases">변경 내역</a>
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/issues">문의</a>
       <a href="https://github.com/LEESEUNGGYU8/MemilMemo/blob/main/LICENSE.txt">라이선스</a>
-      <a href="guide.html">쓰는 법</a>
       <a href="privacy.html">개인정보처리방침</a>
     </footer>
   </div>
@@ -297,9 +313,14 @@ window.MEMIL_SCENE = {
     title: "이번 주 할 일",
     lines: ["세금계산서 발행", "택배 송장 출력", "거래명세서 정리", "프린터 토너 주문"],
   },
+  app: {
+    title: "견적서", sheet: "Sheet1",
+    tabs: ["파일", "홈", "삽입", "수식", "데이터"],
+    rows: [["품목", "수량", "금액"], ["복사용지", "10", "42,000"], ["토너", "2", "76,000"], ["서류 봉투", "50", "75,000"], ["라벨지", "4", "39,200"], ["볼펜", "30", "15,000"]],
+  },
 };
 </script>
-<script src="assets/scene.js" defer></script>
-<script src="assets/site.js" defer></script>
+<script src="assets/scene.js?v=1.3.0" defer></script>
+<script src="assets/site.js?v=1.3.0" defer></script>
 </body>
 </html>

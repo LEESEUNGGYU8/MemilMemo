@@ -435,13 +435,17 @@ def test_store_edition_does_not_check_github_for_updates(store, monkeypatch):
     assert timers == []
 
 
-def test_classic_edition_still_checks_for_updates(monkeypatch):
+def test_classic_edition_still_checks_for_updates(qapp, monkeypatch):
     import main
+    from PySide6.QtCore import QObject, Signal
+
+    class Window(QObject):
+        updateCheckRequested = Signal()
 
     timers: list[int] = []
     monkeypatch.setattr(main.QTimer, "singleShot",
                         staticmethod(lambda ms, fn: timers.append(ms)))
-    main._schedule_update_check(None, None, AppSettings())
+    main._schedule_update_check(None, Window(), AppSettings())
     assert timers == [5000]
 
 
@@ -716,3 +720,33 @@ def test_menu_dll_and_package_manifest_agree_on_the_menu_entries():
     assert verbs == [("MemilNewNote", msix.CLSID_NEW_NOTE),
                      ("MemilNewNoteClip", msix.CLSID_CLIP_NOTE),
                      ("MemilNewNoteFolder", msix.CLSID_NEW_FOLDER)]
+
+
+def test_the_build_keeps_every_qt_module_the_app_uses():
+    """SyncNotes.spec 의 제외 목록에 앱이 들이는 Qt 모듈이 있으면 빌드본에서만 기능이 죽는다."""
+    import re
+    root = Path(__file__).resolve().parent.parent
+    spec = (root / "SyncNotes.spec").read_text(encoding="utf-8")
+    excluded = set(re.findall(r"'(PySide6\.\w+|[a-z]\w*)',", spec.split("excludes=[", 1)[1]
+                              .split("],", 1)[0]))
+    assert {"PySide6.QtQuick", "numpy"} <= excluded
+    used = set()
+    for path in [root / "main.py", *(root / "app").rglob("*.py")]:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            found = re.match(r"\s*(?:from|import)\s+(PySide6\.\w+|\w+)", line)
+            if found:
+                used.add(found.group(1))
+    assert {"PySide6.QtMultimedia", "PySide6.QtPdf", "PySide6.QtPrintSupport"} <= used
+    assert not used & excluded
+
+
+def test_the_installer_removes_what_the_build_no_longer_has():
+    """덮어 깔 때 옛 파일이 남지 않게, 빌드에서 뺀 것은 설치 스크립트가 지운다."""
+    root = Path(__file__).resolve().parent.parent
+    text = (root / "installer.iss").read_text(encoding="utf-8")
+    for name in ("numpy", "PySide6\\translations", "PySide6\\opengl32sw.dll",
+                 "PySide6\\Qt6Quick.dll", "PySide6\\plugins\\platforminputcontexts"):
+        assert f'Name: "{{app}}\\_internal\\{name}"' in text
+    # 지금 쓰는 것을 지우는 이름이 섞이지 않는다.
+    for name in ("Qt6Core", "Qt6Gui", "Qt6Widgets", "Qt6Multimedia", "Qt6Pdf", "qwindows", "Resources"):
+        assert not [ln for ln in text.splitlines() if ln.startswith("Type:") and name in ln]

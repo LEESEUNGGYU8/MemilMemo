@@ -709,6 +709,12 @@ class KeyboardFocusMarker(QObject):
         return False
 
 
+def keyboard_focus(button: QAbstractButton) -> bool:
+    """직접 그리는 단추가 초점을 표시해야 하는가: 글쇠로 옮겨 왔을 때만. 창이 앞으로 나오거나
+    메뉴가 닫히면서 돌아온 초점에는 표시하지 않는다(KeyboardFocusMarker 가 가린다)."""
+    return button.hasFocus() and bool(button.property("kbFocus"))
+
+
 def apply_theme(app: QApplication, font_family: str) -> None:
     # QSS 가 덮지 못한 위젯이 Windows 다크 모드 시스템 색으로 폴백하지 않도록
     # 라이트 팔레트를 강제한다. 예: 팝업 QMenu 가 검정 위 검정으로 표시되는 문제.
@@ -730,6 +736,10 @@ def apply_theme(app: QApplication, font_family: str) -> None:
     pal.setColor(QPalette.PlaceholderText, QColor(COLOR_PLACEHOLDER))
     app.setPalette(pal)
     app.setStyleSheet(build_stylesheet(font_family))
+    # Windows 의 '펼침 목록 밀어 열기' 효과(Qt 의 QRollEffect)는 목록을 그린 그림을 새 창에
+    # 조금씩 늘려 그린 뒤 진짜 목록으로 바꾼다. 그동안 목록 자리에 뒤의 창이 비쳐 깜빡인다.
+    # 목록은 바로 열리게 한다.
+    QApplication.setEffectEnabled(Qt.UI_AnimateCombo, False)
     if getattr(app, "_kb_focus_marker", None) is None:
         app._kb_focus_marker = KeyboardFocusMarker(app)
         app.installEventFilter(app._kb_focus_marker)

@@ -53,9 +53,10 @@ E_GAME_OVER = "game_over"
 E_NOT_YOUR_TURN = "not_your_turn"
 E_OCCUPIED = "occupied"
 E_NEWER = "newer"
+E_NO_FILE = "no_file"
 ERRORS = (E_BAD_OP, E_INVALID, E_NOT_ALLOWED, E_CLOSED, E_TOO_LARGE, E_LIMIT, E_NOT_FOUND,
           E_EXISTS, E_STARTED, E_NOT_STARTED, E_GAME_OVER, E_NOT_YOUR_TURN, E_OCCUPIED,
-          E_NEWER)
+          E_NEWER, E_NO_FILE)
 
 _ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
 # 한 줄 글에서 빼는 글자: 제어 문자(줄바꿈 포함)와 글의 방향을 바꾸는 문자.
@@ -187,6 +188,8 @@ class WidgetKind:
     is_game: bool = False
     # 흰 바탕과 투명 바탕을 고를 수 있는가(달력, 그래프, 투표, D-day).
     bg_option: bool = False
+    # 위젯을 고르는 판에 있는가(동영상과 슬라이드는 파일로만 넣는다).
+    in_gallery: bool = True
     # 높이도 끌어서 바꿀 수 있는가(그래프). 나머지는 내용에 맞는 높이다.
     sized_height: bool = False
 
@@ -267,6 +270,10 @@ class WidgetKind:
         참여 PC 가 보낸 같은 이름의 값은 덮어쓴다. 기본은 그대로 복사."""
         return dict(op) if isinstance(op, dict) else {}
 
+    def files(self, data: dict) -> list[tuple[str, int]]:
+        """이 데이터가 가리키는 파일들(해시, 크기). 파일을 쓰지 않는 종류는 없다."""
+        return []
+
     def is_owner(self, data: dict, user: str) -> bool:
         owner = data.get("owner") or ""
         return not owner or owner == user
@@ -319,6 +326,21 @@ class WidgetKind:
         return render_image(self, data, width, Ctx(viewer, today, background, False, view),
                             ratio)
 
+    def menu_spot(self, data: dict, width: int, height: int):
+        """'⋯' 단추의 자리(QRectF). None 이면 오른쪽 위."""
+        return None
+
+    def can_render(self, data: dict, view: dict | None) -> bool:
+        """지금 본문에 남길 그림을 만들어도 되는가(그릴 것을 다 가지고 있는가)."""
+        return True
+
+    def body_image(self, data, width: int, *, today: date | None = None,
+                   background: str = "#FFFFFF", view: dict | None = None):
+        """본문에 남길 그림(QImage)과 본문에서의 크기(폭, 높이)."""
+        image = self.render(data, width, viewer="", today=today, background=background,
+                            view=view)
+        return image, (image.width(), image.height())
+
     def snapshot(self, data, widget_id: str, width: int, *, today: date | None = None,
                  background: str = "#FFFFFF", ratio: float = 1.0) -> bytes:
         """본문에 넣을 PNG. 보는 사람과 상관없는 모습(내 표시 없음)이고 위젯 id 를 담는다."""
@@ -362,7 +384,7 @@ class WidgetKind:
 
 _KINDS: dict[str, WidgetKind] = {}
 # 넣기 메뉴의 차례. 함께 누르는 도구를 앞에 둔다.
-_ORDER = ("vote", "order", "ladder", "dday", "calendar", "graph", "omok")
+_ORDER = ("vote", "order", "ladder", "dday", "calendar", "graph", "omok", "video", "slides")
 
 
 def register(kind: WidgetKind) -> WidgetKind:
@@ -371,9 +393,9 @@ def register(kind: WidgetKind) -> WidgetKind:
 
 
 def _load() -> None:
-    if len(_KINDS) >= 7:
+    if len(_KINDS) >= len(_ORDER):
         return
-    from . import vote, order, ladder, dday, calendar, graph, omok  # noqa: F401
+    from . import vote, order, ladder, dday, calendar, graph, omok, media  # noqa: F401
 
 
 def kinds() -> tuple[str, ...]:

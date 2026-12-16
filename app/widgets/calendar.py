@@ -20,7 +20,7 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QPainter, QPen
+from PySide6.QtGui import QPainter
 
 from . import draw, holidays
 from .base import E_INVALID, E_LIMIT, Hit, WidgetKind, as_bool, as_date, clean_text, register, take
