@@ -20,8 +20,8 @@ DLL 만 다르다. ARM PC 의 탐색기는 묶음의 표기와 DLL 이 모두 AR
 
 묶음에 들어가는 것
 * 실행 파일과 런타임(dist/SyncNotes 그대로)
-* 매니페스트: 전체 신뢰 실행, 시작 작업(기본 꺼짐), 실행 별칭, 방화벽 규칙,
-  탐색기 우클릭 메뉴(메뉴 DLL 의 COM 클래스)
+* 매니페스트: 전체 신뢰 실행, 시작 작업(기본 꺼짐), 명령 memil 의 실행 별칭,
+  방화벽 규칙, 탐색기 우클릭 메뉴(메뉴 DLL 의 COM 클래스)
 * 우클릭 메뉴 DLL(build/shellext, ARM64 는 그 아래 arm64)
 * 로고(Resources/Image/Icon.png 에서 만든다)와 그 목록(resources.pri).
   배율별 그림과, 작업 표시줄과 시작 메뉴가 쓰는 판 없는 그림을 넣는다.
@@ -51,7 +51,6 @@ EXE_NAME = "SyncNotes.exe"
 # AI 에이전트가 쓰는 명령줄 프로그램. 실행 별칭 덕분에 어느 셸에서나 memil 로 부른다.
 CLI_EXE_NAME = "memil.exe"
 STARTUP_TASK_ID = startup_task.TASK_ID
-ALIAS = "MemilMemo.exe"
 # 우클릭 메뉴 DLL 과 그 안의 COM 클래스(shellext/memil_menu.cpp 와 같아야 한다).
 MENU_DLL = build_shellext.DLL_NAME
 CLSID_NEW_NOTE = "75353010-835E-4152-9B9C-4985F6DD6C77"
@@ -87,7 +86,6 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
-  xmlns:uap3="http://schemas.microsoft.com/appx/manifest/uap/windows10/3"
   xmlns:uap5="http://schemas.microsoft.com/appx/manifest/uap/windows10/5"
   xmlns:desktop="http://schemas.microsoft.com/appx/manifest/desktop/windows10"
   xmlns:desktop2="http://schemas.microsoft.com/appx/manifest/desktop/windows10/2"
@@ -96,7 +94,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
   xmlns:desktop10="http://schemas.microsoft.com/appx/manifest/desktop/windows10/10"
   xmlns:com="http://schemas.microsoft.com/appx/manifest/com/windows10"
   xmlns:rescap="http://schemas.microsoft.com/appx/manifest/foundation/windows10/restrictedcapabilities"
-  IgnorableNamespaces="uap uap3 uap5 desktop desktop2 desktop4 desktop5 desktop10 com rescap">
+  IgnorableNamespaces="uap uap5 desktop desktop2 desktop4 desktop5 desktop10 com rescap">
   <Identity Name={identity} Publisher={publisher} Version={version} ProcessorArchitecture="{arch}" />
   <Properties>
     <DisplayName>ms-resource:AppName</DisplayName>
@@ -110,7 +108,13 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
 {languages}
   </Resources>
   <Applications>
-    <Application Id="MemilMemo" Executable="{exe}" EntryPoint="Windows.FullTrustApplication">
+    <!-- 앱은 하나만 적는다. 시작 메뉴에서 숨긴 앱(AppListEntry="none")을 더하면 스토어가 '헤드리스
+         앱'이라며 HeadlessAppBypass 권한 없이는 받지 않는다(2026-12-31). 명령줄 프로그램 memil 은
+         이 앱의 실행 별칭으로 부른다. 별칭 선언은 앱마다 하나뿐이다.
+         콘솔 프로그램이라고 적어야 셸이 끝나기를 기다리고 출력을 받는다. 그렇게 적으려면
+         여러 개가 함께 뜰 수 있다고도 적어야 한다(둘 다 MakeAppx 가 확인한다). -->
+    <Application Id="MemilMemo" Executable="{exe}" EntryPoint="Windows.FullTrustApplication"
+                 desktop4:SupportsMultipleInstances="true">
       <uap:VisualElements
         DisplayName="ms-resource:AppName"
         Description="ms-resource:AppDescription"
@@ -121,11 +125,11 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
         <desktop:Extension Category="windows.startupTask" Executable="{exe}" EntryPoint="Windows.FullTrustApplication">
           <desktop:StartupTask TaskId="{task}" Enabled="false" DisplayName="ms-resource:AppName" />
         </desktop:Extension>
-        <uap3:Extension Category="windows.appExecutionAlias" Executable="{exe}" EntryPoint="Windows.FullTrustApplication">
-          <uap3:AppExecutionAlias>
-            <desktop:ExecutionAlias Alias="{alias}" />
-          </uap3:AppExecutionAlias>
-        </uap3:Extension>
+        <uap5:Extension Category="windows.appExecutionAlias" Executable="{cli_exe}" EntryPoint="Windows.FullTrustApplication">
+          <uap5:AppExecutionAlias desktop4:Subsystem="console">
+            <uap5:ExecutionAlias Alias="{cli_exe}" />
+          </uap5:AppExecutionAlias>
+        </uap5:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
             <com:SurrogateServer DisplayName="MemilMemo menu">
@@ -152,26 +156,6 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8"?>
             </desktop10:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>
-      </Extensions>
-    </Application>
-    <!-- 명령줄 프로그램 memil. 시작 메뉴에는 보이지 않고, 실행 별칭으로만 부른다.
-         콘솔 프로그램이라고 적어야 셸이 끝나기를 기다리고 출력을 받는다. 그렇게 적으려면
-         여러 개가 함께 뜰 수 있다고도 적어야 한다(MakeAppx 가 확인한다). -->
-    <Application Id="Memil" Executable="{cli_exe}" EntryPoint="Windows.FullTrustApplication"
-                 desktop4:SupportsMultipleInstances="true">
-      <uap:VisualElements
-        DisplayName="ms-resource:AppName"
-        Description="ms-resource:AppDescription"
-        BackgroundColor="transparent"
-        Square150x150Logo="Assets\\Square150x150Logo.png"
-        Square44x44Logo="Assets\\Square44x44Logo.png"
-        AppListEntry="none" />
-      <Extensions>
-        <uap5:Extension Category="windows.appExecutionAlias" Executable="{cli_exe}" EntryPoint="Windows.FullTrustApplication">
-          <uap5:AppExecutionAlias desktop4:Subsystem="console">
-            <uap5:ExecutionAlias Alias="{cli_exe}" />
-          </uap5:AppExecutionAlias>
-        </uap5:Extension>
       </Extensions>
     </Application>
   </Applications>
@@ -233,7 +217,7 @@ def manifest_text(arch: str, *, identity: str, publisher: str, publisher_display
         version=quoteattr(package_version(arch)), arch=arch,
         min_windows=MIN_WINDOWS[arch], publisher_display=escape(publisher_display),
         languages="\n".join(f'    <Resource Language="{code}" />' for code in STRINGS),
-        exe=EXE_NAME, cli_exe=CLI_EXE_NAME, task=STARTUP_TASK_ID, alias=ALIAS, port=port,
+        exe=EXE_NAME, cli_exe=CLI_EXE_NAME, task=STARTUP_TASK_ID, port=port,
         # 내부망에서 공유 PC 를 찾는 신호를 받는 포트(app/network/discovery.py).
         find_port=config.DISCOVERY_PORT,
         menu_dll=MENU_DLL, clsid_new=CLSID_NEW_NOTE, clsid_link=CLSID_LINK_NOTE,

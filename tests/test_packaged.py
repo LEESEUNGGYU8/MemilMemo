@@ -714,19 +714,21 @@ def test_menu_dll_and_package_manifest_agree_on_the_menu_entries(msix):
                 msix.CLSID_CLIP_NOTE}) == 4
 
     root = ElementTree.fromstring(_manifest(msix, "x64").encode("utf-8"))
-    # AI 에이전트용 명령 memil: 시작 메뉴에 보이지 않는 둘째 앱이고, 콘솔 프로그램의 실행
-    # 별칭으로 부른다. 설치 스크립트와 빌드 설정도 같은 파일 이름을 쓴다.
+    # AI 에이전트용 명령 memil: 콘솔 프로그램의 실행 별칭으로 부른다. 시작 메뉴에서 숨긴 둘째
+    # 앱으로 넣으면 스토어가 묶음을 받지 않으므로 앱은 하나이고 숨긴 앱이 없어야 한다.
+    # 설치 스크립트와 빌드 설정도 같은 파일 이름을 쓴다.
     ns = "{http://schemas.microsoft.com/appx/manifest/foundation/windows10}"
-    uap = "{http://schemas.microsoft.com/appx/manifest/uap/windows10}"
     uap5 = "{http://schemas.microsoft.com/appx/manifest/uap/windows10/5}"
     d4 = "{http://schemas.microsoft.com/appx/manifest/desktop/windows10/4}"
     apps = list(root.iter(ns + "Application"))
-    assert [a.get("Executable") for a in apps] == [msix.EXE_NAME, "memil.exe"]
-    cli = apps[1]
-    assert cli.get(d4 + "SupportsMultipleInstances") == "true"
-    assert cli.find(uap + "VisualElements").get("AppListEntry") == "none"
-    assert apps[0].find(uap + "VisualElements").get("AppListEntry") is None
-    alias = cli.find(f".//{uap5}AppExecutionAlias")
+    assert [a.get("Executable") for a in apps] == [msix.EXE_NAME]
+    assert not [el for el in root.iter() if "AppListEntry" in el.keys()]
+    app = apps[0]
+    assert app.get(d4 + "SupportsMultipleInstances") == "true"
+    # 별칭 선언은 앱마다 하나만 된다(MakeAppx). 그 하나가 memil 을 켠다.
+    declared = [el for el in root.iter() if el.get("Category") == "windows.appExecutionAlias"]
+    assert [el.get("Executable") for el in declared] == ["memil.exe"]
+    alias = app.find(f".//{uap5}AppExecutionAlias")
     assert alias.get(d4 + "Subsystem") == "console"
     assert [a.get("Alias") for a in alias] == ["memil.exe"]
     here = Path(__file__).resolve().parent.parent
