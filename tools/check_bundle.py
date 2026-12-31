@@ -12,6 +12,7 @@ from pathlib import Path
 
 NEEDED = [
     "SyncNotes.exe",
+    "memil.exe",                                                    # AI 에이전트용 명령
     "_internal/PySide6/plugins/platforms/qwindows.dll",
     "_internal/PySide6/plugins/imageformats/qjpeg.dll",
     "_internal/PySide6/plugins/imageformats/qwebp.dll",
@@ -34,8 +35,13 @@ def problems(root: Path) -> list[str]:
     out = [f"없음: {name}" for name in NEEDED if not (root / name).is_file()]
     out += [f"필요 없는 패키지: {name}" for name in UNWANTED
             if (root / "_internal" / name).exists()]
+    cli = root / "memil.exe"
+    if cli.is_file() and b"consoleAllocationPolicy" not in cli.read_bytes():
+        out.append("memil.exe 의 매니페스트에 consoleAllocationPolicy 가 없음"
+                   "(에이전트가 부를 때마다 명령 창이 뜬다)")
     files = [f for f in root.rglob("*")
-             if f.suffix.lower() in (".dll", ".pyd") or f.name == "SyncNotes.exe"]
+             if f.suffix.lower() in (".dll", ".pyd")
+             or f.name in ("SyncNotes.exe", "memil.exe")]
     have = {f.name.lower() for f in files}
     system = Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32"
     for f in files:

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import platform
 import re
+import sys
 import time
+import traceback
 from datetime import datetime
 from typing import Any
 
@@ -22,7 +24,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QMainWindow,
     QMenu,
-    QMessageBox,
     QPushButton,
     QScrollArea,
     QSystemTrayIcon,
@@ -31,17 +32,18 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import config, html_guard, i18n
+from .. import config, device_id, html_guard, i18n
 from .. import search_text as st
 from ..sort_key import sort_key
 from .. import reminders as rm
+from ..protocol import by_agent
 from ..ipc import (
     CMD_CLIP_NOTE, CMD_CLIP_NOTE_HERE, CMD_FIND, CMD_LINK_NOTE, CMD_NEW_FOLDER_HERE,
     CMD_NEW_NOTE, CMD_NEW_NOTE_HERE, CMD_SHOW, split_command,
 )
 from ..datetime_fmt import fmt_relative
 from ..local_state import FolderIconState, LocalStateStore, NoteLocalState
-from ..network.client_base import ClientBase, clean_seen
+from ..network.client_base import ClientBase, clean_devices, clean_seen
 from ..models import new_id
 from ..offline_drafts import KIND_EDIT, KIND_NEW, Draft, DraftStore
 from ..backup import list_backups
@@ -83,8 +85,9 @@ from . import note_fold as nf
 from .icon_grid import DesktopGrid
 from .icon_select import IconController, folder_key, note_key
 from .note_fold import FOLD_ICON, free_dock_slot, snap_icon_pos
+from .note_spot import free_spot, least_covered
 from .rich_text import has_non_checkbox_image, html_to_plain, with_widgets_as_text
-from .sessions_dialog import SessionsDialog
+from .sessions_dialog import SessionsDialog, pc_label
 from .settings_dialog import SettingsDialog
 from .sticky_note import StickyNoteWidget
 from .theme import RoundedScrollBar
@@ -92,6 +95,7 @@ from . import toast
 from .toast import ToastManager
 from .trash_dialog import _Preview as TrashPreview, days_left
 from . import main_shell as shell
+from .todo_list import TodoGroup, TodoItem, TodoList
 from . import window_frame
 
 
@@ -101,9 +105,10 @@ FOLDER_NONE = "__none__"
 
 # 목록에 무엇을 보이는가. 메모 수 단추를 누를 때마다 이 차례로 넘어간다.
 LIST_ALL, LIST_SHOWN, LIST_HIDDEN, LIST_REMIND = "all", "shown", "hidden", "remind"
+LIST_TODO = "todo"          # 메모가 아니라 여러 메모의 할 일을 모아 보인다(todo_list.py)
 # 찾기의 첫소리 맞추기에 쓰는 @이름(뒤의 조사까지 붙어 와도 첫소리는 앞에서 맞는다).
 _MENTION = re.compile(r"@(\S+)")
-LIST_MODES = (LIST_ALL, LIST_SHOWN, LIST_HIDDEN, LIST_REMIND)
+LIST_MODES = (LIST_ALL, LIST_SHOWN, LIST_HIDDEN, LIST_REMIND, LIST_TODO)
 
 # 파일을 여럿 골라 우클릭 메뉴를 누르면 경로가 하나씩 따로 도착한다. 이만큼
 # 기다려 모으고, 메모를 만든 뒤에도 얼마 동안은 뒤늦게 온 경로를 같은 메모에 잇는다.
@@ -125,6 +130,7 @@ LOCAL_MARK = "offline"
 # 다시 붙은 뒤 끊긴 동안 쓴 메모를 어떻게 할지 묻기까지의 틈(ms). 화면이 공유
 # PC 의 내용으로 바뀐 뒤에 묻는다.
 DRAFTS_ASK_MS = 600
+MAX_WIDGET_OPS = 50             # 답을 기다리며 적어 두는 위젯 동작의 수
 # 전체 화면 중이라 묻지 못했을 때 다시 살펴보기까지의 틈(ms).
 DRAFTS_BUSY_RETRY_MS = 20000
 # 공유 PC 에 잇달아 이만큼 붙지 못하면 내부망에서 다시 찾아본다. 그 뒤로는 이 간격으로.
@@ -273,6 +279,8 @@ class MainWindow(QMainWindow):
     # 없으면 누를 때마다 뜬다.
     _EDIT_NOTICE_COOLDOWN = 30.0
     _NOTICE_TITLE_MAX = 22
+    # AI 에이전트가 잇달아 한 일을 알림 하나로 모으는 시간. 마지막 일부터 센다.
+    _AGENT_NOTICE_MS = 2000
 
     def __init__(self, client: ClientBase, local_state: LocalStateStore,
                  role: str, settings: AppSettings | None = None,
@@ -338,6 +346,12 @@ class MainWindow(QMainWindow):
         self._pending_restore: dict[str, str] = {}
         # 연결이 끊긴 동안 쓴 글을 다시 붙은 뒤 보내려고 잡아 둔 것(메모 id → 내용).
         self._pending_resend: dict[str, str] = {}
+        # 그 가운데 에이전트가 쓴 글이면 그 이름. 다시 보내도 이력에 에이전트로 남는다.
+        self._resend_agents: dict[str, str] = {}
+        # 이 PC 에는 있었는데 다시 붙어 보니 공유 PC 에 없는 위젯. 위젯을 넣자마자 끊긴 것이면
+        # 그 글을 다시 보낼 때 함께 보낸다(_send_lost_widgets).
+        self._lost_widgets: dict[str, dict] = {}
+        self._widget_ops_saved = bool(self._local.state.widget_ops)
         # 원래 메모에 넣지 못해 새 메모로 남길 글. 새 메모가 만들어지면 채운다.
         self._orphan_texts: list[str] = []
         self._recovery_notes: set[str] = set()
@@ -394,6 +408,7 @@ class MainWindow(QMainWindow):
         self._discarding: set[str] = set()
         # 방금 사라진 메모의 자리와 접힘(메모 id → (상태, 사라진 때)).
         self._gone_states: dict[str, tuple[Any, float]] = {}
+        self._drawn_day = self._now().date()    # 화면을 이 날짜에 맞춰 그렸다
         # 올리는 중인 것: 공유 PC 의 메모 id → 끊긴 동안 쓴 글의 키.
         self._draft_uploads: dict[str, str] = {}
         self._drafts_in_flight: set[str] = set()
@@ -476,6 +491,12 @@ class MainWindow(QMainWindow):
         self._held_rings: list = []
         # 띄우지 못한 '@이름' 알림과, 떠 있는 것(메모 id → 알림. 같은 메모는 한 장만).
         self._held_mentions: list[dict] = []
+        # 같은 이름으로 들어온, 확인되지 않은 PC(app/device_id.py). 이 PC 가 그런
+        # PC 이면 _pc_trusted 가 거짓이고 '나만 보기' 메모를 받지 못한 상태다.
+        self._pc_trusted = True
+        self._waiting_pcs: list[dict] = []
+        self._pc_toasts: dict[tuple[str, str], object] = {}
+        self._asked_pcs: set[tuple[str, str]] = set()
         self._mention_toasts: dict[str, object] = {}
         # 공유 PC 가 공유 알림(모두, 고른 사람)을 아는가(welcome 에 reminders 가 왔다).
         self._shared_ok = False
@@ -506,8 +527,25 @@ class MainWindow(QMainWindow):
         self._follower = WindowFollower(lambda: self._stickies, self,
                                         restore=lambda nid: self._sync_note_shown(nid))
         QTimer.singleShot(0, self._apply_window_attach)
+        # AI 에이전트(memil)의 요청을 받아 처리한다. 통로는 설정에서 켰을 때만 연다.
+        from ..agent.bridge import AgentBridge
+        from ..agent.journal import Journal
+        self._agent = AgentBridge(
+            self, Journal(config.app_data_dir() / "agent_journal.jsonl"))
+        self._agent.acted.connect(
+            lambda text: self._status.showMessage(text, 6000))
+        self._agent.paused.connect(self._on_agent_paused)
+        self._agent.logged.connect(self._on_agent_logged)
+        self._agent_done: list[dict] = []
+        self._agent_notice_timer = QTimer(self)
+        self._agent_notice_timer.setSingleShot(True)
+        self._agent_notice_timer.setInterval(self._AGENT_NOTICE_MS)
+        self._agent_notice_timer.timeout.connect(self._flush_agent_notice)
+        self._agent_channel = None
         self._wire_client()
+        self._apply_notify_settings()
         self._build_tray()
+        self._apply_agent_settings()
         self._show_replica()
         self._show_drafts()
 
@@ -710,6 +748,25 @@ class MainWindow(QMainWindow):
         self._trash_layout.setSpacing(2)
         self._trash_container.hide()
 
+        self._todo_list = TodoList()
+        self._todo_list.setContentsMargins(4, 0, 4, 10)
+        self._todo_list.checkRequested.connect(self._check_todo)
+        self._todo_list.openRequested.connect(self._open_todo)
+        self._todo_list.hide()
+        # 이 목록에서 방금 체크한 것(다른 곳을 선택할 때까지 체크한 채로 남는다)과 아직
+        # 메모에 적히지 않은 것.
+        self._todo_recent: dict[str, list[str]] = {}
+        # 메모의 차례는 들어올 때 정한 대로다. 체크하면 그 메모가 방금 수정한 것이 되는데,
+        # 그때마다 줄이 옮겨 가면 다음 것을 잘못 누른다.
+        self._todo_order: list[str] = []
+        self._todo_titles: dict[str, tuple] = {}
+        self._todo_jobs: dict[str, list] = {}
+        self._todo_tries: dict[str, int] = {}
+        self._todo_timer = QTimer(self)
+        self._todo_timer.setSingleShot(True)
+        self._todo_timer.setInterval(0)
+        self._todo_timer.timeout.connect(self._refresh_count)
+
         self._scroll.setWidget(self._cards_container)
         # 목록 위의 한 줄 알림. 이 PC 의 사본을 보여 주는 중이거나, 끊긴 동안 쓴
         # 메모를 아직 올리지 않았을 때 나온다. 상자나 바탕색 없이 글로만 두고,
@@ -862,7 +919,7 @@ class MainWindow(QMainWindow):
             self._search_input.setFocus(Qt.OtherFocusReason)
         elif self._empty_kind == "unreachable":
             self._reset_connection()
-        elif self._empty_kind in (LIST_SHOWN, LIST_HIDDEN, LIST_REMIND):
+        elif self._empty_kind in (LIST_SHOWN, LIST_HIDDEN, LIST_REMIND, LIST_TODO):
             self._choose_place(shell.PLACE_ALL, "")
         else:
             self._create_note(self._settings.default_note_color)
@@ -1022,6 +1079,9 @@ class MainWindow(QMainWindow):
     def _apply_sort(self) -> None:
         """목록의 카드를 정렬 방식대로 다시 놓는다."""
         self._cards_layout.set_order([self._cards[n] for n in self._sorted_note_ids()])
+        if self._place == shell.PLACE_TODO:
+            self._todo_order.clear()
+            self._refresh_count()
 
     def _show_size_menu(self) -> None:
         self._show_choices(self._size_btn,
@@ -1062,7 +1122,6 @@ class MainWindow(QMainWindow):
         if self._narrow is not None:
             self._apply_narrow(self.width() < self._narrow_below())
         self._size_btn.setText(i18n.t(f"main.size_{s.notes_view_density}"))
-        self._size_btn.setVisible(True)          # 목록도 작게, 보통, 크게
         self._cards_container.updateGeometry()
         self._trash_container.updateGeometry()
 
@@ -1095,6 +1154,8 @@ class MainWindow(QMainWindow):
         c.mentioned.connect(self._on_mentioned)
         c.widgetChanged.connect(self._on_widget_changed)
         c.widgetError.connect(self._on_widget_error)
+        # 메인 창이 먼저 받은 뒤에 에이전트 쪽이 받는다(메모 목록이 먼저 바뀌어야 한다).
+        self._agent.attach(c)
         if getattr(c, "files", None) is not None:
             from .media_add import MediaAdder
             from .media_hub import MediaHub
@@ -1106,6 +1167,7 @@ class MainWindow(QMainWindow):
         c.passwordRequired.connect(self._on_password_required)
         c.passwordAccepted.connect(self._on_password_accepted)
         c.hostOpen.connect(lambda: self._hold_at_gate("open"))
+        c.devicesWaiting.connect(self._on_devices_waiting)
         c.hostUnverified.connect(lambda: self._hold_at_gate("unverified"))
         c.followed.connect(self._on_followed)
 
@@ -1379,6 +1441,26 @@ class MainWindow(QMainWindow):
             pos = nxt
         return pos
 
+    def free_note_position(self, size: QSize, start: QPoint | None = None,
+                           skip: str = "") -> QPoint:
+        """에이전트가 만든 메모를 놓을 자리: 다른 메모와 이 앱의 창을 덮지 않는 곳 가운데
+        ``start``(없으면 새 메모의 기본 자리)에서 가장 가까운 곳."""
+        screen = QGuiApplication.screenAt(start) if start is not None else None
+        screen = screen or QGuiApplication.primaryScreen()
+        area = screen.availableGeometry() if screen is not None else QRect(0, 0, 1280, 720)
+        if start is None:
+            start = area.topLeft() + NEW_NOTE_ORIGIN
+        notes = [w.frameGeometry() for nid, w in self._stickies.items()
+                 if nid != skip and w.isVisible()]
+        notes += [w.frameGeometry() for w in self._folder_icons.values() if w.isVisible()]
+        windows = [w.frameGeometry() for w in (self, *self._folder_windows.values())
+                   if w.isVisible() and not w.isMinimized()]
+        for taken in (notes + windows, notes):
+            spot = free_spot(area, size, taken, start)
+            if spot is not None:
+                return spot
+        return least_covered(area, size, notes, start)
+
     def _open_history(self) -> None:
         self._ensure_history_viewer()
         self._history_viewer.set_notes(list(self._notes.values()))
@@ -1391,6 +1473,9 @@ class MainWindow(QMainWindow):
             # 주인 창을 두지 않는다. 메인 창과 앞뒤를 자유롭게 바꾸고 작업 표시줄에
             # 따로 보인다.
             self._history_viewer = HistoryViewer(None)
+            # 클라이언트가 바뀌어도 지금 것에 묻는다.
+            self._history_viewer.set_origin_lookup(
+                lambda entry_id: self._client.history_origin(entry_id))
             if self._app_icon is not None and not self._app_icon.isNull():
                 self._history_viewer.setWindowIcon(self._app_icon)
             self._history_viewer.restoreRequested.connect(
@@ -1421,9 +1506,98 @@ class MainWindow(QMainWindow):
         dlg.raise_()
         dlg.activateWindow()
 
+    # ── AI 에이전트 ──
+
+    def _apply_agent_settings(self) -> None:
+        """설정의 '에이전트 연결'에 맞춰 통로를 열거나 닫고, 공유 PC 라면 모두가 보는
+        메모에 허용하는 범위를 참여한 PC 들에 알린다."""
+        from ..agent import install, register
+        from ..agent.channel import AgentChannel
+        s = self._settings
+        if s.agent_enabled:
+            if self._agent_channel is None:
+                self._agent_channel = AgentChannel(self._agent, self)
+            if not self._agent_channel.listen():
+                self._status.showMessage(i18n.t("agent.status_no_channel"), 8000)
+        elif self._agent_channel is not None:
+            self._agent_channel.close()
+            self._agent_channel = None
+        install.sync_path(bool(s.agent_enabled))
+        register.sync(bool(s.agent_enabled and s.agent_register))
+        if self._role == "host":
+            # 혼자 쓰는 동안에는 모든 메모가 자기 것이다.
+            self._client.set_agent_shared(
+                "write" if self._solo else s.agent_shared)
+        self._invalidate_tray_menu()
+
+    def _apply_notify_settings(self) -> None:
+        """내가 만들거나 고친 것을 다른 사람에게 알릴지 공유 PC 에 알린다."""
+        self._client.set_notify(bool(self._settings.send_new_note),
+                                bool(self._settings.send_note_edit))
+
+    def _on_agent_logged(self, entry: dict) -> None:
+        if self._settings.notify_agent:
+            self._agent_done.append(entry)
+            self._agent_notice_timer.start()
+
+    def _flush_agent_notice(self) -> None:
+        """에이전트가 잇달아 바꾼 것을 알림 하나로 알린다. 하나만 바꿨으면 이름을 보인다."""
+        done, self._agent_done = self._agent_done, []
+        notes = list(dict.fromkeys(e["note"] for e in done if e.get("note")))
+        folders = list(dict.fromkeys(
+            e["folder"] for e in done if e.get("folder") and not e.get("note")))
+        gone = [nid for nid in notes if nid not in self._notes]
+        if notes and len(gone) == len(notes) and not folders:
+            text = i18n.t("agent.status_trashed", count=len(notes))
+        elif len(notes) + len(folders) == 1:
+            text = self._agent_notice_text(done[0], notes, folders)
+        elif notes and folders:
+            text = i18n.t("agent.toast_mixed", count=len(notes) + len(folders))
+        elif notes or folders:
+            text = i18n.t("agent.toast_notes" if notes else "agent.toast_folders",
+                          count=len(notes) + len(folders))
+        else:
+            return
+        self._toasts.show_text(text)
+
+    def _agent_notice_text(self, first: dict, notes: list, folders: list) -> str:
+        kind = str(first.get("kind") or "")
+        if folders:
+            folder = self._folders.get(folders[0])
+            if folder is None:
+                return i18n.t("agent.status_folder_deleted", name=first.get("title") or "")
+            return i18n.t("agent.status_folder_created" if kind == "folder-new"
+                          else "agent.status_folder_edited", name=folder.get("name", ""))
+        name = self._note_title(self._notes[notes[0]], self._NOTICE_TITLE_MAX)
+        return i18n.t({"new": "agent.status_created", "restore": "agent.status_restored",
+                       "remind": "agent.status_reminder"}.get(kind, "agent.status_edited"),
+                      name=name)
+
+    def _on_agent_paused(self) -> None:
+        """에이전트가 짧은 동안 너무 많이 바꿔 멈췄다. 계속하게 할지 묻는다."""
+        text = i18n.t("agent.paused")
+        toast = self._toasts.show_actions(
+            text, "", [(i18n.t("agent.btn_resume"), "resume", True)])
+        if toast is None:
+            self._status.showMessage(text, 10000)
+            return
+        toast.action.connect(lambda _key: self._agent.resume())
+
+    def _disconnect_agent(self) -> None:
+        """트레이 메뉴의 '에이전트 연결 끊기': 설정을 끄고 통로를 닫는다."""
+        self._settings.agent_enabled = False
+        self._settings.save()
+        self._apply_agent_settings()
+        if self._settings_dialog is not None and not self._settings_dialog.isVisible():
+            # 미리 만들어 둔 설정 창은 옛 값을 쥐고 있다. 다음에 새로 만든다.
+            self._settings_dialog.deleteLater()
+            self._settings_dialog = None
+        self._status.showMessage(i18n.t("agent.status_off"), 5000)
+
     def _build_settings_dialog(self) -> SettingsDialog:
         dlg = SettingsDialog(self._settings, role=self._role, parent=self,
                              solo=self._solo)
+        dlg.set_agent_state(self._agent)
         dlg.backupNowRequested.connect(self.backupRequested.emit)
         # 아직 저장하지 않은 백업 폴더라도 거기서 찾는다(다른 PC 에서 가져온
         # 백업 폴더를 가리켜 되살리는 경우).
@@ -1471,6 +1645,8 @@ class MainWindow(QMainWindow):
         self._apply_tray_visibility()
         self._apply_hotkeys()
         self._apply_window_attach()
+        self._apply_agent_settings()
+        self._apply_notify_settings()
         for nid in list(self._stickies):
             self._apply_widgets(nid)
         nf.set_animation_speed(self._settings.animation_speed)
@@ -1628,6 +1804,7 @@ class MainWindow(QMainWindow):
     def _open_sessions(self) -> None:
         if self._sessions_dialog is None:
             self._sessions_dialog = SessionsDialog(self)
+            self._sessions_dialog.deviceAnswered.connect(self._client.answer_device)
         self._refresh_sessions_dialog()
         self._sessions_dialog.show()
         self._sessions_dialog.raise_()
@@ -1652,7 +1829,48 @@ class MainWindow(QMainWindow):
             heartbeat_ms=self._heartbeat_ms,
             peer_address=peer_address,
             locked=self._locked and self._connected,
+            waiting=self._waiting_pcs if self._connected else [],
         )
+
+    # ── 같은 이름으로 들어온 다른 PC ──
+
+    def _take_device_state(self, state) -> None:
+        """welcome 의 device. 이 값이 없는 공유 PC(옛 버전)는 이름만 본다."""
+        state = state if isinstance(state, dict) else {}
+        before, self._pc_trusted = self._pc_trusted, state.get("trusted") is not False
+        self._on_devices_waiting(clean_devices(state.get("waiting")))
+        if self._pc_trusted and not before:
+            self._show_notification(i18n.t("device.trusted"))
+
+    def _on_devices_waiting(self, waiting: list) -> None:
+        self._waiting_pcs = list(waiting)
+        asking = {(w["name"], w["device"]) for w in waiting if w["state"] == "waiting"}
+        for key, shown in list(self._pc_toasts.items()):
+            if key not in asking:
+                shown.dismiss()             # 다른 곳에서 답했다
+        self._asked_pcs &= asking
+        self._ask_about_pcs()
+        self._refresh_sessions_dialog()
+
+    def _ask_about_pcs(self) -> None:
+        """새로 기다리는 PC 를 알림으로 묻는다. 전체 화면 중이면 다음 때에 다시 묻는다
+        (참가자 창에는 늘 있다)."""
+        for w in self._waiting_pcs:
+            key = (w["name"], w["device"])
+            if w["state"] != "waiting" or key in self._asked_pcs:
+                continue
+            shown = self._toasts.show_actions(
+                i18n.t("device.new_title", name=w["name"]),
+                i18n.t("device.new_sub", pc=pc_label(w)),
+                [(i18n.t("device.allow"), "allow", True),
+                 (i18n.t("device.refuse"), "refuse", False)])
+            if shown is None:
+                return
+            self._asked_pcs.add(key)
+            self._pc_toasts[key] = shown
+            shown.closed.connect(lambda k=key: self._pc_toasts.pop(k, None))
+            shown.action.connect(
+                lambda act, k=key: self._client.answer_device(*k, act == "allow"))
 
     def _on_connection_changed(self, connected: bool) -> None:
         self._connected = connected
@@ -1670,11 +1888,14 @@ class MainWindow(QMainWindow):
             self._status.showMessage(i18n.t("main.status_disconnected"), 6000)
         else:
             self._connect_failures += 1
+        if not connected:
+            self._agent.on_lost()
         # 끊긴 동안에는 메모에 '오프라인'을 적고, 위젯은 넣거나 고치지 못하게 한다.
         for w in self._stickies.values():
             w.set_offline(not connected)
             self._apply_widget_env(w)
         if not connected:
+            self._hold_widget_ops()
             self._enter_offline()
             self._find_host_again()
         self._refresh_status_text()
@@ -1735,8 +1956,7 @@ class MainWindow(QMainWindow):
                     self._client.resume()
             else:
                 confirm.notify(self, i18n.t("auth.window_title"),
-                               i18n.t("auth.unverified_body"),
-                               icon=QMessageBox.Warning)
+                               i18n.t("auth.unverified_body"))
         finally:
             self._gate_asking = False
         self._refresh_status_text()
@@ -1772,7 +1992,7 @@ class MainWindow(QMainWindow):
             if where == current or where in self._passed_hosts:
                 continue
             if item["host_id"] == self._host_id:
-                if item["locked"] and known:
+                if item["locked"] and known and item.get("bound"):
                     # 비밀번호로 서로를 확인할 수 있다. 붙어 봐서 맞으면 옮기고,
                     # 아니면 묻지 않고 돌아온다. 같은 곳을 거듭 찔러 보지는 않는다.
                     self._passed_hosts.add(where)
@@ -1815,8 +2035,16 @@ class MainWindow(QMainWindow):
             return i18n.t("error.locked", holder=text[len("note locked by "):])
         if text.startswith("update rejected"):
             return i18n.t("error.conflict")
+        if text == "nickname not allowed":
+            return i18n.t("error.nickname")
+        if text == "notice":
+            return i18n.t("error.notice")
+        if text == "device not confirmed":
+            return i18n.t("error.device_unknown")
         if text == "not allowed":
             return i18n.t("error.not_allowed")
+        if text.startswith("agent not allowed"):
+            return i18n.t("error.agent_not_allowed")
         if text.startswith("cannot move into another user's private folder"):
             return i18n.t("error.private_folder")
         return i18n.t("main.status_error", message=text)
@@ -1828,8 +2056,35 @@ class MainWindow(QMainWindow):
             self._pending_deletes.clear()
             self._tell_locked(text[len("note locked by "):])
             return
+        if text.startswith("update rejected") and self._resend_rejected():
+            return
         # 상태줄 구석의 작은 글자만으로는 놓친다. 알림으로도 띄운다.
         self._show_notification(self._translate_error(message), True)
+
+    def _resend_rejected(self) -> bool:
+        """공유 PC 가 저장을 받지 않았다. 폴더나 공개 범위만 바뀐 것이면 그대로 다시 보내고
+        True. 다른 사람이 글을 고쳤으면 덮어쓰지 않고 새 메모로 남긴다.
+
+        거절에는 어느 메모인지 적혀 있지 않으므로, 보낸 글의 답을 기다리는 사이에 판
+        번호가 앞서간 메모를 찾는다."""
+        handled = False
+        for note_id, w in list(self._stickies.items()):
+            if w.unsent_agent():
+                continue                    # 에이전트 쪽이 답을 기다리다 정리한다
+            rejected = w.save_rejected()
+            if rejected is None:
+                continue
+            text, same = rejected
+            if same:
+                handled = True
+                if text is not None:
+                    self._pending_resend[note_id] = text
+                    self._client.acquire_lock(note_id)
+            else:
+                w.drop_unsent()
+                self._keep_as_new_note(
+                    text, private=self._note_is_private(self._notes.get(note_id)))
+        return handled
 
     def _locked_by_other(self, note_id: str) -> str:
         """다른 사람이 편집 중이면 그 사람의 닉네임, 아니면 빈 문자열."""
@@ -1853,8 +2108,7 @@ class MainWindow(QMainWindow):
         confirm.notify(
             self, i18n.t("main.msg_delete_locked_title"),
             i18n.t("main.msg_delete_locked_body",
-                   holder=holder or i18n.t("main.other_user")),
-            icon=QMessageBox.Warning)
+                   holder=holder or i18n.t("main.other_user")))
 
     def _on_welcomed(self, data: dict) -> None:
         self._users = list(data.get("users", []))
@@ -1863,6 +2117,8 @@ class MainWindow(QMainWindow):
         self._locked = data.get("locked") is True
         days = data.get("trash_days")
         self._trash_days = days if isinstance(days, int) and days > 0 else 0
+        self._agent.on_welcome(data)
+        self._take_device_state(data.get("device"))
         self._heartbeat_ms = int(data.get("heartbeat_ms", 0)) or self._heartbeat_ms
         # 호스트가 보낸 것으로 바꾼다. 사본을 보여 주던 중이었으면 여기서 끝난다.
         self._replica_shown = False
@@ -1878,6 +2134,8 @@ class MainWindow(QMainWindow):
         # 나만 보던 메모의 글은 되살릴 때도 나만 보게 한다. 폴더가 바뀌기 전에 적어 둔다.
         was_private = {nid: self._note_is_private(self._notes.get(nid))
                        for nid in unsent}
+        by_agents = {nid: name for nid in unsent
+                     if (name := self._stickies[nid].unsent_agent())}
         # 접속 시점에 이미 명단에 있던 참가자의 세션 시작 시각은 알 수 없으므로
         # 본인만 지금으로 찍고 나머지는 0 으로 둔다(이후 join 은 user_joined 가 채운다).
         me = self._client.nickname()
@@ -1891,9 +2149,11 @@ class MainWindow(QMainWindow):
         self._refresh_status_text()
         self._load_snapshot(data.get("notes") or [], data.get("folders") or [],
                             dict(data.get("locks", {})), offline=False)
-        self._recover_unsent(unsent, seen_versions, was_private)
+        self._resend_widget_ops()
+        self._recover_unsent(unsent, seen_versions, was_private, by_agents)
         self._settle_drafts(set(unsent))
         self._refresh_notices()
+        self._agent.on_reloaded(set(self._resend_agents))
         self._show_waiting_mentions(data.get("mentions"))
 
     def _load_snapshot(self, notes: list, folders: list, locks: dict, *,
@@ -1937,7 +2197,12 @@ class MainWindow(QMainWindow):
             self._apply_sort()
         self._apply_search_filter()
         for note in sorted_notes:
-            self._ensure_sticky(note)
+            try:
+                self._ensure_sticky(note)
+            except Exception:  # noqa: BLE001
+                # 그리지 못하는 메모 하나 때문에 나머지 메모가 열리지 않으면 안 된다.
+                traceback.print_exc()
+                continue
             if offline:
                 # 사본이다. 호스트에 닿을 때까지는 읽기만 한다.
                 self._stickies[note["id"]].set_offline(True)
@@ -2045,6 +2310,11 @@ class MainWindow(QMainWindow):
             self._replica_text.setText(i18n.t("drafts.notice", count=waiting))
             self._copies_btn.setText(i18n.t("drafts.notice_btn"))
             color = theme.COLOR_STATE_WAIT
+        elif not self._pc_trusted and self._connected:
+            self._notice_mode = "device"
+            self._replica_text.setText(i18n.t("device.notice"))
+            self._copies_btn.setText(i18n.t("device.notice_btn"))
+            color = theme.COLOR_STATE_WAIT
         else:
             self._notice_mode = ""
             color = theme.COLOR_STATE_OFF
@@ -2058,6 +2328,10 @@ class MainWindow(QMainWindow):
         if mode == "drafts":
             self._drafts_postponed = False
             self._ask_about_drafts()
+        elif mode == "device":
+            confirm.notify(self, i18n.t("device.how_title"), i18n.t(
+                "device.how_body", name=self._client.nickname(),
+                pc=device_id.clean_pc_name(platform.node())))
         elif mode == "gate":
             if self._gate in ("password", "open"):
                 self._open_gate()
@@ -2096,7 +2370,12 @@ class MainWindow(QMainWindow):
             found = self._drafts.pending(self._client.nickname())
         except Exception:
             return []
-        return [d for d in found if d.key not in self._drafts_in_flight]
+        found = [d for d in found if d.key not in self._drafts_in_flight]
+        if self._connected and not self._pc_trusted:
+            # '나만 보기' 메모를 아직 받지 못하는 PC 다. 지금 올리면 거절되고, 원래 메모가
+            # 없어진 것으로 잘못 본다. 허용된 뒤에 묻는다.
+            found = [d for d in found if d.kind == KIND_EDIT and d.base_id in self._notes]
+        return found
 
     def _create_offline_note(self, color: str, folder_id: str | None) -> None:
         me = self._client.nickname()
@@ -2114,7 +2393,7 @@ class MainWindow(QMainWindow):
             "private_owner": me, LOCAL_MARK: KIND_NEW,
         }
         self._drafts.save_new(self._storable(note), address=self._address(),
-                              nickname=me)
+                              nickname=me, widgets=self._widgets_in(content))
         self._on_note_created(note)
         w = self._stickies.get(note["id"])
         if w is not None:
@@ -2136,7 +2415,8 @@ class MainWindow(QMainWindow):
         if note.get(LOCAL_MARK) == KIND_NEW:
             changed["version"] = int(note.get("version") or 1) + 1
             self._drafts.save_new(self._storable(changed),
-                                  address=self._address(), nickname=me)
+                                  address=self._address(), nickname=me,
+                                  widgets=self._widgets_in(content))
             self._on_note_updated(changed)
             return
         # 사본의 메모다. 연결돼 있을 때 쓰기 시작한 글은 메모 창이 '보내지 못한
@@ -2149,7 +2429,7 @@ class MainWindow(QMainWindow):
             note_id, self._storable(changed),
             base_version=int(note.get("version") or 0),
             started_online=started_online,
-            address=self._address(), nickname=me)
+            address=self._address(), nickname=me, widgets=self._widgets_in(content))
         if started_online:
             return
         changed[LOCAL_MARK] = KIND_EDIT
@@ -2174,18 +2454,19 @@ class MainWindow(QMainWindow):
             return
         self._drafts.remove(earlier.key)
         self._drafts.save_new(dict(earlier.note, id=new_id(), private_owner=me),
-                              address=self._address(), nickname=me)
+                              address=self._address(), nickname=me,
+                              widgets=earlier.widgets)
         # 끊긴 동안이면 바탕화면과 목록에도 따로 보인다(붙어 있으면 아무 일 없다).
         QTimer.singleShot(0, self._show_drafts)
 
-    def _keep_text_in_flight(self) -> None:
-        """프로그램을 끝내며 보내는 글을 이 PC 에도 적어 둔다.
+    def _keep_text_in_flight(self, *, quitting: bool = True) -> None:
+        """메모 창만 쥐고 있는 글을 이 PC 에도 적어 둔다. 끊겼을 때와 프로그램을 끝낼 때 부른다.
 
-        답을 기다리지 않고 끝나므로 그 글이 공유 PC 에 닿았는지 알 수 없다(막
-        끊긴 연결은 보낸 것처럼 보인다). 닿았으면 다음에 붙을 때 같은 글이라
-        조용히 지워지고, 닿지 못했으면 그때 제자리에 넣는다."""
-        if (self._drafts is None or self._role != "guest"
-                or not self._connected):
+        답을 받지 못했으므로 그 글이 공유 PC 에 닿았는지 알 수 없다(막 끊긴 연결은 보낸
+        것처럼 보인다). 닿았으면 다음에 붙을 때 같은 글이라 조용히 지워지고, 닿지 못했으면
+        그때 제자리에 넣는다. 끊겼을 때는 보낸 글만 적는다: 쓰는 중인 글은 사용자가 도로
+        지울 수 있고, 멈추거나 마치면 _save_offline 이 적는다."""
+        if self._drafts is None or self._role != "guest":
             return
         me = self._client.nickname()
         try:
@@ -2194,17 +2475,19 @@ class MainWindow(QMainWindow):
                 if (note is None or note_id in self._offline_edit_ids
                         or note.get(LOCAL_MARK)):
                     continue
-                text = w.unsent_edit()
+                text = w.unsent_edit() if quitting else w.sent_text()
                 if text is None:
                     continue
                 self._set_aside_older_draft(note_id, text)
                 self._drafts.save_edit(
                     note_id, self._storable(dict(note, content=text)),
                     base_version=w.unsent_base_version(), started_online=True,
-                    address=self._address(), nickname=me)
-            self._keep_unanswered_text()
+                    address=self._address(), nickname=me,
+                    widgets=self._widgets_in(text), agent=w.unsent_agent())
+            if quitting:
+                self._keep_unanswered_text()
         except Exception:
-            pass                            # 끝내는 길이다. 적지 못해도 보내기는 한다
+            pass                            # 적지 못해도 끝내거나 다시 붙는 일은 이어진다
 
     def _delete_local_note(self, note_id: str) -> None:
         """끊긴 동안 만든 메모를 지운다. 공유 PC 에 없는 메모라 이 PC 에서만 지운다."""
@@ -2237,6 +2520,7 @@ class MainWindow(QMainWindow):
         for w in self._stickies.values():
             if w.is_locked_by_other():
                 w.set_lock_holder(None)
+        self._keep_text_in_flight(quitting=False)
         # 보내 놓고 답을 받지 못한 일은 잊는다. 다시 붙었을 때 엉뚱한 메모와
         # 짝지어지지 않게 한다. 올리던 글은 적어 둔 채이므로 다시 묻게 된다.
         self._keep_unanswered_text()
@@ -2262,6 +2546,7 @@ class MainWindow(QMainWindow):
         다시 붙었을 때 다룬다(적어 둘 곳이 없으면 새 메모에 담을 글로 남긴다)."""
         me = self._client.nickname()
         pending, self._pending_resend = self._pending_resend, {}
+        agents, self._resend_agents = self._resend_agents, {}
         for note_id, text in pending.items():
             if note_id in self._draft_uploads:
                 continue                    # 올리던 글이다. 적어 둔 것이 그대로 있다
@@ -2273,21 +2558,27 @@ class MainWindow(QMainWindow):
             self._drafts.save_edit(
                 note_id, self._storable(dict(note, content=text)),
                 base_version=int(note.get("version") or 0), started_online=True,
-                address=self._address(), nickname=me)
+                address=self._address(), nickname=me,
+                widgets=self._widgets_in(text), agent=agents.get(note_id, ""))
         if self._drafts is None:
             return
         orphans, self._orphan_texts = self._orphan_texts, []
-        now = int(time.time() * 1000)
         for text in orphans:
-            self._drafts.save_new({
-                "id": new_id(), "content": text,
-                "color": self._settings.default_note_color or config.DEFAULT_COLOR,
-                "width": config.DEFAULT_NOTE_WIDTH,
-                "height": config.DEFAULT_NOTE_HEIGHT,
-                "created_by": me, "created_at": now, "updated_by": me,
-                "updated_at": now, "version": 1, "deleted": 0,
-                "folder_id": None, "private_owner": me,
-            }, address=self._address(), nickname=me)
+            self._draft_text(text)
+
+    def _draft_text(self, text: str) -> None:
+        """갈 곳이 없는 글을 이 PC 에 새 메모로 적어 둔다(올릴지는 나중에 묻는다)."""
+        me = self._client.nickname()
+        now = int(time.time() * 1000)
+        self._drafts.save_new({
+            "id": new_id(), "content": text,
+            "color": self._settings.default_note_color or config.DEFAULT_COLOR,
+            "width": config.DEFAULT_NOTE_WIDTH,
+            "height": config.DEFAULT_NOTE_HEIGHT,
+            "created_by": me, "created_at": now, "updated_by": me,
+            "updated_at": now, "version": 1, "deleted": 0,
+            "folder_id": None, "private_owner": me,
+        }, address=self._address(), nickname=me, widgets=self._widgets_in(text))
 
     def _show_drafts(self) -> None:
         """끊긴 동안 쓴 메모를 목록과 바탕화면에 올려 둔다(붙어 있지 않을 때만)."""
@@ -2313,7 +2604,8 @@ class MainWindow(QMainWindow):
                     # 원래 메모가 사본에 없다. 끊긴 동안 만든 메모로 다룬다.
                     note = dict(d.note, id=new_id(), private_owner=me)
                     self._drafts.remove(d.key)
-                    self._drafts.save_new(note, address=self._address(), nickname=me)
+                    self._drafts.save_new(note, address=self._address(), nickname=me,
+                                          widgets=d.widgets)
                     note[LOCAL_MARK] = KIND_NEW
                 else:
                     held = self._stickies.get(d.base_id)
@@ -2330,12 +2622,16 @@ class MainWindow(QMainWindow):
                                 updated_at=d.note.get("updated_at")
                                 or base.get("updated_at"))
                     note[LOCAL_MARK] = KIND_EDIT
+            for wid, data in d.widgets.items():
+                self._widget_store.setdefault(wid, (note["id"], data))
             if note["id"] in self._notes:
                 self._on_note_updated(note)
             else:
                 self._notes[note["id"]] = note
                 self._append_card(note)
                 self._ensure_sticky(note)
+            if d.widgets:
+                self._apply_widgets(note["id"])
             w = self._stickies.get(note["id"])
             if w is not None:
                 w.set_offline(True)
@@ -2380,6 +2676,9 @@ class MainWindow(QMainWindow):
             if d.kind == KIND_EDIT and d.base_id in handled:
                 self._forget_draft(d)           # 방금 그 글을 다뤘다
                 continue
+            for wid, data in d.widgets.items():
+                if wid not in self._widget_store:
+                    self._lost_widgets[wid] = data      # 앱을 껐다 켜기 전에 추가한 것
             if self._blank(d.content):
                 self._forget_draft(d)           # 쓴 것이 없다
                 continue
@@ -2397,7 +2696,12 @@ class MainWindow(QMainWindow):
                 self._drafts_in_flight.add(d.key)
                 self._draft_uploads[d.base_id] = d.key
                 self._pending_resend[d.base_id] = d.content
-                self._client.acquire_lock(d.base_id)
+                if d.agent:
+                    self._resend_agents[d.base_id] = d.agent
+                self._client.acquire_lock(d.base_id, **by_agent(d.agent))
+            elif d.agent:
+                # 에이전트는 답을 받지 못했으므로 확인하고 다시 한다. 사용자에게 묻지 않는다.
+                self._forget_draft(d)
         self._refresh_replica_banner()
         if self._pending_drafts() and not self._drafts_postponed:
             QTimer.singleShot(DRAFTS_ASK_MS, self._ask_about_drafts_when_free)
@@ -2472,10 +2776,12 @@ class MainWindow(QMainWindow):
                 at = self._new_note_position(width, height, None)
                 pos = (at.x(), at.y())
             self._drafts_in_flight.add(d.key)
+            content, copies = self._move_widgets(
+                d.content, {**d.widgets, **self._widgets_in(d.content)})
             self._recreate_queue.append({
-                "content": d.content, "color": color, "width": width,
+                "content": content, "color": color, "width": width,
                 "height": height, "folder_id": folder_id, "private": True,
-                "pos": pos, "hidden": hidden, "draft": d.key,
+                "pos": pos, "hidden": hidden, "draft": d.key, "widgets": copies,
             })
             self._client.create_note(
                 color, width, height, folder_id=folder_id,
@@ -2485,14 +2791,18 @@ class MainWindow(QMainWindow):
 
     def _recover_unsent(self, unsent: dict[str, str],
                         seen_versions: dict[str, int],
-                        was_private: dict[str, bool] | None = None) -> None:
+                        was_private: dict[str, bool] | None = None,
+                        by_agents: dict[str, str] | None = None) -> None:
         """연결이 끊긴 동안 쓴 글을 버리지 않는다.
 
         그 사이 아무도 고치지 않은 메모에는 그대로 다시 보낸다. 메모가 지워졌거나
-        다른 사람이 고쳤으면 그쪽을 덮어쓰지 않고 새 메모로 남긴다."""
+        다른 사람이 고쳤으면 그쪽을 덮어쓰지 않고 새 메모로 남긴다. 에이전트가 쓴 글은
+        새 메모로 남기지 않는다: 하지 못했다고 답하면 에이전트가 다시 읽고 한다."""
         was_private = was_private or {}
+        by_agents = by_agents or {}
         for note_id, text in unsent.items():
             note = self._notes.get(note_id)
+            agent = by_agents.get(note_id, "")
             if note is not None and (note.get("content") or "") == text:
                 continue        # 끊기기 직전에 보낸 것이 이미 들어가 있다
             if (note is not None
@@ -2501,14 +2811,19 @@ class MainWindow(QMainWindow):
                 # 잠깐 끊겼다 붙으면 공유 PC 가 끊긴 연결의 내 잠금을 아직 들고
                 # 있을 수 있다. 그것은 남이 편집 중인 것이 아니다.
                 self._pending_resend[note_id] = text
-                self._client.acquire_lock(note_id)
-            else:
+                if agent:
+                    self._resend_agents[note_id] = agent
+                self._client.acquire_lock(note_id, **by_agent(agent))
+            elif not agent:
                 self._keep_as_new_note(text, private=was_private.get(note_id, False))
 
     def _keep_as_new_note(self, text: str, private: bool = False) -> None:
         """원래 메모에 넣지 못한 글을 새 메모로 남긴다.
 
         나만 보던 메모의 글이면 새 메모도 나만 보게 만든다. 아니면 설정의 기본을 따른다."""
+        if private and not self._pc_trusted and self._drafts is not None:
+            self._draft_text(text)          # 아직 나만 보는 메모를 만들 수 없는 PC 다
+            return
         self._orphan_texts.append(text)
         self._create_note(self._settings.default_note_color,
                           private=True if private else None)
@@ -2581,6 +2896,11 @@ class MainWindow(QMainWindow):
                 # 끊긴 동안 만든 메모에 정해 둔 알림, 투명도 같은 것도 새 id 로 옮긴다.
                 self._local.state.move_note_extras(restoring["draft"], note["id"])
             self._pending_resend[note["id"]] = restoring["content"]
+        elif is_creator and self._agent.take_new(note["id"]):
+            pos = self.free_note_position(QSize(
+                int(note.get("width") or config.DEFAULT_NOTE_WIDTH),
+                int(note.get("height") or config.DEFAULT_NOTE_HEIGHT)))
+            st.x, st.y = pos.x(), pos.y()
         elif is_creator:
             spot, hint = self._take_new_note_spot()
             pos = self._new_note_position(
@@ -2591,6 +2911,16 @@ class MainWindow(QMainWindow):
         self._local.save()
         # 남이 만든 메모는 숨김으로 들어온다. '숨김 N' 의 수를 맞춘다.
         self._apply_search_filter()
+        if is_creator and restoring is None and self._agent.take_new(note["id"]):
+            # 에이전트가 만든 메모다. 창은 띄우되 앞으로 올리거나 편집을 시작하지
+            # 않는다(사용자가 하던 일을 끊지 않는다). 본문은 에이전트 쪽이 채운다.
+            self._open_folder_of(note["id"], animate=False)
+            self._ensure_sticky(note)
+            self._sync_history_notes()
+            self._refresh_folder_icons()
+            self._invalidate_tray_menu()
+            self._agent.note_ready(note["id"])
+            return
         if is_creator:
             # 아이콘으로 접어 둔 폴더에 새 메모를 만들면 보이지 않는다. 폴더를 연다.
             self._open_folder_of(note["id"], animate=False)
@@ -2599,8 +2929,7 @@ class MainWindow(QMainWindow):
         self._ensure_sticky(note)
         if restoring is not None:
             # 복제한 메모의 위젯: 내용이 같은 새 위젯으로 만든다.
-            for wid, data in restoring.get("widgets") or ():
-                self._on_widget_created(note["id"], wid, data)
+            self._text_for_new_note(note["id"], "", restoring.get("widgets") or ())
         self._sync_history_notes()
         if restoring is not None:
             self._recovery_notes.add(note["id"])   # '보냈습니다' 안내는 띄우지 않는다
@@ -2622,7 +2951,8 @@ class MainWindow(QMainWindow):
             clip = None
             if recovered:
                 # 끊긴 동안 쓴 글을 담으려고 만든 메모다. 그 글을 넣는다.
-                self._pending_resend[note["id"]] = self._orphan_texts.pop(0)
+                self._pending_resend[note["id"]] = self._text_for_new_note(
+                    note["id"], self._orphan_texts.pop(0))
                 self._recovery_notes.add(note["id"])
                 self._client.acquire_lock(note["id"])
                 self._status.showMessage(
@@ -2849,12 +3179,15 @@ class MainWindow(QMainWindow):
         raw = data.get("widgets")
         self._widgets_ok = isinstance(raw, dict)
         self._widgets_known = True
+        for wid, (_note, kept) in self._widget_store.items():
+            self._lost_widgets[wid] = kept
         self._widget_store.clear()          # MediaAdder 도 이 표를 본다
         for wid, entry in (raw or {}).items():
             if (isinstance(wid, str) and isinstance(entry, dict)
                     and isinstance(entry.get("note_id"), str)
                     and isinstance(entry.get("data"), dict)):
                 self._widget_store[wid] = (entry["note_id"], entry["data"])
+                self._lost_widgets.pop(wid, None)
         for nid in list(self._stickies):
             self._apply_widgets(nid)
         if self._media is not None:
@@ -2865,10 +3198,10 @@ class MainWindow(QMainWindow):
         if w is not None:
             w.refresh_media(widget_id)
 
-    def _on_media_added(self, note_id: str, _widget_id: str) -> None:
+    def _on_media_added(self, note_id: str, widget_id: str) -> None:
         w = self._stickies.get(note_id)
         if w is not None:
-            w.save_widget_pictures()
+            self._agent.media_added(note_id, widget_id, w.save_widget_pictures)
 
     def files_used(self) -> set[str] | None:
         """지금 메모들이 쓰는 파일(해시). 공유 PC 의 첫 상태를 받기 전에는 모른다(None)."""
@@ -2904,17 +3237,141 @@ class MainWindow(QMainWindow):
         w.set_widget_env(self._widgets_ok and self._connected,
                          bool(self._settings.widget_games), offline=not self._connected)
 
-    def _on_widget_created(self, note_id: str, widget_id: str, data: dict) -> None:
+    def _on_widget_created(self, note_id: str, widget_id: str, data: dict,
+                           agent: str = "") -> None:
         self._widget_store[widget_id] = (note_id, data)
         if self._widgets_ok and self._connected:
-            self._client.put_widget(note_id, widget_id, data)
+            w = self._stickies.get(note_id)
+            agent = agent or (w.agent_name() if w is not None else "")
+            self._client.put_widget(note_id, widget_id, data, **by_agent(agent))
+
+    def _send_lost_widgets(self, note_id: str, text: str, agent: str) -> None:
+        """다시 보내는 글에 든 위젯 가운데 공유 PC 가 받지 못한 것을 먼저 보낸다. 글만 보내면
+        그 자리에 그림만 남고 위젯은 열리지 않는다. 동영상과 슬라이드는 MediaAdder 가 잇는다."""
+        from .. import widgets
+        from ..widgets.media import KINDS
+        for wid in widgets.ids_in_html(text):
+            data = self._lost_widgets.pop(wid, None)
+            if data is not None and wid not in self._widget_store and data.get("kind") not in KINDS:
+                self._on_widget_created(note_id, wid, data, agent)
+        self._resend_widget_ops()
+
+    def _widgets_in(self, text: str) -> dict[str, dict]:
+        """글에 든 위젯들의 데이터. 공유 PC 가 받지 못한 것까지 이 PC 가 아는 대로."""
+        from .. import widgets
+        found = {}
+        for wid in widgets.ids_in_html(text):
+            entry = self._widget_store.get(wid)
+            data = entry[1] if entry is not None else self._lost_widgets.get(wid)
+            if isinstance(data, dict):
+                found[wid] = data
+        return found
+
+    def _copy_widgets(self, text: str, found: dict[str, dict]) -> tuple[str, list]:
+        """글을 다른 메모에 담을 때 쓸 본문과 위젯들. 위젯 하나는 메모 하나에만 있으므로
+        내용이 같은 새 id 의 것을 만든다."""
+        from .. import widgets
+        copies, mapping = [], {}
+        for wid, kept in found.items():
+            mapping[wid] = widgets.new_id()
+            data = dict(kept)
+            if data.get("state") == "loading":
+                data["at"] = 0              # 추가하던 것은 원본에만 이어진다
+            copies.append((mapping[wid], data))
+        return widgets.retag_html(text, mapping), copies
+
+    def _text_for_new_note(self, note_id: str, text: str, copies=None) -> str:
+        """원래 메모에 넣지 못한 글을 새 메모에 담는다. 글에 든 위젯도 함께 만든다."""
+        if copies is None:
+            text, copies = self._move_widgets(text, self._widgets_in(text))
+        for wid, data in copies:
+            self._on_widget_created(note_id, wid, data)
+        self._resend_widget_ops()
+        return text
+
+    def _move_widgets(self, text: str, found: dict[str, dict]) -> tuple[str, list]:
+        """_copy_widgets 와 같되, 공유 PC 에 닿지 않은 위젯을 누른 것은 새 위젯으로 옮긴다."""
+        text, copies = self._copy_widgets(text, found)
+        fresh = {old: new for old, (new, _data) in zip(found, copies)
+                 if old not in self._widget_store}
+        for sent in self._local.state.widget_ops:
+            sent["widget"] = fresh.get(sent["widget"], sent["widget"])
+        return text, copies
 
     def _on_widget_op(self, _note_id: str, widget_id: str, op: dict) -> None:
         if not self._widgets_ok or not self._require_online():
             return
+        entry = self._widget_store.get(widget_id)
+        if self._role == "guest" and entry is not None:
+            # 끊기면 닿았는지 알 수 없다. 답이 올 때까지 적어 둔다.
+            ops = self._local.state.widget_ops
+            ops.append({"widget": widget_id, "op": dict(op), "before": entry[1],
+                        "user": self._client.nickname(), "cut": False})
+            del ops[:-MAX_WIDGET_OPS]
         self._client.widget_op(widget_id, op)
 
-    def _on_widget_changed(self, note_id: str, widget_id: str, data: dict, _by: str) -> None:
+    def _widget_answered(self, widget_id: str, data: dict | None, mine: bool) -> None:
+        """이 위젯에 대한 공유 PC 의 답이 왔다. 답은 보낸 차례대로 온다. 다른 사람의 동작이
+        먼저 왔으면 내 것은 그 뒤에 적용되므로 견줄 데이터만 바꾼다."""
+        ops = self._local.state.widget_ops
+        waiting = [sent for sent in ops if sent["widget"] == widget_id and not sent["cut"]]
+        if mine and waiting:
+            ops.remove(waiting.pop(0))
+            if not ops and self._widget_ops_saved:
+                self._save_widget_ops()
+        for sent in waiting if data is not None else ():
+            sent["before"] = data
+
+    def _save_widget_ops(self) -> None:
+        self._widget_ops_saved = bool(self._local.state.widget_ops)
+        self._local.save()
+
+    def _hold_widget_ops(self) -> None:
+        """끊겼거나 앱을 끝낸다. 답을 받지 못한 위젯 동작을 파일에도 남긴다."""
+        for sent in self._local.state.widget_ops:
+            sent["cut"] = True
+        if self._local.state.widget_ops:
+            self._save_widget_ops()
+
+    def _resend_widget_ops(self) -> None:
+        """다시 붙었다. 답을 받지 못한 위젯 동작 가운데 적용되지 않은 것을 다시 보낸다. 그 사이
+        다른 사람이 같은 것을 바꿨으면 덮어쓰지 않고 알린다."""
+        from .. import widgets
+        me, now = self._client.nickname(), int(time.time() * 1000)
+        held = [sent for sent in self._local.state.widget_ops if sent["cut"]]
+        if not held:
+            return
+        rest = [sent for sent in self._local.state.widget_ops if not sent["cut"]]
+        seen: dict[str, tuple[dict, dict]] = {}     # 위젯 → (누를 때, 지금) 데이터
+        conflict = False
+        for sent in held:
+            wid, op = sent["widget"], sent["op"]
+            entry = self._widget_store.get(wid)
+            if entry is None:
+                if wid in self._lost_widgets:
+                    rest.append(sent)       # 위젯도 닿지 않았다. 위젯을 보낸 뒤에 보낸다
+                continue
+            kind = widgets.usable_kind(entry[1])
+            if kind is None or sent["user"] != me or not self._widgets_ok:
+                continue
+            before, data = seen.get(wid, (sent["before"], entry[1]))
+            what = kind.after_cut(before, data, op, me, now)
+            if what == "stale":
+                conflict = True
+                continue
+            before = kind.apply_op(before, op, me, now)[0]
+            if what == "send":
+                rest.append(dict(sent, before=data, cut=False))
+                self._client.widget_op(wid, op)
+                data = kind.apply_op(data, op, me, now)[0]
+            seen[wid] = (before, data)
+        self._local.state.widget_ops = rest
+        self._save_widget_ops()
+        if conflict:
+            self._status.showMessage(i18n.t("error.conflict"), 6000)
+
+    def _on_widget_changed(self, note_id: str, widget_id: str, data: dict, by: str) -> None:
+        self._widget_answered(widget_id, data, by == self._client.nickname())
         self._widget_store[widget_id] = (note_id, data)
         w = self._stickies.get(note_id)
         if w is not None:
@@ -2924,6 +3381,7 @@ class MainWindow(QMainWindow):
 
     def _on_widget_error(self, widget_id: str, error: str) -> None:
         from ..widgets import texts as wtexts
+        self._widget_answered(widget_id, None, True)
         entry = self._widget_store.get(widget_id)
         if entry is None:
             return
@@ -2943,7 +3401,7 @@ class MainWindow(QMainWindow):
         """설정을 따라 붙인 메모를 따라가게 하거나 모두 풀어 둔다(붙인 곳은 지우지 않는다)."""
         if self._force_quit:
             return
-        on = bool(self._settings.window_attach) and wa.is_windows()
+        on = bool(self._settings.window_attach) and wa.supported()
         self._follower.set_attachments(self._attachments() if on else {})
         for nid in list(self._stickies):
             self._apply_attach_chip(nid)
@@ -3041,6 +3499,30 @@ class MainWindow(QMainWindow):
         w = self._stickies.get(note_id)
         if w is not None:
             w.set_tally(on)
+
+    def _on_top_toggled(self, note_id: str, on: bool) -> None:
+        notes = self._local.state.top_notes
+        if on and note_id not in notes:
+            notes.append(note_id)
+        elif not on and note_id in notes:
+            notes.remove(note_id)
+        self._local.save()
+        w = self._stickies.get(note_id)
+        if w is not None:
+            w.set_keep_top(on)
+
+    def _on_delete_checked(self, note_id: str) -> None:
+        w = self._stickies.get(note_id)
+        count = len(w.checked_blocks()) if w is not None else 0
+        if not count:
+            return
+        with w.holding_edit():
+            if not confirm.ask(w, i18n.t("sticky.more_delete_checked"),
+                               i18n.t("sticky.delete_checked_body", count=count),
+                               action=i18n.t("common.btn_delete"), danger=True):
+                return
+            if not w.delete_checked():
+                self._show_notification(i18n.t("sticky.delete_checked_busy"), True)
 
     def _on_notice_requested(self, note_id: str, on: bool) -> None:
         if not self._notices_ok or not self._require_online():
@@ -3320,7 +3802,8 @@ class MainWindow(QMainWindow):
         '설정'은 상단바의 단추로 연다(_narrow_settings_btn)."""
         menu = QMenu(self._folder_chip)
         for place, icon in ((shell.PLACE_ALL, "list"), (shell.PLACE_SHOWN, "eye_on"),
-                            (shell.PLACE_HIDDEN, "eye_off"), (shell.PLACE_REMIND, "bell")):
+                            (shell.PLACE_HIDDEN, "eye_off"), (shell.PLACE_REMIND, "bell"),
+                            (shell.PLACE_TODO, "todo")):
             add_centered_menu_action(
                 menu, svg_icon(icon), i18n.t(f"main.place_{place}"),
                 lambda *_a, p=place: self._choose_place(p, ""),
@@ -3416,17 +3899,20 @@ class MainWindow(QMainWindow):
         if place == shell.PLACE_TRASH:
             self.open_trash()
             return
-        was_trash = self._place == shell.PLACE_TRASH
         if place == shell.PLACE_FOLDER and folder_id not in self._folders:
             place = shell.PLACE_ALL
         self._place = place
         self._current_folder = (folder_id if place == shell.PLACE_FOLDER
                                 else FOLDER_NONE if place == shell.PLACE_NONE
                                 else FOLDER_ALL)
-        self._list_mode = (place if place in (LIST_SHOWN, LIST_HIDDEN, LIST_REMIND)
+        self._list_mode = (place if place in (LIST_SHOWN, LIST_HIDDEN, LIST_REMIND, LIST_TODO)
                            else LIST_ALL)
-        if was_trash:
-            self._show_trash_view(False)
+        self._todo_recent.clear()
+        self._todo_order.clear()
+        self._todo_titles.clear()
+        if place == shell.PLACE_TODO:
+            self._exit_selection_mode()
+        self._show_view()
         self._refresh_folder_chip()
         self._apply_search_filter()
 
@@ -3518,12 +4004,15 @@ class MainWindow(QMainWindow):
             self._status.showMessage(i18n.t("main.status_note_restored"), 4000)
             return
         resend = self._pending_resend.pop(note_id, None)
+        by_agent_now = self._resend_agents.pop(note_id, "")
         if resend is not None:
             note = self._notes.get(note_id)
             if note is None:
                 self._client.release_lock(note_id)
-                self._keep_as_new_note(resend)
+                if not by_agent_now:
+                    self._keep_as_new_note(resend)
                 return
+            self._send_lost_widgets(note_id, resend, by_agent_now)
             self._client.update_note(
                 note_id, resend,
                 note.get("color", config.DEFAULT_COLOR),
@@ -3538,17 +4027,27 @@ class MainWindow(QMainWindow):
             if note_id in self._recovery_notes:
                 # 새 메모로 남겼다는 안내가 이미 떠 있다.
                 self._recovery_notes.discard(note_id)
-            elif uploaded is None:
+            elif uploaded is None and not by_agent_now:
                 self._status.showMessage(
                     i18n.t("main.status_unsent_resent"), 6000)
             return
         w = self._stickies.get(note_id)
         if w is not None:
             w.enter_edit_mode()
+        self._agent.lock_answered(note_id)
 
     def _on_lock_denied(self, note_id: str, holder: str) -> None:
+        if self._todo_jobs.get(note_id):
+            self._drop_todo_jobs(note_id, i18n.t(
+                "error.locked", holder=holder or i18n.t("main.other_user")))
         # 다시 보내려던 글: 그 사이 다른 사람이 잡았다. 새 메모로 남긴다.
         resend = self._pending_resend.pop(note_id, None)
+        if self._resend_agents.pop(note_id, ""):
+            uploaded = self._draft_uploads.pop(note_id, None)
+            if uploaded is not None:
+                self._finish_draft(uploaded)
+            self._agent.resend_refused(note_id, holder)
+            return
         if resend is not None:
             uploaded = self._draft_uploads.pop(note_id, None)
             if uploaded is not None:
@@ -3567,6 +4066,8 @@ class MainWindow(QMainWindow):
             return
         w = self._stickies.get(note_id)
         if w is not None:
+            if not holder and w.deny_agent(*self._agent.why_denied(note_id)):
+                return
             w.show_lock_denied(holder or i18n.t("main.other_user"))
 
     def _on_restore_requested(self, note_id: str, content: str) -> None:
@@ -3575,8 +4076,7 @@ class MainWindow(QMainWindow):
         if note_id not in self._notes:
             confirm.notify(
                 self, i18n.t("main.msg_restore_unavailable_title"),
-                i18n.t("main.msg_restore_note_gone_body"),
-                icon=QMessageBox.Warning)
+                i18n.t("main.msg_restore_note_gone_body"))
             return
         if not self._require_online():
             return
@@ -3611,22 +4111,11 @@ class MainWindow(QMainWindow):
 
         알림, 공지, 붙여 둔 창 같은 메모 밖의 것은 옮기지 않는다. 메모 안의 위젯은 내용이
         같은 새 위젯으로 만든다(위젯은 메모 하나에만 속하므로 원본과 따로 움직인다)."""
-        from .. import widgets
         note = self._notes.get(note_id)
         if note is None or not self._require_online():
             return
         w = self._stickies.get(note_id)
-        content = w.content_now() if w is not None else (note.get("content") or "")
-        copies, mapping = [], {}
-        for wid in widgets.ids_in_html(content):
-            entry = self._widget_store.get(wid)
-            if entry is not None and entry[0] == note_id and isinstance(entry[1], dict):
-                mapping[wid] = widgets.new_id()
-                data = dict(entry[1])
-                if data.get("state") == "loading":
-                    data["at"] = 0          # 추가하던 것은 원본에만 이어진다
-                copies.append((mapping[wid], data))
-        content = widgets.retag_html(content, mapping)
+        content, copies = self.copy_of_note(note_id)
         color = note.get("color") or config.DEFAULT_COLOR
         st = self._local.state.get_note_state(note_id)
         width = int(st.w or note.get("width") or config.DEFAULT_NOTE_WIDTH)
@@ -3649,6 +4138,15 @@ class MainWindow(QMainWindow):
             color, width, height, folder_id=folder_id,
             private_owner=self._client.nickname() if private else None, quiet=True)
         self._status.showMessage(i18n.t("main.status_duplicated"), 6000)
+
+    def copy_of_note(self, note_id: str) -> tuple[str, list[tuple[str, dict]]]:
+        """복제할 메모의 본문과 위젯들. 위젯은 내용이 같은 새 id 의 것이다."""
+        w = self._stickies.get(note_id)
+        content = (w.content_now() if w is not None
+                   else (self._notes[note_id].get("content") or ""))
+        return self._copy_widgets(content, {
+            wid: data for wid, data in self._widgets_in(content).items()
+            if self._widget_store.get(wid, ("",))[0] == note_id})
 
     def _on_lock_held(self, note_id: str, holder: str) -> None:
         self._locks[note_id] = holder
@@ -3717,7 +4215,8 @@ class MainWindow(QMainWindow):
         """다른 사람이 공개 메모를 새로 만들었다.
 
         남의 '나만 보기' 메모는 이 PC 로 오지 않으므로 여기 닿는 것은 모두
-        내가 볼 수 있는 메모다. 내가 만든 것은 알리지 않는다."""
+        내가 볼 수 있는 메모다. 내가 만든 것은 알리지 않는다. 만든 사람이 알리지
+        않기로 한 것은 여기까지 오지 않는다(client_base)."""
         who = str(entry.get("user") or "")
         if (not who or who == self._client.nickname()
                 or not self._settings.notify_new_note):
@@ -3750,7 +4249,7 @@ class MainWindow(QMainWindow):
         편집이 끝날 때 오는 이력 항목만 기다리면, 쓰던 사람이 메모에 커서를 둔
         동안에는 글이 바뀌어도 알림이 없다. 폴더, 공개 범위, 크기만 바뀐 것은
         내용이 같으므로 여기서 알리지 않는다."""
-        if old is None:
+        if old is None or self._client.quiet_update:
             return
         before = str(old.get("content") or "")
         after = str(new.get("content") or "")
@@ -3965,6 +4464,8 @@ class MainWindow(QMainWindow):
         self._refresh_bulk_bar()
 
     def _select_all_via_shortcut(self) -> None:
+        if self._place == shell.PLACE_TODO:
+            return
         if not self._selection_mode:
             self._select_btn.setChecked(True)
         visible_ids = self._visible_card_ids()
@@ -4009,7 +4510,7 @@ class MainWindow(QMainWindow):
         if self._move_notes_to_folder(ids, folder_id):
             self._exit_selection_mode()
 
-    def _move_notes_to_folder(self, ids: list, folder_id) -> bool:
+    def _move_notes_to_folder(self, ids: list, folder_id, agent: str = "") -> bool:
         """메모 여러 개를 폴더로(``None`` 이면 미분류로) 옮긴다. 옮겼으면 True."""
         if not self._require_online():
             return False
@@ -4031,7 +4532,7 @@ class MainWindow(QMainWindow):
                     note,
                     visible=not self._local.state.get_note_state(nid).hidden,
                 )
-            self._client.set_note_folder(nid, folder_id)
+            self._client.set_note_folder(nid, folder_id, **by_agent(agent))
             self._sync_note_shown(nid)
         self._apply_search_filter()
         self._refresh_folder_icons()
@@ -4154,8 +4655,7 @@ class MainWindow(QMainWindow):
         if locked:
             confirm.notify(
                 self, i18n.t("main.msg_delete_locked_title"),
-                i18n.t("main.msg_bulk_locked_body", count=len(locked)),
-                icon=QMessageBox.Warning)
+                i18n.t("main.msg_bulk_locked_body", count=len(locked)))
         return True
 
     def delete_notes(self, note_ids: list[str]) -> None:
@@ -4183,7 +4683,7 @@ class MainWindow(QMainWindow):
         if self._place != shell.PLACE_TRASH:
             self._exit_selection_mode()
             self._place = shell.PLACE_TRASH
-            self._show_trash_view(True)
+            self._show_view()
             self._refresh_folder_chip()
         self._client.get_trash()
 
@@ -4220,18 +4720,22 @@ class MainWindow(QMainWindow):
         self._trash_bar = bar
         return bar
 
-    def _show_trash_view(self, on: bool) -> None:
-        """목록 자리를 휴지통과 메모 목록 사이에서 바꾼다."""
+    def _show_view(self) -> None:
+        """목록 자리에 고른 곳의 것(메모 목록, 할 일, 휴지통)을 놓는다."""
+        on, todo = self._place == shell.PLACE_TRASH, self._place == shell.PLACE_TODO
         current = self._scroll.widget()
-        want = self._trash_container if on else self._cards_container
+        want = (self._trash_container if on else self._todo_list if todo
+                else self._cards_container)
         if current is not want:
             self._scroll.takeWidget()
             current.hide()
             self._scroll.setWidget(want)
             want.show()
         self._trash_bar.setVisible(on)
-        self._select_btn.setVisible(not on)
+        self._select_btn.setVisible(not on and not todo)
         self._sort_btn.setVisible(not on)       # 휴지통은 삭제한 차례로만 놓는다
+        self._size_btn.setVisible(not todo)     # 할 일은 보기 방식이 하나다
+        self._view_toggle.setVisible(not todo)
         if on:
             self._bulk_bar.hide()
             self._apply_trash_filter()
@@ -4400,7 +4904,8 @@ class MainWindow(QMainWindow):
         self._select_btn.blockSignals(False)
         self._on_select_mode_toggled(False)
 
-    def _on_card_private_toggled(self, note_id: str, private: bool) -> None:
+    def _on_card_private_toggled(self, note_id: str, private: bool, *,
+                                 agent: str = "") -> None:
         """로컬 사본을 먼저 바꾸는 낙관적 갱신이라, MSG_SET_NOTE_PRIVACY 를
         무시하는 구버전 호스트와 통신해도 최소한 로컬 피드백은 보장된다."""
         if not self._require_online():
@@ -4424,7 +4929,7 @@ class MainWindow(QMainWindow):
             w = self._stickies.get(note_id)
             if w is not None:
                 w.apply_server_state(note)
-        self._client.set_note_privacy(note_id, private)
+        self._client.set_note_privacy(note_id, private, **by_agent(agent))
         self._status.showMessage(
             i18n.t("main.status_note_private_on") if private
             else i18n.t("main.status_note_private_off"),
@@ -4699,6 +5204,7 @@ class MainWindow(QMainWindow):
         if not kind:
             return
         new_note = i18n.t("main.btn_new_note")
+        self._empty_action.show()       # 빈 휴지통에서는 숨긴다
         if kind == "unreachable":
             ls = self._local.state
             self._empty_title.setText(i18n.t("main.empty_unreachable_title"))
@@ -4718,7 +5224,7 @@ class MainWindow(QMainWindow):
             self._empty_title.setText(i18n.t("main.empty_none_title"))
             self._empty_body.setText("")
             self._empty_action.setText(new_note)
-        elif kind in (LIST_SHOWN, LIST_HIDDEN, LIST_REMIND):
+        elif kind in (LIST_SHOWN, LIST_HIDDEN, LIST_REMIND, LIST_TODO):
             self._empty_title.setText(i18n.t(f"main.empty_{kind}_title"))
             self._empty_body.setText("")
             self._empty_action.setText(i18n.t("main.empty_show_all"))
@@ -4732,17 +5238,147 @@ class MainWindow(QMainWindow):
         """머리 줄의 메모 수, 옆줄의 수, 목록이 비었을 때의 안내를 맞춘다."""
         total = len(self._notes)
         # isVisible() 은 창이 아직 뜨지 않았으면 늘 False 다. 숨겼는지를 본다.
-        visible = sum(1 for c in self._cards.values() if not c.isHidden())
+        if self._place == shell.PLACE_TODO:
+            visible = self._refresh_todos()
+        else:
+            visible = sum(1 for c in self._cards.values() if not c.isHidden())
         if self._place != shell.PLACE_TRASH:
-            self._refresh_empty_panel(total, visible)
-            self._place_count.setText(i18n.t("main.count_n", count=visible))
+            self._refresh_empty_panel(
+                total, self._todo_rows if self._place == shell.PLACE_TODO else visible)
+            self._place_count.setText(i18n.t(
+                "main.count_todo_n" if self._place == shell.PLACE_TODO else "main.count_n",
+                count=visible))
         hidden = sum(1 for nid in self._notes
                      if self._local.state.get_note_state(nid).hidden)
         self._rail.set_counts({shell.PLACE_ALL: total,
                                shell.PLACE_SHOWN: total - hidden,
                                shell.PLACE_HIDDEN: hidden,
-                               shell.PLACE_REMIND: len(self._remind_note_ids())})
+                               shell.PLACE_REMIND: len(self._remind_note_ids()),
+                               shell.PLACE_TODO: self._open_todo_count()})
         self._refresh_rail()
+
+    # ── 할 일 모아 보기 ──
+
+    def _open_todo_count(self) -> int:
+        """모든 메모의 끝나지 않은 할 일 수."""
+        return sum(1 for nid in self._notes if nid in self._stickies
+                   for _n, checked, _level, _text in self._stickies[nid].todo_items()
+                   if not checked)
+
+    def _todo_group(self, note_id: str) -> TodoGroup:
+        """그 메모의 끝나지 않은 할 일과 이 목록에서 방금 체크한 것."""
+        recent = list(self._todo_recent.get(note_id, ()))
+        waiting = [(text, on) for _n, text, on in self._todo_jobs.get(note_id, ())]
+        note = self._notes[note_id]
+        content = note.get("content") or ""
+        title = self._todo_titles.get(note_id)
+        if title is None or title[0] is not content:
+            title = self._todo_titles[note_id] = (content, self._note_title(note, 80))
+        group = TodoGroup(note_id, title[1],
+                          note.get("color") or config.DEFAULT_COLOR)
+        above: list[int] = []       # 위에 보이는 할 일들의 단계
+        for number, checked, level, text in self._stickies[note_id].todo_items():
+            if (text, not checked) in waiting:
+                waiting.remove((text, not checked))
+                checked = not checked       # 곧 그렇게 된다
+            if checked and text in recent:
+                recent.remove(text)
+                shown = True
+            else:
+                shown = not checked
+            while above and above[-1] >= level:
+                above.pop()
+            if shown:
+                group.items.append(TodoItem(number, text, checked, len(above)))
+                above.append(level)
+        return group
+
+    def _refresh_todos(self) -> int:
+        """'할 일' 목록을 다시 놓고, 보이는 끝나지 않은 할 일의 수를 돌려준다. 찾는 말은 할
+        일의 글과 메모의 이름, 태그에서 찾는다."""
+        ids = self._sorted_note_ids()
+        kept = [nid for nid in self._todo_order if nid in self._cards]
+        self._todo_order = [nid for nid in ids if nid not in kept] + kept
+        groups = [g for g in (self._todo_group(nid) for nid in self._todo_order
+                              if nid in self._stickies) if g.items]
+        query = self._search
+        if query:
+            for group in groups:
+                title = st.fold(group.title)
+                tags = [st.fold(t) for t in self._note_tags(
+                    group.note_id, self._notes[group.note_id])]
+                group.items = [i for i in group.items
+                               if query.matches((st.fold(i.text), title), (title,), tags)]
+            groups = [g for g in groups if g.items]
+        self._todo_list.set_groups(groups)
+        # 방금 모두 체크했어도 그 줄들은 남아 있다. 비었다는 안내는 보일 줄이 없을 때만.
+        self._todo_rows = sum(len(g.items) for g in groups)
+        return sum(g.remaining() for g in groups)
+
+    _todo_rows = 0
+
+    def _check_todo(self, note_id: str, number: int, text: str, on: bool) -> None:
+        w = self._stickies.get(note_id)
+        if w is None:
+            return
+        recent = self._todo_recent.setdefault(note_id, [])
+        if on:
+            recent.append(text)
+        self._todo_jobs.setdefault(note_id, []).append((number, text, on))
+        self._run_todo_jobs(note_id)
+
+    # 앞의 체크가 공유 PC 에 닿기를 기다리는 간격과 횟수(3초쯤).
+    _TODO_RETRY_MS, _TODO_TRIES = 60, 50
+
+    def _run_todo_jobs(self, note_id: str) -> None:
+        """기다리는 체크를 메모에 적는다. 같은 메모의 앞선 체크가 아직 저장되는 중이면 잠시
+        뒤에 다시 한다(여러 개를 빠르게 눌러도 빠지지 않는다)."""
+        jobs, w = self._todo_jobs.get(note_id), self._stickies.get(note_id)
+        if not jobs or w is None:
+            self._todo_jobs.pop(note_id, None)
+            self._todo_tries.pop(note_id, None)
+            return
+        started = w.check_todos(jobs)
+        if jobs and not started:
+            tries = self._todo_tries.get(note_id, 0) + 1
+            self._todo_tries[note_id] = tries
+            if (not self._connected and not self._can_work_offline()
+                    or w.is_locked_by_other() or w.notice_owner_only()
+                    or tries > self._TODO_TRIES):
+                self._drop_todo_jobs(note_id, self._todo_refusal(note_id, w))
+                return
+        if jobs:
+            QTimer.singleShot(self._TODO_RETRY_MS, lambda: self._run_todo_jobs(note_id))
+        else:
+            self._todo_jobs.pop(note_id, None)
+            self._todo_tries.pop(note_id, None)
+        self._refresh_count()
+
+    def _todo_refusal(self, note_id: str, w: StickyNoteWidget) -> str:
+        """체크하지 못한 까닭."""
+        if not self._connected and not self._can_work_offline():
+            return i18n.t("main.status_offline_no_change")
+        owner = w.notice_owner_only()
+        if owner:
+            return i18n.t("notice.only_owner", name=owner)
+        holder = self._locked_by_other(note_id)
+        return i18n.t("error.locked", holder=holder) if holder else i18n.t("main.todo_busy")
+
+    def _drop_todo_jobs(self, note_id: str, message: str) -> None:
+        for _number, text, on in self._todo_jobs.pop(note_id, ()):
+            recent = self._todo_recent.get(note_id, [])
+            if on and text in recent:
+                recent.remove(text)
+        self._todo_tries.pop(note_id, None)
+        self._status.showMessage(message, 5000)
+        self._refresh_count()
+
+    def _open_todo(self, note_id: str, number: int, text: str) -> None:
+        """할 일의 글이나 메모 이름을 눌렀다. 메모를 앞으로 꺼내고 그 줄을 보인다."""
+        self._take_note_out(note_id)
+        w = self._stickies.get(note_id)
+        if w is not None and number >= 0:
+            w.show_todo(number, text)
 
     def _hidden_note_ids(self) -> set[str]:
         """바탕화면에 숨겨 둔 메모."""
@@ -4753,7 +5389,8 @@ class MainWindow(QMainWindow):
         """메모 수: 전체, 바탕화면에 표시한 것, 숨긴 것, 알림."""
         total = len(self._notes)
         return {LIST_ALL: total, LIST_SHOWN: total - len(hidden_ids),
-                LIST_HIDDEN: len(hidden_ids), LIST_REMIND: len(self._remind_note_ids())}
+                LIST_HIDDEN: len(hidden_ids), LIST_REMIND: len(self._remind_note_ids()),
+                LIST_TODO: self._open_todo_count()}
 
     def _on_search_typed(self, *_args) -> None:
         text, _open = self._search_ime.query()
@@ -4786,6 +5423,15 @@ class MainWindow(QMainWindow):
         self._search_alt = ""
         if self._place == shell.PLACE_TRASH:
             self._apply_trash_filter()
+            return
+        if self._place == shell.PLACE_TODO:
+            def found() -> dict[str, bool]:
+                self._refresh_todos()
+                return {"": bool(self._todo_rows)}
+
+            self._with_hangul_fallback(found)
+            self._show_search_alt()
+            self._refresh_count()
             return
         hidden_ids = self._hidden_note_ids()
         remind_ids = self._remind_note_ids() if self._list_mode == LIST_REMIND else set()
@@ -4923,6 +5569,8 @@ class MainWindow(QMainWindow):
             w.dateReminderRequested.connect(self._on_date_reminder)
             w.tallyToggled.connect(self._on_tally_toggled)
             w.wrapToggled.connect(self._on_wrap_toggled)
+            w.onTopToggled.connect(self._on_top_toggled)
+            w.deleteCheckedRequested.connect(self._on_delete_checked)
             w.attachRequested.connect(self._attach_note_to_window)
             w.attachDropped.connect(self._attach_note_by_drop)
             w.attached_hwnd = lambda nid=note_id: self._follower.targets.get(nid, 0)
@@ -4941,6 +5589,8 @@ class MainWindow(QMainWindow):
             w.set_drop_probe(self._on_icon_dragged)
             w.set_icon_controller(self._icon_ctl)
             self._stickies[note_id] = w
+        if w.todo_items() or self._place == shell.PLACE_TODO:
+            self._todo_timer.start()        # 할 일의 수와 목록(여러 메모가 와도 한 번)
 
         st = self._local.state.get_note_state(note_id)
         if created:
@@ -4956,6 +5606,7 @@ class MainWindow(QMainWindow):
             self._apply_notice(note_id)
             w.set_tally(note_id in self._local.state.tally_notes)
             w.set_word_wrap(self._note_wraps(note_id))
+            w.set_keep_top(note_id in self._local.state.top_notes)
             self._apply_widgets(note_id)
             self._apply_attach_chip(note_id)
         elif not w.is_folded():
@@ -4973,6 +5624,17 @@ class MainWindow(QMainWindow):
             w.hide()
 
     def _on_request_lock(self, note_id: str) -> None:
+        agent = self._agent.lock_name(note_id)
+        if agent:
+            # 에이전트의 수정은 공유 PC 가 받아 이력에 표시해야 한다. 끊긴 동안에는
+            # 이 PC 에만 적는 길로 보내지 않고 할 수 없다고 답한다.
+            if not self._connected:
+                w = self._stickies.get(note_id)
+                if w is not None:
+                    w.cancel_pending_lock()
+                return
+            self._client.acquire_lock(note_id, agent=agent)
+            return
         if self._can_work_offline():
             # 공유 PC 에 물을 수 없다. 이 PC 에서만 고친다(다시 붙으면 올릴지 묻는다).
             self._offline_edit_ids.add(note_id)
@@ -5084,6 +5746,19 @@ class MainWindow(QMainWindow):
         """이 때 뒤의 회차부터 본다(건 때, 마지막으로 처리한 회차)."""
         return rm.from_ms(max(entry.get("set_at", 0), entry.get("fired", 0)) or now_ms)
 
+    def _notice_new_day(self, today) -> None:
+        """켜 둔 채 날짜가 바뀌었다(자정이 지났다, 잠들었다 깨었다). 오늘에 맞춰 그린
+        것(D-day, 달력, 목록의 시각)을 다시 그린다."""
+        if today == self._drawn_day:
+            return
+        self._drawn_day = today
+        for w in self._stickies.values():
+            w.set_today(today)
+        for card in self._cards.values():
+            card.refresh_stamp()
+        for window in self._folder_windows.values():
+            window.refresh_stamps()
+
     def _check_schedules(self) -> None:
         if self._force_quit:
             return
@@ -5091,6 +5766,8 @@ class MainWindow(QMainWindow):
         now_ms = rm.to_ms(now)
         st = self._local.state
         changed = False
+        self._ask_about_pcs()
+        self._notice_new_day(now.date())
         held, self._held_mentions = self._held_mentions, []
         if held:
             self._show_waiting_mentions(held)
@@ -6167,6 +6844,9 @@ class MainWindow(QMainWindow):
         self._tray.setContextMenu(menu)
         self._tray.activated.connect(self._on_tray_activated)
         self._tray_menu_dirty = True
+        if sys.platform == "darwin":
+            # Mac 은 빈 메뉴를 열지 않는다. 열 때 채우는 것만으로는 처음에 열리지 않는다.
+            self._rebuild_tray_menu()
         self._apply_tray_visibility()
 
     def _apply_tray_visibility(self) -> None:
@@ -6184,6 +6864,14 @@ class MainWindow(QMainWindow):
         self, menu: QMenu, icon: QIcon | None, text: str,
         handler=None, enabled: bool = True,
     ) -> None:
+        if sys.platform == "darwin":
+            # Mac 은 메뉴 막대의 메뉴를 스스로 그린다(글만 있는 보통 항목).
+            action = menu.addAction(text)
+            action.setEnabled(enabled)
+            action.setMenuRole(action.MenuRole.NoRole)
+            if handler is not None:
+                action.triggered.connect(lambda _on=False: handler())
+            return
         add_centered_menu_action(menu, icon, text, handler, enabled=enabled)
 
     def _rebuild_tray_menu(self) -> None:
@@ -6216,6 +6904,9 @@ class MainWindow(QMainWindow):
                                 i18n.t("main.tray_sessions"), self._open_sessions)
         self._add_tray_item(menu, svg_icon("settings"), i18n.t("main.tray_settings"),
                             self._open_settings)
+        if self._settings.agent_enabled:
+            self._add_tray_item(menu, svg_icon("agent"),
+                                i18n.t("main.tray_agent_off"), self._disconnect_agent)
         menu.addSeparator()
         self._add_tray_item(menu, svg_icon("swap"),
                             i18n.t("main.tray_change_connection"),
@@ -6251,7 +6942,8 @@ class MainWindow(QMainWindow):
         self._tray.setIcon(marked)
 
     def _on_tray_activated(self, reason) -> None:
-        if reason == QSystemTrayIcon.Trigger:
+        # Mac 에서는 아이콘을 누르면 메뉴가 열린다. 창까지 열지 않는다.
+        if reason == QSystemTrayIcon.Trigger and sys.platform != "darwin":
             self._show_main_window()
 
     def _show_main_window(self) -> None:
@@ -6264,6 +6956,7 @@ class MainWindow(QMainWindow):
     def _flush_pending_edits(self) -> None:
         """teardown 전에 호출해, 편집 중이던 내용이 재시작 시 사라지지 않게 한다."""
         self._keep_text_in_flight()
+        self._hold_widget_ops()
         for sticky in list(self._stickies.values()):
             try:
                 sticky.flush_pending_edit()
@@ -6331,6 +7024,10 @@ class MainWindow(QMainWindow):
         self._toasts.close_all()
         if self._tray is not None:
             self._tray.hide()
+        # 끝나는 동안에는 AI 에이전트의 요청을 받지 않는다.
+        if self._agent_channel is not None:
+            self._agent_channel.close()
+            self._agent_channel = None
 
     def _quit_app(self) -> None:
         self.prepare_quit()
@@ -6415,10 +7112,12 @@ class MainWindow(QMainWindow):
             self._search_input.setFocus(Qt.OtherFocusReason)
 
     def closeEvent(self, event) -> None:
-        # 트레이가 켜져 있으면 X 로 닫아도 숨기기만 해서 동기화를 유지한다.
+        # 트레이가 켜져 있으면 X 로 닫아도 숨기기만 해서 동기화를 유지한다. Mac 은 아이콘을
+        # 감춰도 Dock 에서 다시 열 수 있다.
+        reopens = (sys.platform == "darwin"
+                   or (self._tray is not None and self._tray.isVisible()))
         if (not self._force_quit
-                and self._tray is not None
-                and self._tray.isVisible()
+                and reopens
                 and self._settings.close_main_to_tray):
             event.ignore()
             self.hide()

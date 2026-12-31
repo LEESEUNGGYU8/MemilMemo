@@ -18,6 +18,7 @@
     widgets.png     메모 안의 위젯(투표, D-day, 그래프)과 위젯 고르기
     notice.png      목록 맨 위의 공지, 읽은 사람, @이름 알림
     sheet.png       셀 범위를 복사한 Excel 모양 창과 그것을 표로 붙여넣은 메모
+    agent.png       AI 에이전트에 부탁한 대화 창과 그 명령으로 생긴 메모, 알림 카드
     media.png       동영상이 든 메모와 슬라이드가 든 메모(예시는 shots_media.py 가 그린다)
 
 배율 200% 화면으로 따로 찍는 파일(``QT_SCALE_FACTOR=2`` 를 주고 돌린다)
@@ -580,11 +581,8 @@ def _desktop(window, harness) -> None:
     harness.settle(100)
 
 
-def _links(window, harness) -> None:
-    """파일·폴더 링크가 든 메모, 넣기 메뉴, 링크 창."""
-    from app import file_links as fl
-    from app.ui.link_dialog import LinkDialog
-
+def _links_parts(window, harness) -> tuple[QPixmap, QPixmap | None]:
+    """파일·폴더 링크가 든 메모와 첨부 메뉴."""
     info = window._stickies["n_info"]
     fit_note(info, harness, 300, 300, limit=328)
     harness.settle()
@@ -592,7 +590,15 @@ def _links(window, harness) -> None:
     harness.settle()
     menu = grab_popup(info._show_attach_menu, harness)
     info._commit_and_release()
-    note_pix = grab(info, harness)
+    return grab(info, harness), menu
+
+
+def _links(window, harness) -> None:
+    """파일·폴더 링크가 든 메모, 넣기 메뉴, 링크 창."""
+    from app import file_links as fl
+    from app.ui.link_dialog import LinkDialog
+
+    note_pix, menu = _links_parts(window, harness)
     sample_path, sample_text, _is_dir = harness.TEXT["info"]["links"][1]
     href = fl.path_to_href(sample_path)
     dlg = LinkDialog(text=sample_text, href=href, editing=True)
@@ -849,20 +855,27 @@ def _fold(window, harness) -> None:
     harness.save(c.finish(), "fold-steps")
 
 
-def _editing(window, harness) -> None:
+def _editing_parts(window, harness) -> tuple[QPixmap, ...]:
+    """고치는 중인 메모와 목록, 메모 색, 형광펜 메뉴."""
     note = window._stickies["n_meeting"]
     home = note.geometry()
-    note._request_edit()
-    harness.settle()
+    _edit(note, harness)
     # 서식 줄이 나오면 본문 칸이 줄어든다. 마지막 줄(다음 회의)까지 보이게 키운다.
     fit_note(note, harness, home.width(), home.height())
+    _edit(note, harness)
     editing = grab(note, harness)
-    list_menu = grab_popup(note._list_menu.exec, harness)
-    color_menu = grab_popup(note._show_color_menu, harness)
-    highlight = grab_popup(note._show_highlight_menu, harness)
+    popups = []
+    for show in (note._list_menu.exec, note._show_color_menu, note._show_highlight_menu):
+        _edit(note, harness)
+        popups.append(grab_popup(show, harness))
+    list_menu, color_menu, highlight = popups
     note._commit_and_release()
     note.setGeometry(home)
+    return editing, list_menu, color_menu, highlight
 
+
+def _editing(window, harness) -> None:
+    editing, list_menu, color_menu, highlight = _editing_parts(window, harness)
     plan = window._stickies["n_plan"]
     plan_pix = grab(plan, harness)
     viewer_pix = None
@@ -1124,8 +1137,8 @@ def _drop_note(window, harness, note) -> None:
     harness.settle(200)
 
 
-def _sheet(window, harness) -> None:
-    """Excel 에서 복사한 범위를 앱의 붙여넣기로 메모에 넣은 모습."""
+def _sheet_parts(window, harness) -> tuple[QPixmap, QPixmap]:
+    """Excel 모양의 창과, 거기서 복사한 범위를 앱의 붙여넣기로 넣은 메모."""
     import shots_media
 
     text = harness.TEXT["sheet"]
@@ -1138,9 +1151,13 @@ def _sheet(window, harness) -> None:
     harness.settle(300)
     fit_note(note, harness, 372, 240)
     note_pix = grab(note, harness)
-    sheet_pix = rounded(shots_media.sheet_window(text), WINDOW_RADIUS)
     _drop_note(window, harness, note)
+    return rounded(shots_media.sheet_window(text), WINDOW_RADIUS), note_pix
 
+
+def _sheet(window, harness) -> None:
+    """Excel 에서 복사한 범위를 앱의 붙여넣기로 메모에 넣은 모습."""
+    sheet_pix, note_pix = _sheet_parts(window, harness)
     pad, gap = 56, 56
     c = Canvas(pad * 2 + sheet_pix.width() + gap + note_pix.width(), sheet_pix.height() + 2 * pad)
     c.place(sheet_pix, pad, pad, radius=WINDOW_RADIUS)
@@ -1148,13 +1165,69 @@ def _sheet(window, harness) -> None:
     harness.save(c.finish(), "sheet")
 
 
-def _media(window, harness) -> None:
+def _agent(window, harness) -> None:
+    """AI 에이전트의 명령을 앱이 실제로 처리해 만든 메모와 그때의 알림 카드."""
+    from datetime import timedelta
+
+    import shots_media
+
+    from app.agent import spec
+
+    text = harness.TEXT["agent"]
+    settings = window._settings
+    kept = settings.agent_enabled, settings.agent_level, settings.notify_agent
+    settings.agent_enabled, settings.agent_level, settings.notify_agent = True, "write", True
+    restore = _quiet_toasts(window)
+    replies: list[dict] = []
+    try:
+        when = (window._now() + timedelta(days=1)).strftime("%Y-%m-%d 09:00")
+        body = "\n".join([f"# {text['title']}"] + [f"- [ ] {t}" for t in text["items"]])
+        window._agent.handle({"v": spec.PROTOCOL, "cmd": "new", "agent": "agent",
+                              "args": {"text": body, "remind": when}}, replies.append)
+        for _ in range(100):
+            harness.settle(50)
+            if replies and last_toast(window) is not None:
+                break
+        if not (replies and replies[0]["ok"]):
+            raise SystemExit(f"에이전트의 명령이 실패했습니다: {replies}")
+        harness.settle(300)
+        toast_pix = grab(last_toast(window), harness)
+        nid = replies[0]["data"]["id"]
+        note = window._stickies[nid]
+        done = next(t for t in text["items"] if t in text["answer2"])
+        window._agent.handle({"v": spec.PROTOCOL, "cmd": "check", "agent": "agent",
+                              "args": {"id": nid, "match": done}}, replies.append)
+        for _ in range(100):
+            harness.settle(50)
+            if len(replies) > 1:
+                break
+        if not (len(replies) > 1 and replies[1]["ok"]):
+            raise SystemExit(f"에이전트의 명령이 실패했습니다: {replies}")
+        fit_note(note, harness, 344, 240)
+        note_pix = grab(note, harness)
+    finally:
+        restore()
+        settings.agent_enabled, settings.agent_level, settings.notify_agent = kept
+    _drop_note(window, harness, note)
+
+    chat = rounded(shots_media.chat_window(text), WINDOW_RADIUS)
+    pad, gap = 56, 56
+    c = Canvas(pad * 2 + chat.width() + gap + 344, chat.height() + 2 * pad)
+    c.place(chat, pad, pad, radius=WINDOW_RADIUS)
+    x = pad + chat.width() + gap
+    c.place(note_pix, x, pad)
+    # 알림 카드는 제 그림자(여백 10)를 품고 있다. 화면 구석에 뜨듯 아래 오른쪽에 맞춘다.
+    c.place(toast_pix, x + 344 - toast_pix.width() + 10, pad + chat.height() - toast_pix.height() + 10, shadow=False)
+    harness.save(c.finish(), "agent")
+
+
+def _media_parts(window, harness, width: int = 470) -> dict[str, QPixmap]:
     """동영상을 멈춰 둔 메모와 슬라이드를 넘긴 메모."""
     import shots_media
 
     folder = harness.DATA_ROOT / "media"
     folder.mkdir(exist_ok=True)
-    width, pix = 470, {}
+    pix: dict[str, QPixmap] = {}
     for kind, mode, color in (("video", "player", "#FFE066"), ("slides", "slides", "#BAE1FF")):
         text = harness.TEXT[kind]
         path = folder / text["file"]
@@ -1189,7 +1262,12 @@ def _media(window, harness) -> None:
         pix[kind] = grab(note, harness)
         editor.shut_down()
         _drop_note(window, harness, note)
+    return pix
 
+
+def _media(window, harness) -> None:
+    """동영상을 멈춰 둔 메모와 슬라이드를 넘긴 메모."""
+    width, pix = 470, _media_parts(window, harness)
     pad, gap = 56, 52
     high = max(p.height() for p in pix.values())
     c = Canvas(pad * 2 + width * 2 + gap, high + 2 * pad)
@@ -1198,12 +1276,48 @@ def _media(window, harness) -> None:
     harness.save(c.finish(), "media")
 
 
+def _writing(window, harness) -> None:
+    """스토어용: 서식과 Excel 표를 한 장에."""
+    editing, list_menu, color_menu, highlight = _editing_parts(window, harness)
+    sheet_pix, note_pix = _sheet_parts(window, harness)
+    pad = 56
+    under = pad + editing.height() + 28
+    c = Canvas(pad + 480 + sheet_pix.width() + 40 + note_pix.width() + pad,
+               max(sheet_pix.height(), editing.height() + 28 + color_menu.height()) + pad * 2)
+    c.place(editing, pad, pad)
+    c.place(rounded(color_menu, 8), pad, under, radius=8)
+    c.place(rounded(highlight, 8), pad + color_menu.width() + 22, under, radius=8)
+    c.place(rounded(list_menu, 8), pad + editing.width() + 16, pad + 24, radius=8)
+    x = pad + 480
+    stack(c, [(sheet_pix, 0, {"radius": WINDOW_RADIUS})], x, pad, c.h - pad)
+    stack(c, [(note_pix, 0, {})], x + sheet_pix.width() + 40, pad, c.h - pad)
+    harness.save(c.finish(), "writing")
+
+
+def _attach(window, harness) -> None:
+    """스토어용: 파일 링크와 동영상, 슬라이드를 한 장에."""
+    links, menu = _links_parts(window, harness)
+    width = 440
+    pix = _media_parts(window, harness, width)
+    pad, gap = 56, 44
+    high = max(p.height() for p in pix.values())
+    c = Canvas(pad * 2 + 330 + gap + width * 2 + gap, high + 2 * pad)
+    c.place(links, pad, pad)
+    c.place(rounded(menu, 8), pad + 330 - menu.width(), min(pad + links.height() - 24, c.h - 24 - menu.height()), radius=8)
+    x = pad + 330 + gap
+    c.place(pix["video"], x, pad)
+    c.place(pix["slides"], x + width + gap, pad)
+    harness.save(c.finish(), "attach")
+
+
 SCENES = {
     "hero": _hero, "links": _links, "icons": _icons, "views": _views,
     "fold": _fold, "editing": _editing, "together": _together,
     "reminders": _reminders, "widgets": _widgets, "notice": _notice,
-    "sheet": _sheet, "media": _media,
+    "sheet": _sheet, "agent": _agent, "media": _media,
 }
+# 스토어의 스크린샷에만 쓴다(--only 로 찍는다). 열 장까지라 비슷한 장면을 한 장에 모은다.
+STORE_SCENES = {"writing": _writing, "attach": _attach}
 
 
 def shoot(window, harness) -> None:
@@ -1217,10 +1331,11 @@ def shoot(window, harness) -> None:
         scenes = [_desktop]
     else:
         only = [s.strip() for s in getattr(harness.ARGS, "only", "").split(",") if s.strip()]
-        unknown = [s for s in only if s not in SCENES]
+        known = SCENES | STORE_SCENES
+        unknown = [s for s in only if s not in known]
         if unknown:
-            raise SystemExit(f"모르는 장면: {', '.join(unknown)} (있는 것: {', '.join(SCENES)})")
-        scenes = [SCENES[s] for s in only] if only else list(SCENES.values())
+            raise SystemExit(f"모르는 장면: {', '.join(unknown)} (있는 것: {', '.join(known)})")
+        scenes = [known[s] for s in only] if only else list(SCENES.values())
     try:
         for scene in scenes:
             scene(window, harness)

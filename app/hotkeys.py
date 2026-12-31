@@ -13,6 +13,9 @@
   고를 수 없다.
 
 조합은 글로 적는다: ``"Ctrl+Alt+N"``, ``"Ctrl+XButton1"``(뒤로 단추).
+
+macOS 에서는 ``app.mac.hotkeys`` 가 건다. 적는 꼴은 같고 'Ctrl' 은 Command, 'Win' 은
+Control 이다(Qt 가 두 키를 그렇게 바꿔 알려 준다).
 """
 from __future__ import annotations
 
@@ -28,10 +31,18 @@ ACT_CLIP_NOTE = "clip_note"
 ACT_HIDE_NOTES = "hide_notes"
 ACTIONS = (ACT_NEW_NOTE, ACT_FIND, ACT_CLIP_NOTE, ACT_HIDE_NOTES)
 
+
+def is_mac() -> bool:
+    return sys.platform == "darwin"
+
+
+# Mac 의 Command+Option 조합은 다른 앱의 메뉴가 많이 쓴다. 거기서는 Control+Option 이다.
+_START = "Alt+Win+" if is_mac() else "Ctrl+Alt+"
+
 # 처음 깔았을 때. 마우스 단추는 비워 둔다(다른 프로그램의 뒤로 가기를 막지 않게).
 DEFAULTS: dict[str, dict[str, str]] = {
-    ACT_NEW_NOTE: {"key": "Ctrl+Alt+N", "mouse": ""},
-    ACT_FIND: {"key": "Ctrl+Alt+F", "mouse": ""},
+    ACT_NEW_NOTE: {"key": _START + "N", "mouse": ""},
+    ACT_FIND: {"key": _START + "F", "mouse": ""},
     ACT_CLIP_NOTE: {"key": "", "mouse": ""},
     ACT_HIDE_NOTES: {"key": "", "mouse": ""},
 }
@@ -55,6 +66,14 @@ _VK: dict[str, int] = dict(_NAMED_KEYS)
 _VK.update({chr(c): c for c in range(ord("A"), ord("Z") + 1)})
 _VK.update({chr(c): c for c in range(ord("0"), ord("9") + 1)})
 _VK.update({f"F{n}": 0x6F + n for n in range(1, 25)})
+
+
+def _known_key(key: str) -> bool:
+    """이 운영체제에서 걸 수 있는 키인가."""
+    if is_mac():
+        from .mac.hotkeys import KEYS
+        return key in KEYS
+    return key in _VK
 
 
 @dataclass(frozen=True)
@@ -106,7 +125,7 @@ def valid(combo: Combo) -> bool:
         if combo.key == MOUSE_MIDDLE:
             return bool(combo.mods - {"Win"})
         return True
-    if combo.key not in _VK:
+    if not _known_key(combo.key):
         return False
     if combo.key.startswith("F") and combo.key[1:].isdigit():
         return True
@@ -152,6 +171,14 @@ def duplicates(bindings: dict) -> set[str]:
 
 def vk_of(combo: Combo) -> int | None:
     return None if combo.is_mouse else _VK.get(combo.key)
+
+
+def codes_of(combo: Combo) -> tuple[int, int | None]:
+    """운영체제에 걸 때 넘기는 조합 키와 키의 번호."""
+    if is_mac():
+        from .mac import hotkeys as mac
+        return sum(mac.MODS[m] for m in combo.mods), mac.KEYS.get(combo.key)
+    return combo.mod_bits(), vk_of(combo)
 
 
 # ── 마우스 단추 맞추기(훅 스레드가 부른다. 순수 함수라 시험한다) ──
@@ -210,7 +237,7 @@ class KeyboardHotkeys:
             if combo is None or combo.is_mouse:
                 continue
             hotkey_id = _HOTKEY_BASE + n
-            if self.register(hotkey_id, combo.mod_bits(), vk_of(combo)) != 0:
+            if self.register(hotkey_id, *codes_of(combo)) != 0:
                 busy.append(combo.text())
                 continue
             self._ids[hotkey_id] = action
@@ -230,7 +257,7 @@ class KeyboardHotkeys:
         if combo.text() in self._texts:
             return True
         probe_id = _HOTKEY_BASE + 0x40
-        if self.register(probe_id, combo.mod_bits(), vk_of(combo)) != 0:
+        if self.register(probe_id, *codes_of(combo)) != 0:
             return False
         self.unregister(probe_id)
         return True
@@ -265,6 +292,7 @@ class MouseHook:
         self._swallowed: set[str] = set()     # 누름을 막은 단추(뗌도 막는다)
         self._proc = None
         self._hook = None
+        self._mac = None                      # Mac 의 감시(훅 대신)
 
     def apply(self, bindings: dict[str, str]) -> None:
         """``{일: 마우스 조합 글}``. 하나도 없으면 훅을 뗀다."""
@@ -274,15 +302,28 @@ class MouseHook:
             if combo is not None and combo.is_mouse:
                 table[combo] = action
         self._bindings = table
-        if table and self._thread is None and is_windows():
+        if table and is_mac():
+            if self._mac is None:
+                from .mac.hotkeys import Mouse
+                self._mac = Mouse(self._on_mac_button)
+            self._mac.start()
+        elif table and self._thread is None and is_windows():
             self._start()
         elif not table:
             self.stop()
 
     def active(self) -> bool:
-        return self._thread is not None
+        return self._thread is not None or (self._mac is not None and self._mac.active())
+
+    def _on_mac_button(self, button: str, mods: frozenset) -> bool:
+        action = match_mouse(button, mods, self._bindings)
+        if action is not None:
+            self._notify(action)
+        return action is not None
 
     def stop(self) -> None:
+        if self._mac is not None:
+            self._mac.stop()
         thread, self._thread = self._thread, None
         if thread is None:
             return

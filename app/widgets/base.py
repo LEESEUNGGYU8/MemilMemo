@@ -265,6 +265,33 @@ class WidgetKind:
             return current, err
         return work, None
 
+    # 여러 번 해도 결과가 같고, 그 사이 다른 사람이 바꾼 것을 덮어쓰지 않는 동작.
+    REPEATABLE = frozenset({"set_bg", "set_size"})
+
+    def after_cut(self, before: dict, data: dict, op: dict, user: str, now_ms: int) -> str:
+        """보낸 뒤 끊겨 답을 받지 못한 동작을 다시 붙은 뒤 어떻게 할지.
+
+        ``before`` 는 누를 때의 데이터, ``data`` 는 다시 붙어 받은 지금 데이터다. 다시 보낼
+        것이면 "send", 이미 적용됐으면 "done", 그 사이 다른 사람이 같은 것을 바꿔 다시
+        보내면 안 되면 "stale"."""
+        try:
+            before, data = self.validate(before), self.validate(data)
+        except WidgetError:
+            return "stale"
+        if data == before:
+            return "send"
+        goal, error = self.apply_op(before, op, user, now_ms)
+        if error:
+            return "send"               # 받아들이지 못하는 까닭은 공유 PC 가 알려 준다
+        touched = [k for k in goal if goal[k] != before.get(k)]
+        if all(data.get(k) == goal[k] for k in touched):
+            return "done"
+        if op.get("op") in self.REPEATABLE:
+            return "send"
+        if any(data.get(k) != before.get(k) for k in touched):
+            return "stale"
+        return "send"
+
     def prepare_op(self, op: dict) -> dict:
         """공유 PC 가 적용 전에 부른다. 공유 PC 만 정하는 값(사다리의 seed)을 채우고
         참여 PC 가 보낸 같은 이름의 값은 덮어쓴다. 기본은 그대로 복사."""
@@ -384,7 +411,8 @@ class WidgetKind:
 
 _KINDS: dict[str, WidgetKind] = {}
 # 넣기 메뉴의 차례. 함께 누르는 도구를 앞에 둔다.
-_ORDER = ("vote", "order", "ladder", "dday", "calendar", "graph", "omok", "video", "slides")
+_ORDER = ("vote", "order", "ladder", "dday", "calendar", "graph", "omok", "video", "slides",
+          "file")
 
 
 def register(kind: WidgetKind) -> WidgetKind:

@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import os
 import platform
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import (
     QEvent,
     QRectF,
     QSize,
+    QStandardPaths,
     Qt,
     QTimer,
     QUrl,
@@ -16,6 +18,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
+    QApplication,
     QSizePolicy,
     QButtonGroup,
     QCheckBox,
@@ -28,6 +31,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
+    QPlainTextEdit,
     QPushButton,
     QStackedWidget,
     QToolButton,
@@ -47,6 +51,7 @@ from ..settings import (
     autostart_supported,
     clamp_animation_speed,
     clamp_transparency,
+    clean_agent_notes,
     get_windows_autostart,
     set_windows_autostart,
 )
@@ -70,6 +75,25 @@ _UPDATE_STATE_KEYS = {
 
 # 이 창 안에서만 쓰는 모양. 앱 전체 스타일 위에 덧입힌다.
 _QSS = """
+QPlainTextEdit#AgentNotes {
+    background: #FFFFFF;
+    border: 1px solid #8C8C8C;
+    border-radius: 8px;
+    padding: 5px 9px;
+    font-size: 13px;
+    color: #1F1F1F;
+    selection-background-color: #E3E3E3;
+    selection-color: #1F1F1F;
+}
+QPlainTextEdit#AgentNotes:focus {
+    border: 2px solid #2563EB;
+    padding: 4px 8px;
+}
+QPlainTextEdit#AgentNotes:disabled {
+    background: #FAFAFA;
+    border-color: #D5D5D5;
+    color: #9CA3AF;
+}
 QWidget#SettingsNav {
     background: #FAFAFA;
     border-right: 1px solid #EAEAEA;
@@ -110,6 +134,10 @@ QLabel#PageNote, QLabel#RowHint {
 QLabel#RowLabel {
     font-size: 13px;
     color: #1F1F1F;
+}
+QLabel#RowValue {
+    font-size: 13px;
+    color: #4A4A4A;
 }
 QFrame#RowLine {
     background: #EFEFEF;
@@ -322,15 +350,24 @@ class _Page(QWidget):
 
     def add_row(self, label: str, control: QWidget | None = None,
                 hint: str = "", *, below: bool = False) -> _Row:
+        line = None
         if self._rows:
             line = QFrame()
             line.setObjectName("RowLine")
             line.setFixedHeight(1)
             self._v.addWidget(line)
         row = _Row(label, control, hint, below=below)
+        # 줄을 숨길 때 그 위의 선도 함께 숨긴다(set_row_visible).
+        row.line = line
         self._v.addWidget(row)
         self._rows += 1
         return row
+
+    @staticmethod
+    def set_row_visible(row: _Row, visible: bool) -> None:
+        row.setVisible(visible)
+        if row.line is not None:
+            row.line.setVisible(visible)
 
     def add_section(self, title: str) -> None:
         """뜻이 다른 줄들을 나누는 작은 회색 제목. 그 아래 첫 줄 위에는 선이 없다."""
@@ -421,6 +458,7 @@ class SettingsDialog(QDialog):
         self._settings = settings
         self._role = role
         self._solo = bool(solo)
+        self._agent_bridge = None
 
         nav = QWidget()
         nav.setObjectName("SettingsNav")
@@ -443,6 +481,7 @@ class SettingsDialog(QDialog):
             ("network", i18n.t("settings.tab_network"), self._build_network_page),
             ("archive", i18n.t("settings.tab_backup"), self._build_backup_page),
             ("handover", i18n.t("settings.tab_handover"), self._build_handover_page),
+            ("agent", i18n.t("settings.tab_agent"), self._build_agent_page),
             ("info", i18n.t("settings.tab_about"), self._build_about_page),
         ):
             index = self._pages.addWidget(build(title))
@@ -524,10 +563,10 @@ class SettingsDialog(QDialog):
         page.add_row(i18n.t("settings.language"), _field(self._language),
                      i18n.t("settings.language.restart_hint"))
 
-        is_windows = platform.system() == "Windows"
+        can_autostart = autostart_supported()
         self._autostart = self._switch(
-            get_windows_autostart() if is_windows else self._settings.autostart)
-        can_autostart = is_windows and autostart_supported()
+            get_windows_autostart() if can_autostart or platform.system() == "Windows"
+            else self._settings.autostart)
         self._autostart.setEnabled(can_autostart)
         store = packaging.is_packaged()
         # 스토어판에서 사용자가 Windows 설정의 시작 앱에서 꺼 두었으면 앱이 바꿀
@@ -553,8 +592,9 @@ class SettingsDialog(QDialog):
         label = (i18n.t("settings.check_desktop_menu")
                  if shell_menu.desktop_item_available()
                  else i18n.t("settings.check_file_menu"))
-        page.add_row(label, self._desktop_menu,
-                     "" if store else i18n.t("settings.note_desktop_menu"))
+        if platform.system() == "Windows":
+            page.add_row(label, self._desktop_menu,
+                         "" if store else i18n.t("settings.note_desktop_menu"))
 
         # 움직임은 접고 펴기, 폴더 아이콘, 메인 창 아래의 알림 줄이 모두 따른다.
         self._fold_animation = self._switch(self._settings.fold_animation)
@@ -643,7 +683,7 @@ class SettingsDialog(QDialog):
 
     # 설정에서 고를 수 있는 첨부 종류(방식이 둘 이상인 것).
     _ATTACH_KINDS = ("text", "markdown", "table", "folder", "document", "mail", "url", "image",
-                     "video", "slides", "pdf")
+                     "video", "slides", "pdf", "other")
 
     def _build_attach_page(self, title: str) -> QWidget:
         page = _Page(title)
@@ -762,8 +802,15 @@ class SettingsDialog(QDialog):
         self._notify_note_edit = self._switch(self._settings.notify_note_edit)
         page.add_row(i18n.t("settings.check_notify_note_edit"),
                      self._notify_note_edit)
+        self._notify_agent = self._switch(self._settings.notify_agent)
+        page.add_row(i18n.t("settings.check_notify_agent"), self._notify_agent)
         self._reminder_sound = self._switch(self._settings.reminder_sound)
         page.add_row(i18n.t("settings.check_reminder_sound"), self._reminder_sound)
+        page.add_section(i18n.t("settings.section_notify_send"))
+        self._send_new_note = self._switch(self._settings.send_new_note)
+        page.add_row(i18n.t("settings.check_send_new_note"), self._send_new_note)
+        self._send_note_edit = self._switch(self._settings.send_note_edit)
+        page.add_row(i18n.t("settings.check_send_note_edit"), self._send_note_edit)
         page.add_section(i18n.t("settings.section_read"))
         # 켜 두면 공지를 읽었다는 것을 만든 사람에게 알린다(설정 값은 '알리지 않기').
         self._send_read = self._switch(not self._settings.hide_read_receipts)
@@ -902,6 +949,151 @@ class SettingsDialog(QDialog):
                 "folder": self._sticky_folder.isChecked(),
                 "place": self._sticky_place.isChecked()}
 
+    # ── AI 에이전트 ──
+
+    def _build_agent_page(self, title: str) -> QWidget:
+        """AI 에이전트가 명령줄 프로그램 memil 로 메모를 다루게 할지와 그 범위."""
+        page = _Page(title)
+        s = self._settings
+        self._agent_enabled = self._switch(s.agent_enabled)
+        page.add_row(i18n.t("settings.check_agent"), self._agent_enabled,
+                     i18n.t("settings.note_agent_on"))
+
+        self._agent_level = QComboBox()
+        self._agent_level.addItem(i18n.t("settings.agent_read"), userData="read")
+        self._agent_level.addItem(i18n.t("settings.agent_write"), userData="write")
+        self._agent_level.setCurrentIndex(
+            max(0, self._agent_level.findData(s.agent_level)))
+        level = _field(self._agent_level)
+        page.add_row(i18n.t("settings.label_agent_level"), level)
+
+        # 모두가 보는 메모는 공유 PC 가 정한다. 혼자 쓰는 동안에는 뜻이 없다.
+        self._agent_shared = None
+        self._agent_shared_value = None
+        self._agent_shared_row = None
+        if not self._solo and self._role == "host":
+            self._agent_shared = QComboBox()
+            for key, value in (("settings.agent_none", "none"),
+                               ("settings.agent_read", "read"),
+                               ("settings.agent_write", "write")):
+                self._agent_shared.addItem(i18n.t(key), userData=value)
+            self._agent_shared.setCurrentIndex(
+                max(0, self._agent_shared.findData(s.agent_shared)))
+            page.add_row(i18n.t("settings.label_agent_shared"),
+                         _field(self._agent_shared),
+                         i18n.t("settings.note_agent_shared_host"))
+        elif not self._solo:
+            self._agent_shared_value = QLabel(i18n.t("settings.agent_none"))
+            self._agent_shared_value.setObjectName("RowValue")
+            self._agent_shared_row = page.add_row(
+                i18n.t("settings.label_agent_shared"), self._agent_shared_value,
+                i18n.t("settings.note_agent_shared_guest"))
+
+        self._agent_notes = QPlainTextEdit(s.agent_notes)
+        self._agent_notes.setObjectName("AgentNotes")
+        self._agent_notes.setPlaceholderText(i18n.t("settings.hint_agent_notes"))
+        self._agent_notes.setTabChangesFocus(True)
+        self._agent_notes.setVerticalScrollBar(RoundedScrollBar())
+        self._agent_notes.setFixedHeight(76)
+        page.add_row(i18n.t("settings.label_agent_notes"), self._agent_notes,
+                     i18n.t("settings.note_agent_notes"), below=True)
+
+        self._agent_register = self._switch(s.agent_register)
+        page.add_row(i18n.t("settings.check_agent_register"), self._agent_register,
+                     i18n.t("settings.note_agent_register"))
+
+        self._agent_copy = self._copy_button(self._agent_guide_text)
+        page.add_row(i18n.t("settings.label_agent_guide"), self._agent_copy,
+                     i18n.t("settings.note_agent_guide"))
+        self._agent_mcp = self._copy_button(self._agent_mcp_text)
+        page.add_row(i18n.t("settings.label_agent_mcp"), self._agent_mcp,
+                     i18n.t("settings.note_agent_mcp"))
+
+        resume = self._action_button(i18n.t("agent.btn_resume"), self._resume_agent)
+        self._agent_paused_row = page.add_row(
+            i18n.t("settings.label_agent_paused"), resume)
+        _Page.set_row_visible(self._agent_paused_row, False)
+
+        # 사용자가 목록의 맨 아래로 정했다(2026-12-30).
+        self._agent_extension = self._action_button(
+            i18n.t("settings.btn_save_file"), self._save_agent_extension)
+        page.add_row(i18n.t("settings.label_agent_extension"), self._agent_extension,
+                     i18n.t("settings.note_agent_extension"))
+
+        for control in (level, self._agent_notes, self._agent_register,
+                        self._agent_copy, self._agent_mcp, self._agent_extension):
+            control.setEnabled(self._agent_enabled.isChecked())
+            self._agent_enabled.toggled.connect(control.setEnabled)
+        page.add_stretch()
+        return page
+
+    def set_agent_state(self, bridge) -> None:
+        """메인 창의 에이전트 중계(``AgentBridge``)를 받아 지금 상태를 보인다: 공유
+        PC 가 허용한 범위(참여한 PC)와 멈춤."""
+        self._agent_bridge = bridge
+        bridge.changed.connect(self._refresh_agent_state)
+        self._refresh_agent_state()
+
+    def _refresh_agent_state(self) -> None:
+        bridge = self._agent_bridge
+        if bridge is None:
+            return
+        _Page.set_row_visible(self._agent_paused_row, bool(bridge.limiter.paused))
+        if self._agent_shared_value is not None:
+            old = not bridge.host_marks()
+            shared = "none" if old else bridge.shared_level()
+            self._agent_shared_value.setText(i18n.t(f"settings.agent_{shared}"))
+            self._agent_shared_row.set_hint(i18n.t(
+                "settings.note_agent_old_host" if old
+                else "settings.note_agent_shared_guest"))
+
+    def _resume_agent(self) -> None:
+        if self._agent_bridge is not None:
+            self._agent_bridge.resume()
+
+    @staticmethod
+    def _agent_guide_text() -> str:
+        from ..agent import guide, install
+        return guide.snippet(install.command())
+
+    @staticmethod
+    def _agent_mcp_text() -> str:
+        from ..agent import install
+        return install.mcp_config()
+
+    def _save_agent_extension(self) -> None:
+        """Claude Desktop 에 끌어다 놓는 설치 파일(.mcpb)을 저장한다."""
+        from ..agent import extension
+        folder = QStandardPaths.writableLocation(QStandardPaths.DownloadLocation)
+        path, _ = QFileDialog.getSaveFileName(
+            self, i18n.t("settings.label_agent_extension"),
+            str(Path(folder) / extension.FILE_NAME),
+            f"{i18n.t('settings.label_agent_extension')} (*.mcpb)")
+        if not path:
+            return
+        try:
+            Path(path).write_bytes(extension.build())
+        except OSError:
+            from . import confirm
+            confirm.notify(self, i18n.t("settings.label_agent_extension"),
+                           i18n.t("attach.save_failed"))
+            return
+        self._say_done(self._agent_extension, "settings.file_saved", "settings.btn_save_file")
+
+    @staticmethod
+    def _say_done(button: QPushButton, done: str, usual: str) -> None:
+        """단추의 글을 잠시 끝났다는 글로 바꾼다."""
+        button.setText(i18n.t(done))
+        QTimer.singleShot(1600, button, lambda: button.setText(i18n.t(usual)))
+
+    def _copy_button(self, make) -> QPushButton:
+        """누르면 ``make()`` 의 글을 복사하고 잠시 '복사했습니다'가 되는 단추."""
+        def copy() -> None:
+            QApplication.clipboard().setText(make())
+            self._say_done(button, "me.copied", "me.copy")
+        button = self._action_button(i18n.t("me.copy"), copy)
+        return button
+
     def _action_button(self, text: str, handler) -> QPushButton:
         button = QPushButton(text)
         button.setProperty("secondary", True)
@@ -957,7 +1149,7 @@ class SettingsDialog(QDialog):
         v.addSpacing(20)
 
         self._auto_update = self._switch(self._settings.auto_update)
-        if not packaging.is_packaged():
+        if packaging.updates_itself():
             # 스토어판은 스토어가 올리므로 이 줄이 없다.
             line = QFrame()
             line.setObjectName("RowLine")
@@ -984,7 +1176,7 @@ class SettingsDialog(QDialog):
         self._update_state_timer.timeout.connect(lambda: self.set_update_state(""))
         # 스토어판은 스토어가 올리므로 확인할 것이 없다. 아직 부모가 없는 단추이므로
         # 숨기기만 한다(setVisible(True) 는 단추를 따로 뜬 창으로 잠깐 보이게 한다).
-        if packaging.is_packaged():
+        if not packaging.updates_itself():
             self._check_update_btn.hide()
         bottom.addWidget(self._check_update_btn, 0, Qt.AlignBottom)
         # 평가는 스토어에서 받은 사람만 남길 수 있다. 설치판에는 보이지 않는다.
@@ -1005,8 +1197,11 @@ class SettingsDialog(QDialog):
         """'정보' 쪽의 단추들을 같은 폭으로. 업데이트를 확인한 결과는 그 단추의 글로 잠깐
         보이므로('주소 복사' 단추와 같다), 글이 바뀌어도 폭이 그대로이게 그 글들까지 센다."""
         # 아직 부모가 없는 단추는 숨긴 것으로 나오므로 isHidden() 으로 가리지 않는다.
-        shown = [self._rate_btn if packaging.is_packaged() else self._check_update_btn,
-                 self._release_notes_btn]
+        shown = [self._release_notes_btn]
+        if packaging.is_packaged():
+            shown.append(self._rate_btn)
+        elif packaging.updates_itself():
+            shown.append(self._check_update_btn)
         widest = 0
         for button in shown:
             own = button.text()
@@ -1051,8 +1246,17 @@ class SettingsDialog(QDialog):
 
     def _refresh_backup_dir_hint(self) -> None:
         """백업 폴더가 메모 파일과 같은 드라이브면 안내를 보인다(호스트만)."""
-        def drive(p: str) -> str:
-            return os.path.splitdrive(os.path.abspath(p))[0].lower()
+        def drive(p: str):
+            if sys.platform == "win32":
+                return os.path.splitdrive(os.path.abspath(p))[0].lower()
+            # Mac 에는 드라이브 글자가 없다. 폴더가 놓인 볼륨을 견준다.
+            here = Path(os.path.abspath(p))
+            for place in (here, *here.parents):
+                try:
+                    return place.stat().st_dev
+                except OSError:
+                    continue
+            return None
         folder = self._backup_dir.text().strip() or str(config.default_backup_dir())
         same = drive(folder) == drive(str(config.default_db_path()))
         self._backup_dir_hint.setVisible(self._role == "host" and same)
@@ -1088,6 +1292,9 @@ class SettingsDialog(QDialog):
         s.new_note_private = bool(self._new_note_scope.currentData())
         s.notify_new_note = self._notify_new_note.isChecked()
         s.notify_note_edit = self._notify_note_edit.isChecked()
+        s.notify_agent = self._notify_agent.isChecked()
+        s.send_new_note = self._send_new_note.isChecked()
+        s.send_note_edit = self._send_note_edit.isChecked()
         s.reminder_sound = self._reminder_sound.isChecked()
         s.hide_read_receipts = not self._send_read.isChecked()
         s.hotkeys = self.hotkey_values()
@@ -1122,6 +1329,12 @@ class SettingsDialog(QDialog):
         s.sticky_private = self._sticky_private.isChecked()
         s.sticky_folder = self._sticky_folder.isChecked()
         s.sticky_place = self._sticky_place.isChecked()
+        s.agent_enabled = self._agent_enabled.isChecked()
+        s.agent_level = self._agent_level.currentData() or "write"
+        s.agent_notes = clean_agent_notes(self._agent_notes.toPlainText())
+        s.agent_register = self._agent_register.isChecked()
+        if self._agent_shared is not None:
+            s.agent_shared = self._agent_shared.currentData() or "none"
 
         if s.auto_update != self._auto_update.isChecked():
             s.auto_update = self._auto_update.isChecked()

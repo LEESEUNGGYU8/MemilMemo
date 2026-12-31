@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Mapping
 
-from PySide6.QtCore import Qt, QTimer
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtGui import QColor, QFontMetrics, QGuiApplication, QPainter, QPixmap
 from PySide6.QtWidgets import (
     QDialog,
@@ -154,6 +154,74 @@ class _UserCard(QFrame):
         self.setAccessibleName(f"{nickname}, {state}")
 
 
+_SMALL_BUTTON_QSS = (
+    "QToolButton { border: 1px solid #D5D5D5; border-radius: 8px; "
+    "background: #FFFFFF; color: #1F1F1F; font-size: 12px; "
+    "font-weight: 600; padding: 5px 12px; }"
+    "QToolButton:hover { background: #F3F4F6; }"
+    "QToolButton:pressed { background: #E5E7EB; }")
+
+
+def pc_label(waiting: dict) -> str:
+    """기다리는 PC 를 알아볼 글: PC 이름과 주소."""
+    return "  ".join(t for t in (waiting.get("pc"), waiting.get("address")) if t)
+
+
+class _WaitingCard(QFrame):
+    """그 이름으로 처음 들어온 PC 하나. 허용하면 '나만 보기' 메모가 그 PC 에도 간다."""
+
+    answered = Signal(str, str, bool)
+
+    def __init__(self, waiting: dict, parent: QWidget | None = None):
+        super().__init__(parent)
+        self.setObjectName("ParticipantCard")
+        self.setStyleSheet(
+            "QFrame#ParticipantCard {"
+            "  background: #FFFFFF;"
+            f"  border: 1px solid {_LINE};"
+            "  border-radius: 10px;"
+            "}"
+        )
+        row = QHBoxLayout(self)
+        row.setContentsMargins(12, 9, 12, 9)
+        row.setSpacing(8)
+        refused = waiting.get("state") == "refused"
+        lines = QVBoxLayout()
+        lines.setSpacing(1)
+        first = QHBoxLayout()
+        first.setSpacing(8)
+        name = QLabel()
+        name.setTextFormat(Qt.PlainText)
+        name.setText(waiting["name"])
+        name.setStyleSheet("font-size: 14px; font-weight: 700; color: #1F1F1F;")
+        first.addWidget(name, 0, Qt.AlignVCenter)
+        if refused:
+            tag = _Tag(i18n.t("device.refused"))
+            _match_baseline(name, tag)
+            first.addWidget(tag, 0, Qt.AlignVCenter)
+        first.addStretch(1)
+        lines.addLayout(first)
+        pc = QLabel()
+        pc.setTextFormat(Qt.PlainText)
+        pc.setText(pc_label(waiting))
+        pc.setWordWrap(True)
+        pc.setStyleSheet("font-size: 12px; color: #6B6B6B;")
+        lines.addWidget(pc)
+        row.addLayout(lines, 1)
+        self.buttons: dict[bool, QToolButton] = {}
+        for allow, key in ((False, "device.refuse"), (True, "device.allow")):
+            if refused and not allow:
+                continue
+            btn = QToolButton()
+            btn.setText(i18n.t(key))
+            btn.setCursor(Qt.PointingHandCursor)
+            btn.setStyleSheet(_SMALL_BUTTON_QSS)
+            btn.clicked.connect(lambda _c=False, a=allow: self.answered.emit(
+                waiting["name"], waiting["device"], a))
+            row.addWidget(btn, 0, Qt.AlignVCenter)
+            self.buttons[allow] = btn
+
+
 class _SessionHeader(QFrame):
     """공유 PC 의 이름과 주소. 주소는 다른 PC 가 접속할 때 넣는 값이다."""
 
@@ -209,12 +277,7 @@ class _SessionHeader(QFrame):
         self._copy_btn = QToolButton()
         self._copy_btn.setText(i18n.t("sessions.btn_copy_address"))
         self._copy_btn.setCursor(Qt.PointingHandCursor)
-        self._copy_btn.setStyleSheet(
-            "QToolButton { border: 1px solid #D5D5D5; border-radius: 8px; "
-            "background: #FFFFFF; color: #1F1F1F; font-size: 12px; "
-            "font-weight: 600; padding: 5px 12px; }"
-            "QToolButton:hover { background: #F3F4F6; }"
-            "QToolButton:pressed { background: #E5E7EB; }")
+        self._copy_btn.setStyleSheet(_SMALL_BUTTON_QSS)
         self._copy_btn.clicked.connect(self._copy_address)
         addr_row.addWidget(self._copy_btn, 0, Qt.AlignVCenter)
         outer.addLayout(addr_row)
@@ -242,6 +305,9 @@ class _SessionHeader(QFrame):
 
 
 class SessionsDialog(QDialog):
+    # 허용을 기다리는 PC 에 답했다(이름, 그 PC 의 공개 열쇠, 허용하는가).
+    deviceAnswered = Signal(str, str, bool)
+
     def __init__(self, parent: QWidget | None = None):
         super().__init__(parent)
         self.setWindowTitle(i18n.t("sessions.window_title"))
@@ -312,6 +378,7 @@ class SessionsDialog(QDialog):
         heartbeat_ms: int = 0,
         peer_address: str = "",
         locked: bool = False,
+        waiting: list[dict] | None = None,
     ) -> None:
         all_nicks: set[str] = set(online) | set(records.keys())
         if host:
@@ -355,6 +422,12 @@ class SessionsDialog(QDialog):
         self._empty.hide()
         self._content.show()
 
+        if waiting:
+            self._add_section(i18n.t("device.section"), len(waiting))
+            for item in waiting:
+                card = _WaitingCard(item)
+                card.answered.connect(self.deviceAnswered)
+                self._content_layout.insertWidget(self._content_layout.count() - 1, card)
         for title, nicks, is_online in (
                 (i18n.t("sessions.section_online"), online_nicks, True),
                 (i18n.t("sessions.section_offline"), offline_nicks, False)):
@@ -365,6 +438,12 @@ class SessionsDialog(QDialog):
                 self._add_user_card(nick, online=is_online,
                                     is_host=(nick == host),
                                     is_self=(nick == my_nickname))
+
+    def waiting_cards(self) -> list[_WaitingCard]:
+        """허용을 기다리는 PC 의 카드."""
+        items = (self._content_layout.itemAt(i).widget()
+                 for i in range(self._content_layout.count()))
+        return [w for w in items if isinstance(w, _WaitingCard)]
 
     def _clear_content(self) -> None:
         while self._content_layout.count() > 1:

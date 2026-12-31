@@ -125,8 +125,8 @@ def label_from_data_url(url) -> str:
     return read_label(raw)
 
 
-_IMG_TAG = re.compile(
-    r"""<img\b[^>]*?src=(["'])(data:image/png;base64,[A-Za-z0-9+/=]{16,})\1[^>]*>""", re.I)
+_IMG_TAG = re.compile(r"<img\b[^<>]*>", re.I)
+_WIDGET_SRC = re.compile(r"""src=(["'])(data:image/png;base64,[A-Za-z0-9+/=]{16,})\1""", re.I)
 
 
 def widgets_as_text(html) -> str:
@@ -137,7 +137,10 @@ def widgets_as_text(html) -> str:
     import html as _html
 
     def put(m) -> str:
-        url = m.group(2)
+        found = _WIDGET_SRC.search(m.group(0))
+        if found is None:
+            return m.group(0)
+        url = found.group(2)
         if id_from_data_url(url[:len(DATA_URL_PREFIX) + _HEAD_CHARS]) is None:
             return m.group(0)
         return _html.escape(label_from_data_url(url) or " ")
@@ -185,6 +188,8 @@ def id_from_data_url(url) -> str | None:
     return read_id(raw)
 
 
+# 본문의 그림 하나의 주소(종류를 가리지 않는다).
+_ANY_SRC = re.compile(r"""(?<=src=")[^"]*|(?<=src=')[^']*""")
 _IMG_SRC = re.compile(r"""data:image/png;base64,[A-Za-z0-9+/=]{16,}""", re.I)
 
 
@@ -207,6 +212,14 @@ def retag_html(html, mapping: dict) -> str:
             return url
 
     return _IMG_SRC.sub(swap, html)
+
+
+def images_in_html(html) -> list[tuple[str, str]]:
+    """본문(HTML)에 든 그림들: (위젯 그림이면 그 id, 아니면 빈 글, 주소)."""
+    if not isinstance(html, str):
+        return []
+    return [(id_from_data_url(m.group(0)[:len(DATA_URL_PREFIX) + _HEAD_CHARS]) or "", m.group(0))
+            for m in _ANY_SRC.finditer(html)]
 
 
 def ids_in_html(html) -> list[str]:

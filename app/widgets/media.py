@@ -1,4 +1,4 @@
-"""파일을 보여 주는 위젯: 동영상(video)과 슬라이드(slides).
+"""파일을 보여 주는 위젯: 동영상(video), 슬라이드(slides), 그 밖의 파일(file).
 
 파일은 위젯 데이터에 들어가지 않는다. 데이터에는 파일의 해시와 크기만 있고, 파일은
 attachments 폴더에 따로 있다(app/attachments.py). 본문에 넣은 순간에는 ``loading`` 이고,
@@ -23,6 +23,7 @@ import time
 from PySide6.QtCore import QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QImage, QPainter, QPen, QPolygonF
 
+from .. import file_links as fl
 from ..attachments import MAX_BYTES as MAX_FILE
 from ..attachments import valid_hash
 from . import draw
@@ -34,7 +35,9 @@ LOADING, READY, FAILED = "loading", "ready", "failed"
 STATES = (LOADING, READY, FAILED)
 # 실패한 까닭(texts 의 "media.err_").
 FAILS = ("other", "too_big", "no_space", "unreadable", "password", "format", "empty", "pages",
-         "app")
+         "app", "program", "blank")
+# 파일을 담는 종류들.
+KINDS = ("video", "slides", "file")
 MAX_PAGES = 300
 MAX_DURATION = 24 * 3600 * 1000
 NAME_CHARS = 160
@@ -154,8 +157,8 @@ class MediaKind(WidgetKind):
                       parent=None):
         from datetime import date
 
-        from .media_editor import SlidesEditor, VideoEditor
-        cls = VideoEditor if self.kind == "video" else SlidesEditor
+        from .media_editor import FileEditor, SlidesEditor, VideoEditor
+        cls = {"video": VideoEditor, "slides": SlidesEditor}.get(self.kind, FileEditor)
         return cls(self, data, viewer, today or date.today(), background=background,
                    parent=parent)
 
@@ -531,5 +534,85 @@ class Slides(MediaKind):
         return hits
 
 
+FILE_H = 56                 # 파일 카드의 높이
+FILE_ICON = 28
+OPEN_FROM = 250             # 카드가 이보다 넓으면 '열기' 단추를 보인다
+
+
+def format_size(size: int) -> str:
+    """'812KB', '3.4MB'."""
+    if size < 1024 * 1024:
+        return f"{max(1, round(size / 1024))}KB"
+    mb = size / 1024 / 1024
+    return f"{mb:.1f}MB" if mb < 10 else f"{mb:.0f}MB"
+
+
+class FileBox(MediaKind):
+    """Excel, 한글처럼 메모 안에서 펼쳐 보이지 않는 파일. 누르면 그 PC 의 프로그램으로 연다."""
+
+    kind = "file"
+
+    def _clean(self, data: dict) -> dict:
+        out = super()._clean(data)
+        # 이름은 다른 PC 가 보낸 글이다. 여는 것이 곧 실행인 파일은 어디서도 받지 않는다.
+        if fl.runs_when_opened(out["name"]):
+            out["state"], out["error"], out["file"] = FAILED, "program", None
+        return out
+
+    def measure(self, data, width, ctx) -> int:
+        return FILE_H
+
+    def menu_spot(self, data: dict, width: int, height: int):
+        return QRectF(width - 8 - draw.MENU, (FILE_H - draw.MENU) / 2, draw.MENU, draw.MENU)
+
+    def can_render(self, data, view: dict | None) -> bool:
+        return True
+
+    def paint(self, p: QPainter, data, width, ctx, pal) -> list[Hit]:
+        from ..ui.link_icons import link_icon_pixmap
+        hits: list[Hit] = []
+        ready = data["state"] == READY
+        right = self.menu_spot(data, width, FILE_H).left() - 6
+        if not ctx.interactive:
+            right = width - draw.PAD
+        if ready and ctx.interactive:
+            action = {"local": "open"}
+            hits.append(Hit(0, 0, width, FILE_H, action))
+            if width >= OPEN_FROM:
+                label = tr("media.open")
+                x = right - draw.button_width(label)
+                draw.button(p, x, (FILE_H - draw.BTN_H) / 2, label, pal, ctx=ctx, action=action)
+                right = x - 10
+        pix = link_icon_pixmap(fl.kind_of_name(data["name"]), FILE_ICON,
+                               p.device().devicePixelRatioF())
+        p.drawPixmap(QPointF(draw.PAD - 2, (FILE_H - FILE_ICON) / 2), pix)
+        x = draw.PAD - 2 + FILE_ICON + 10
+        w = right - x
+        line, share = self._status(data, ctx)
+        top = (FILE_H - 36) / 2 - (2 if share is not None else 0)
+        draw.text(p, x, top, w, 18, data["name"] or tr("kind.file"), pal.ink, draw.font(13),
+                  middle=True)
+        draw.text(p, x, top + 18, w, 18, line, pal.muted, _digits())
+        if share is not None:
+            draw.bar(p, x, top + 38, w, share, pal, strong=True, h=3)
+        return hits
+
+    def _status(self, data: dict, ctx) -> tuple[str, float | None]:
+        """이름 아래의 한 줄과 진행 막대(없으면 None)."""
+        if data["state"] == FAILED:
+            return tr("media.err_" + data["error"]), None
+        if data["state"] == LOADING:
+            work = ctx.view.get("work")
+            if work is None and self._stale(data, ctx):
+                return tr("media.unfinished"), None
+            return (work[0], work[1] or 0.0) if work else (tr("media.adding"), 0.0)
+        hub = ctx.view.get("hub")
+        share = hub.share(data["file"]) if hub is not None and ctx.interactive else None
+        if share is not None:
+            return tr("media.receiving"), share
+        return format_size(data["file"][1]), None
+
+
 VIDEO = register(Video())
 SLIDES = register(Slides())
+FILE = register(FileBox())

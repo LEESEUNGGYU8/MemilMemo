@@ -11,6 +11,7 @@ from __future__ import annotations
 import math
 import platform
 import re
+import sys
 from collections import OrderedDict
 from dataclasses import dataclass
 
@@ -30,7 +31,7 @@ from PySide6.QtGui import (
     QTransform,
 )
 
-from . import native_plate
+from . import mac_window, native_plate
 from .icons import svg_icon
 from .rich_text import data_url_image, is_marker_url
 from .theme import text_color_for_bg
@@ -148,8 +149,10 @@ def is_mouse_activate(message) -> bool:
 
 
 def system_animations_enabled() -> bool:
-    """Windows '애니메이션 효과' 설정을 따른다. 끈 사용자에게는 움직임을
+    """Windows '애니메이션 효과', Mac '동작 줄이기' 설정을 따른다. 끈 사용자에게는 움직임을
     보이지 않는다(접고 펴는 결과는 그대로다)."""
+    if sys.platform == "darwin":
+        return not mac_window.reduce_motion()
     if platform.system() != "Windows":
         return True
     try:
@@ -566,7 +569,7 @@ def _shade(color: QColor, *, lighter: bool, amount: int) -> QColor:
     return out
 
 
-_IMG_SRC = re.compile(r'<img[^>]*src=["\']([^"\']+)["\']', re.IGNORECASE)
+_IMG_SRC = re.compile(r'<img[^<>]*src=["\']([^"\']+)["\']', re.IGNORECASE)
 # 종이 그림 안에 넣는 첫 이미지의 축소판(논리 픽셀). 두 배로 만들어 둔다.
 _THUMB_W, _THUMB_H, _THUMB_SCALE = 36, 32, 2
 _THUMBS: "OrderedDict[tuple, QPixmap]" = OrderedDict()

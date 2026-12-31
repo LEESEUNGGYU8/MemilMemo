@@ -1,6 +1,43 @@
 """Novedades (español). Traducido de ``ko.py``. Formato: ver ``__init__.py``."""
 
 TEXT = """
+## 1.4.0
+### Agentes de IA
+- Si activas Configuración > Agente de IA, los agentes de IA pueden leer, crear y cambiar tus notas.
+- Los agentes que ejecutan comandos se conectan con el comando memil, y las apps de IA compatibles con MCP, con la configuración de MCP.
+- Puedes registrar automáticamente las instrucciones de MemilMemo en Claude Code, Codex y otros.
+- Puedes guardar un archivo de extensión de Claude Desktop para conectar MemilMemo.
+- Puedes definir qué se permite a los agentes de IA y escribir indicaciones de trabajo.
+- Los cambios de un agente de IA aparecen marcados como «AI» en el historial.
+- Puedes recibir un aviso cuando tu agente de IA cambie una nota.
+### Comodidad
+- «Tareas», en la ventana principal, reúne las tareas pendientes de varias notas para marcarlas en un solo lugar.
+- Los archivos guardados en una nota también se pueden abrir en los demás PC (hasta 200 MB).
+- Puedes activar «Siempre visible» en cada nota.
+- Puedes eliminar todos los elementos marcados a la vez desde el menú Más de la nota.
+- Puedes elegir si se avisa a los demás cuando creas o editas una nota.
+- Si escribes una dirección de correo como vínculo, se abre un mensaje nuevo en tu app de correo.
+### Cambios
+- Las notas privadas solo aparecen en los PC que hayas permitido, aunque el nombre sea el mismo.
+- Se reforzaron las comprobaciones de seguridad al abrir archivos y vínculos recibidos de otros PC.
+- Las ventanas de confirmación y de aviso tienen ahora el mismo aspecto que las demás.
+- El orden de «Listo» y «Cancelar» en los ajustes de los widgets coincide ahora con el de las demás ventanas.
+### Correcciones
+- Se corrigió que la app siguiera mostrándose conectada tras perder la conexión con el PC compartido por suspensión o por desconectar el cable de red.
+- Se corrigió que pudieran perderse cambios al cerrar la app sin conexión justo después de guardar texto o añadir un widget.
+- Se corrigió que pudiera perderse el texto escrito si otro PC cambiaba la carpeta o la visibilidad de la nota mientras se guardaba.
+- Se corrigió que un widget quedara inutilizable si se perdía la conexión justo después de añadirlo.
+- Se corrigió que una acción en un widget no se aplicara si se perdía la conexión justo después.
+- Se corrigió que una nota siguiera apareciendo como en edición en los demás PC tras restaurar una versión anterior en el PC compartido.
+- Se corrigió que la cuenta regresiva, el calendario y las fechas de la lista siguieran en el día anterior si cambiaba la fecha con la app abierta.
+- Se corrigió que pudiera quedar el formato anterior cuando una nota con formato pasaba a texto sin formato en otro PC.
+- Se corrigió que cambiara el espacio por encima y por debajo de un widget al editar la nota.
+- Se corrigió la lentitud al mostrar y escribir en notas con textos largos sin espacios.
+- Se corrigió que los textos largos de las tarjetas de aviso se cortaran por arriba y por abajo.
+- Se corrigió que el botón «Adjuntar como» tapara el nombre de un archivo adjuntado como vínculo.
+- Se corrigió un posible cierre de la app cuando otro PC borraba todo el texto de una nota que mostraba el botón «Adjuntar como».
+- Se corrigió que algunas funciones pudieran fallar de vez en cuando mientras se compartían notas (solo en la versión de la Store).
+
 ## 1.3.0
 ### Vídeos, diapositivas y tablas
 - Puedes agregar un vídeo a una nota y reproducirlo dentro de ella o a pantalla completa.

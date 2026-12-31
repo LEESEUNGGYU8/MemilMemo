@@ -82,19 +82,19 @@ def test_folder_kind_wins_over_extension(tmp_path):
 
 
 def test_modes_and_defaults():
-    assert fi.modes_for(fi.IMAGE) == ["image", "link"]
-    assert fi.modes_for(fi.TEXT) == ["text", "link", "both"]
-    assert fi.modes_for(fi.MARKDOWN) == ["rich", "text", "link"]
-    assert fi.modes_for(fi.TABLE) == ["table", "text", "link"]
-    assert fi.modes_for(fi.PDF) == ["link", "slides"]
-    assert fi.modes_for(fi.VIDEO) == ["player", "link"]
-    assert fi.modes_for(fi.SLIDES) == ["slides", "link"]
+    assert fi.modes_for(fi.IMAGE) == ["image", "link", "file"]
+    assert fi.modes_for(fi.TEXT) == ["text", "link", "both", "file"]
+    assert fi.modes_for(fi.MARKDOWN) == ["rich", "text", "link", "file"]
+    assert fi.modes_for(fi.TABLE) == ["table", "text", "link", "file"]
+    assert fi.modes_for(fi.PDF) == ["link", "slides", "file"]
+    assert fi.modes_for(fi.VIDEO) == ["player", "link", "file"]
+    assert fi.modes_for(fi.SLIDES) == ["slides", "link", "file"]
     assert fi.modes_for(fi.URL) == ["web", "link"]
     assert fi.modes_for(fi.FOLDER) == ["link", "list"]
-    assert fi.modes_for(fi.DOCUMENT) == ["link", "text"]
-    assert fi.modes_for(fi.MAIL) == ["summary", "link"]
+    assert fi.modes_for(fi.DOCUMENT) == ["link", "text", "file"]
+    assert fi.modes_for(fi.MAIL) == ["summary", "link", "file"]
     assert fi.modes_for(fi.PROGRAM) == ["link"]
-    assert fi.modes_for(fi.OTHER) == ["link"]
+    assert fi.modes_for(fi.OTHER) == ["link", "file"]
     assert fi.modes_for("모르는 종류") == ["link"]
     for kind in fi.KINDS:
         assert fi.default_mode(kind) == fi.modes_for(kind)[0]
@@ -643,6 +643,8 @@ def test_shortcut_follows_target_rules(tmp_path, target, how, monkeypatch):
     if how == "linkinfo":
         data = _lnk(local=str(target))
     elif how == "idlist":
+        if sys.platform != "win32":
+            pytest.skip("드라이브 글자로 시작하는 대상만 담는다")
         data = _lnk(idlist=_idlist(str(target)))
     elif how == "relative":
         data = _lnk(relative=".\\대상 폴더\\메모 파일.txt")
@@ -758,7 +760,7 @@ def test_pdf_is_a_link_by_default_and_not_read(tmp_path, monkeypatch):
     f.write_bytes(b"%PDF-1.7 secret")
     monkeypatch.setattr(fi, "_read_head", lambda *a: (_ for _ in ()).throw(AssertionError))
     att = fi.attach(str(f))
-    assert att.kind == fi.PDF and att.mode == "link" and att.modes == ["link", "slides"]
+    assert att.kind == fi.PDF and att.mode == "link" and att.modes == ["link", "slides", "file"]
     assert _link(f) in att.html
 
 

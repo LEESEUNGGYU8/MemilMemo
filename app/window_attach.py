@@ -11,7 +11,8 @@
   수 있다).
 
 이 모듈의 계산(맞추기, 모서리, 자리)은 순수 함수라 시험한다. Windows 를 부르는 것은
-``WindowInfo`` 를 만드는 쪽뿐이다."""
+``WindowInfo`` 를 만드는 쪽뿐이다. Mac 은 창 목록을 ``app.mac.windows`` 에서 받고, 창의
+움직임을 알려 주지 않으므로 따라가는 쪽이 짧은 간격으로 다시 읽는다."""
 from __future__ import annotations
 
 import ctypes
@@ -31,10 +32,13 @@ class WindowInfo:
     rect: tuple[int, int, int, int]          # 왼, 위, 오른, 아래
     minimized: bool = False
     cloaked: bool = False
+    owner: str = ""                          # 운영체제가 알려 준 프로그램 이름(Mac)
 
     @property
     def program(self) -> str:
         """프로그램 이름(실행 파일 이름에서 .exe 를 뺀 것)."""
+        if self.owner:
+            return self.owner
         name = os.path.basename(self.exe or "")
         return name[:-4] if name.lower().endswith(".exe") else name
 
@@ -69,9 +73,12 @@ class Attachment:
 
 
 def matches(att: Attachment, win: WindowInfo) -> bool:
-    """이 창이 붙을 곳인가: 같은 실행 파일이고, 제목 조건이 있으면 제목에 그 글이 든다."""
+    """이 창이 붙을 곳인가: 같은 실행 파일이고, 제목 조건이 있으면 제목에 그 글이 든다.
+    Mac 은 '화면 기록' 권한이 없으면 제목을 알려 주지 않는다. 그때는 프로그램만 본다."""
     if not win.exe or os.path.normcase(win.exe) != os.path.normcase(att.exe):
         return False
+    if is_mac() and not win.title:
+        return True
     return not att.title or att.title.lower() in (win.title or "").lower()
 
 
@@ -177,6 +184,36 @@ def is_windows() -> bool:
     return sys.platform == "win32"
 
 
+def is_mac() -> bool:
+    return sys.platform == "darwin"
+
+
+def supported() -> bool:
+    return is_windows() or is_mac()
+
+
+# ── 메모 창의 자리 ──
+# Windows 는 창의 자리를 물리 픽셀로, Mac 은 Qt 와 같은 논리 단위로 알려 준다.
+
+def note_rect(widget) -> tuple[int, int, int, int] | None:
+    if is_mac():
+        g = widget.geometry()
+        return g.x(), g.y(), g.x() + g.width(), g.y() + g.height()
+    return window_rect(int(widget.winId()))
+
+
+def move_note(widget, x: int, y: int) -> None:
+    if is_mac():
+        widget.move(int(x), int(y))
+    else:
+        move_window(int(widget.winId()), x, y)
+
+
+def ratio_of(screen) -> float:
+    """창의 자리를 재는 단위가 Qt 의 단위보다 몇 배 촘촘한가."""
+    return 1.0 if is_mac() or screen is None else screen.devicePixelRatio()
+
+
 def window_rect(hwnd: int) -> tuple[int, int, int, int] | None:
     """창의 자리(물리 픽셀, 왼, 위, 오른, 아래). 메모 창처럼 테두리가 없는 창에 쓴다."""
     if not is_windows() or not hwnd:
@@ -257,7 +294,26 @@ def _exe_of(hwnd: int) -> str:
         kernel32.CloseHandle(handle)
 
 
+def _mac_info(entry: dict) -> WindowInfo:
+    from .mac import windows
+    return WindowInfo(entry["number"], entry["title"],
+                      windows.program_of(entry["pid"], entry["owner"]), entry["rect"],
+                      minimized=not entry["visible"], owner=entry["owner"])
+
+
+def _mac_windows(skip_pid: int | None) -> list[WindowInfo]:
+    from .mac import windows
+    found = [_mac_info(e) for e in windows.on_screen()
+             if e["pid"] != skip_pid and windows.is_window(e)]
+    # 앱으로 묶이지 않은 것(운영체제의 조각)은 붙일 창이 아니다.
+    return [w for w in found if ".app/" in w.exe]
+
+
 def window_info(hwnd: int) -> WindowInfo | None:
+    if is_mac() and hwnd:
+        from .mac import windows
+        entry = windows.one(int(hwnd))
+        return _mac_info(entry) if entry is not None else None
     if not is_windows() or not hwnd:
         return None
     from ctypes import wintypes
@@ -275,6 +331,8 @@ def window_info(hwnd: int) -> WindowInfo | None:
 def list_windows(skip_pid: int | None = None) -> list[WindowInfo]:
     """보이는 위쪽 창들(제목이 있는 것, 도구 창이 아닌 것)을 Windows 의 차례로.
     ``skip_pid`` 의 창(이 앱)은 뺀다."""
+    if is_mac():
+        return _mac_windows(skip_pid)
     if not is_windows():
         return []
     from ctypes import wintypes

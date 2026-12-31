@@ -27,11 +27,16 @@ from ..protocol import (
     MSG_BLOB_ARRIVED, MSG_BLOB_CHUNK, MSG_BLOB_DATA, MSG_BLOB_ERROR, MSG_BLOB_GET,
     MSG_BLOB_PUT, MSG_BLOB_STATE, Message, make,
 )
+from ..widgets import media
 
 CHUNK = 512 * 1024
 # 한 사람이 한꺼번에 올리는 파일의 수, 조각이 오지 않는 올리기를 버리는 시간(초).
 MAX_UPLOADS = 3
 IDLE_UPLOAD = 10 * 60
+# 올려 놓고 메모에 쓰지 않은 파일의 한도(한 사람, 모두 합쳐). 올리기만 되풀이해 공유 PC 의
+# 디스크를 채우지 못하게 한다.
+MAX_UNUSED = 1024 * 1024 * 1024
+MAX_UNUSED_TOTAL = 3 * MAX_UNUSED
 # 답이 없을 때 다시 묻기까지의 시간과 횟수.
 ANSWER_MS = 30_000
 ASK_TRIES = 3
@@ -64,6 +69,10 @@ def _offset(value) -> int | None:
     return value if isinstance(value, int) and not isinstance(value, bool) and value >= 0 else None
 
 
+# 파일을 따로 나르기 시작한 1.3 의 공유 PC 가 아는 종류.
+FIRST_KINDS = frozenset(("video", "slides"))
+
+
 class HostFiles:
     """공유 PC 쪽. ``server`` 는 HostServer 다(누가 무엇을 볼 수 있는지 거기서 묻는다)."""
 
@@ -81,15 +90,37 @@ class HostFiles:
         repo = self.server.repo
         for note_id in repo.files_used().get(digest, ()):
             note = repo.get_note(note_id)
-            if note is not None and self.server.owner_of(note) in (None, nickname):
+            if (note is not None and self.server.owner_of(note) in (None, nickname)
+                    and self._shows(note_id, digest)):
                 return True
         return False
+
+    def _shows(self, note_id: str, digest: str) -> bool:
+        """이 메모의 위젯이 정말 이 파일을 쓰는가. files_used 는 지우지 말아야 할 것을
+        찾느라 글에 적힌 해시까지 센다. 그것만 믿으면 투표의 제목에 해시를 적어 남의
+        파일을 받아 갈 수 있다."""
+        from .. import widgets
+        for data in self.server.repo.widgets_of(note_id):
+            kind = widgets.kind_of(data)
+            if kind is not None and any(ref[0] == digest for ref in kind.files(data)):
+                return True
+        return False
+
+    def _unused(self, nickname: str | None = None) -> int:
+        """이번 실행에서 올렸지만 메모에 쓰지 않은 파일의 크기(올리는 중인 것까지)."""
+        used = self.server.repo.files_used()
+        total = 0
+        for nick, brought in self._brought.items():
+            if nickname is None or nick == nickname:
+                total += sum(max(0, self.store.size(d)) for d in brought if d not in used)
+        return total + sum(u.size for (nick, _h), u in self._uploads.items()
+                           if nickname is None or nick == nickname)
 
     def may_use(self, session, digest: str) -> bool:
         """이 사람이 위젯에 이 파일을 쓰거나 받아도 되는가. 나만 보는 메모의 파일은 해시를
         알아도 다른 사람이 받을 수 없다."""
-        return (session.socket is None or digest in self._brought.get(session.nickname, ())
-                or self.visible(digest, session.nickname))
+        return (session.socket is None or digest in self._brought.get(session.me, ())
+                or self.visible(digest, session.me))
 
     def check_refs(self, session, files: list[tuple[str, int]],
                    before: list[tuple[str, int]] = ()) -> bool:
@@ -101,12 +132,13 @@ class HostFiles:
     def welcome(self, nickname: str) -> dict:
         missing = [d for d in self.server.repo.files_used()
                    if not self.store.has(d) and self.visible(d, nickname)]
-        return {"max": at.MAX_BYTES, "missing": missing[:MAX_MISSING]}
+        return {"max": at.MAX_BYTES, "missing": missing[:MAX_MISSING],
+                "kinds": list(media.KINDS)}
 
     def arrived(self, digest: str) -> None:
         """없던 파일이 들어왔다(누가 올렸다, 백업에서 되살렸다). 볼 수 있는 사람에게 알린다."""
         for session in self.server.sessions():
-            if self.visible(digest, session.nickname):
+            if self.visible(digest, session.me):
                 self.server._send_to(session, make(MSG_BLOB_ARRIVED, hash=digest))
 
     # ── 메시지 ──
@@ -125,17 +157,22 @@ class HostFiles:
             self._refuse(session, "put", digest, E_INVALID)
             return
         if self.store.has(digest, size) and self.may_use(session, digest):
-            self._brought.setdefault(session.nickname, set()).add(digest)
+            self._brought.setdefault(session.me, set()).add(digest)
             self.store.use(digest)
             self._state(session, digest, size)
             return
-        key = (session.nickname, digest)
+        key = (session.me, digest)
         upload = self._uploads.get(key)
         if upload is None or upload.size != size:
             if upload is not None:
                 self._uploads.pop(key).discard()
-            if sum(1 for nick, _h in self._uploads if nick == session.nickname) >= MAX_UPLOADS:
+            if sum(1 for nick, _h in self._uploads if nick == session.me) >= MAX_UPLOADS:
                 self._refuse(session, "put", digest, E_BUSY)
+                return
+            if (session.socket is not None
+                    and (self._unused(session.me) + size > MAX_UNUSED
+                         or self._unused() + size > MAX_UNUSED_TOTAL)):
+                self._refuse(session, "put", digest, "no_space")
                 return
             try:
                 upload = self.store.begin(digest, size)
@@ -147,7 +184,7 @@ class HostFiles:
 
     def handle_chunk(self, session, d: dict) -> None:
         digest = d.get("hash")
-        upload = self._uploads.get((session.nickname, digest)) if at.valid_hash(digest) else None
+        upload = self._uploads.get((session.me, digest)) if at.valid_hash(digest) else None
         if upload is None:
             self._refuse(session, "put", digest, E_INVALID)
             return
@@ -158,18 +195,18 @@ class HostFiles:
         try:
             upload.write(offset, data)          # 차례가 아니면 받지 않고 지금 자리를 알린다
         except at.StoreError as error:
-            self._uploads.pop((session.nickname, digest)).discard()
+            self._uploads.pop((session.me, digest)).discard()
             self._refuse(session, "put", digest, error.key)
             return
         if not upload.done():
             self._state(session, digest, upload.received)
             return
-        self._uploads.pop((session.nickname, digest))
+        self._uploads.pop((session.me, digest))
         new = not self.store.has(digest)
         if not upload.finish():
             self._refuse(session, "put", digest, E_DAMAGED)
             return
-        self._brought.setdefault(session.nickname, set()).add(digest)
+        self._brought.setdefault(session.me, set()).add(digest)
         self._state(session, digest, upload.size)
         if new:
             self.arrived(digest)
@@ -225,6 +262,7 @@ class GuestFiles(QObject):
         self._send = send
         self._open = False
         self.limit = 0
+        self.kinds = FIRST_KINDS        # 공유 PC 가 아는, 파일을 담는 위젯의 종류
         self._puts: list[str] = []
         self._gets: list[tuple[str, int]] = []
         self._put: tuple[str, int] | None = None
@@ -246,6 +284,9 @@ class GuestFiles(QObject):
             self.closed()
             return
         self.limit = limit
+        kinds = info.get("kinds")       # 1.3 은 이 값을 보내지 않는다
+        self.kinds = (frozenset(k for k in kinds if isinstance(k, str))
+                      if isinstance(kinds, list) else FIRST_KINDS)
         was_open, self._open = self._open, True
         if not was_open:
             if self._put is not None:
@@ -477,6 +518,7 @@ class LocalFiles(QObject):
         super().__init__(parent)
         self.store = store
         self.limit = at.MAX_BYTES
+        self.kinds = frozenset(media.KINDS)
 
     def is_open(self) -> bool:
         return True

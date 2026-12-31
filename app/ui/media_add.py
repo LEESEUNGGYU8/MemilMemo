@@ -1,4 +1,4 @@
-"""동영상과 슬라이드를 메모에 추가하는 일: 베끼기, 쪽 그림 만들기, 공유 PC 로 보내기.
+"""동영상, 슬라이드와 그 밖의 파일을 메모에 추가하는 일: 베끼기, 쪽 그림 만들기, 공유 PC 로 보내기.
 
 본문에는 위젯이 바로 들어가고(``loading``), 나머지는 뒤에서 하나씩 한다. 다 되면 위젯에
 ``ready`` 를 보낸다. 끊기거나 앱이 꺼져도 잃지 않게 하던 일을 보관함의 ``pending.json`` 에
@@ -16,9 +16,10 @@ from PySide6.QtGui import QImage
 
 from .. import attachments as at
 from .. import media_files as mf
+from .. import file_links as fl
 from .. import widgets
 from ..background import Job
-from ..widgets.media import FAILS, LOADING, MAX_PAGES, READY
+from ..widgets.media import FAILS, KINDS, LOADING, MAX_PAGES, READY
 from ..widgets.texts import tr
 from .media_hub import MediaHub
 
@@ -124,6 +125,7 @@ class _Item:
     kind: str
     path: str
     op: dict | None = None
+    name: str = ""                  # 보일 이름(보관한 파일로 만들 때는 경로에 이름이 없다)
     work: tuple | None = None
     left: dict[str, int] = field(default_factory=dict)      # 아직 보내지 못한 파일과 크기
     total: int = 0
@@ -159,14 +161,26 @@ class MediaAdder(QObject):
 
     # ── 부르는 것 ──
 
-    def can_add(self) -> bool:
-        return not self._stopped and self._client.files_ok()
+    def can_add(self, kind: str = "") -> bool:
+        return (not self._stopped and self._client.files_ok()
+                and (not kind or kind in self._files.kinds))
 
-    def start(self, note_id: str, wid: str, kind: str, path: str) -> None:
-        item = self._items[wid] = _Item(note_id, kind, os.path.abspath(path))
+    def kinds(self) -> frozenset:
+        """지금 공유 PC 에 넣을 수 있는 종류. 끊겨 있으면 마지막으로 알던 것."""
+        return self._files.kinds
+
+    def start(self, note_id: str, wid: str, kind: str, path: str, name: str = "") -> None:
+        path = os.path.abspath(path)
+        item = self._items[wid] = _Item(note_id, kind, path,
+                                        name=name or os.path.basename(path))
         self._write()
-        self._remember(wid, item.path)
+        if not self._stored(path):
+            self._remember(wid, item.path)
         self._make_later(wid)
+
+    def _stored(self, path: str) -> bool:
+        """보관함 안의 파일인가(사용자의 원래 파일이 아니다)."""
+        return Path(path).is_relative_to(os.path.abspath(self._store.root))
 
     def source_of(self, wid: str, data: dict) -> str:
         """이 PC 에서 넣은 파일이면 그 경로. 모르면 ""."""
@@ -203,7 +217,7 @@ class MediaAdder(QObject):
         item = self._items.get(wid)
         if item is None and wid in self._dropped and self.can_add():
             back = self._dropped.pop(wid)
-            self.start(back.note_id, wid, back.kind, back.path)
+            self.start(back.note_id, wid, back.kind, back.path, back.name)
             item = self._items[wid]
         if item is not None:
             return item.work or (tr("media.adding"), None), False
@@ -221,7 +235,7 @@ class MediaAdder(QObject):
                 # 위젯을 만들자마자 끊겨 공유 PC 가 받지 못했다.
                 kind = widgets.get(item.kind)
                 self._client.put_widget(item.note_id, wid, kind.new_data(
-                    self._client.nickname(), name=Path(item.path).name))
+                    self._client.nickname(), name=item.name))
             elif entry[1].get("state") != LOADING \
                     or entry[1].get("owner") != self._client.nickname():
                 self._forget(wid)
@@ -250,16 +264,19 @@ class MediaAdder(QObject):
             return {}
         out = {}
         for wid, row in (raw.items() if isinstance(raw, dict) else ()):
-            if (isinstance(row, dict) and row.get("kind") in ("video", "slides")
+            if (isinstance(row, dict) and row.get("kind") in KINDS
                     and isinstance(row.get("note"), str) and isinstance(row.get("path"), str)):
-                op = row.get("op")
+                op, name = row.get("op"), row.get("name")
                 out[wid] = _Item(row["note"], row["kind"], row["path"],
-                                 op if isinstance(op, dict) else None)
+                                 op if isinstance(op, dict) else None,
+                                 name if isinstance(name, str) and name
+                                 else Path(row["path"]).name)
         return out
 
     def _write(self) -> None:
         self._write_file(PENDING, {
-            wid: {"note": i.note_id, "kind": i.kind, "path": i.path, "op": i.op}
+            wid: {"note": i.note_id, "kind": i.kind, "path": i.path, "op": i.op,
+                  "name": i.name}
             for wid, i in self._items.items()})
 
     def _write_file(self, name: str, rows: dict) -> None:
@@ -314,7 +331,7 @@ class MediaAdder(QObject):
         wid = self._now = self._queue.pop(0)
         item = self._items[wid]
         store, path, kind = self._store, item.path, item.kind
-        ext = mf.ext_of(path)
+        name, ext = item.name, mf.ext_of(item.name)
         limit = min(at.MAX_BYTES, self._files.limit or at.MAX_BYTES)
 
         def copied(done: int, total: int) -> None:
@@ -324,14 +341,21 @@ class MediaAdder(QObject):
         def work(job: Job) -> dict:
             if kind == "video" and not mf.is_video(path):
                 raise mf.MediaError("format" if os.path.exists(path) else "unreadable")
+            if kind == "file" and (fl.runs_when_opened(name) or fl.runs_when_opened(path)):
+                raise mf.MediaError("program")
             try:
                 if os.path.getsize(path) > limit:
                     raise at.StoreError(at.E_TOO_BIG)
             except OSError:
                 raise at.StoreError(at.E_UNREADABLE) from None
-            digest, size = store.put_file(path, cancelled=job.cancelled, progress=copied)
+            try:
+                digest, size = store.put_file(path, cancelled=job.cancelled, progress=copied)
+            except at.StoreError as error:
+                if kind == "file" and error.key == at.E_EMPTY:
+                    raise mf.MediaError("blank") from None
+                raise
             out = {"op": "ready", "file": [digest, size]}
-            if kind == "video":
+            if kind != "slides":
                 return out
             pages, first = [], None
 
@@ -375,7 +399,8 @@ class MediaAdder(QObject):
         self._items[wid].op = op
         self._write()
         # 해시로도 적어 둔다: 메모를 복제하면 위젯 id 가 달라진다.
-        self._remember(op["file"][0], self._items[wid].path)
+        if not self._stored(self._items[wid].path):
+            self._remember(op["file"][0], self._items[wid].path)
         self._end_work()
         self._send(wid)
         self._next()

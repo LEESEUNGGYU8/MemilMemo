@@ -144,8 +144,11 @@ def text_width(f: QFont, text: str) -> float:
 _TIPS: list | None = None
 
 
-def elided(f: QFont, s: str, w: float) -> str:
-    """줄임표로 줄인 글. 줄임표 앞의 빈칸은 뺀다."""
+def elided(f: QFont, s: str, w: float, middle: bool = False) -> str:
+    """줄임표로 줄인 글. 줄임표 앞의 빈칸은 뺀다. ``middle`` 이면 가운데를 줄인다(파일
+    이름의 확장자가 보이게)."""
+    if middle:
+        return QFontMetricsF(f).elidedText(s, Qt.ElideMiddle, w)
     out = QFontMetricsF(f).elidedText(s, Qt.ElideRight, w)
     if out != s and out.endswith("…"):
         out = out[:-1].rstrip() + "…"
@@ -153,11 +156,11 @@ def elided(f: QFont, s: str, w: float) -> str:
 
 
 def text(p: QPainter, x: float, y: float, w: float, h: float, s: str, color, f: QFont,
-         align=Qt.AlignLeft | Qt.AlignVCenter, elide: bool = True) -> None:
+         align=Qt.AlignLeft | Qt.AlignVCenter, elide: bool = True, middle: bool = False) -> None:
     p.setFont(f)
     p.setPen(QColor(color))
     if elide and w > 0:
-        shown = elided(f, s, w)
+        shown = elided(f, s, w, middle)
         if shown != s and _TIPS is not None:
             _TIPS.append((QRectF(x, y, w, h), s))
         s = shown

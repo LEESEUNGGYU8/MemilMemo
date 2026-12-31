@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 
 import pytest
@@ -397,6 +398,8 @@ def test_backup_tab_warns_about_the_same_disk_and_offers_restore(qapp, tmp_path)
     # 기본 백업 폴더는 메모 파일과 같은 디스크다.
     assert not hint.isHidden() and hint.text() == i18n.t("settings.note_backup_same_disk")
     other = "Z:\\" if not str(config.default_db_path()).upper().startswith("Z:") else "Y:\\"
+    if sys.platform == "darwin":
+        other = "/dev/"                      # 메모가 있는 볼륨과 다른 볼륨
     host._backup_dir.setText(other + "backups")
     assert hint.isHidden()
     assert host.backup_folder() == __import__("pathlib").Path(other + "backups")

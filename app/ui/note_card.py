@@ -48,6 +48,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import config, datetime_fmt, i18n
+from ..mac_keys import is_delete
 from ..settings import (
     VIEW_COMPACT,
     VIEW_DETAILED,
@@ -75,7 +76,7 @@ MARK_ON_DARK = "#FFFFFF"
 ROW_SELECTED = "#F0F0F0"
 ROW_SELECTED_PRESSED = "#E9E9E9"
 
-_IMG_SRC_RE = re.compile(r'<img[^>]*src=["\']([^"\']+)["\']', re.IGNORECASE)
+_IMG_SRC_RE = re.compile(r'<img[^<>]*src=["\']([^"\']+)["\']', re.IGNORECASE)
 _LINE_SEP = " "
 
 # 자세히 보기의 첫 이미지 축소판. 메모가 갱신될 때마다 큰 data URL 을 다시
@@ -198,6 +199,14 @@ class ClampLabel(QWidget):
         self.setFont(f)
         self.updateGeometry()
         self.update()
+
+    def setStrikeOut(self, on: bool) -> None:  # noqa: N802
+        """가운데 줄을 긋는다(끝낸 할 일)."""
+        f = self.font()
+        if f.strikeOut() != on:
+            f.setStrikeOut(on)
+            self._text_font = f
+            self.update()
 
     def font(self) -> QFont:  # noqa: D401  그리는 글꼴(정해 둔 것이 있으면 그것)
         own = getattr(self, "_text_font", None)
@@ -907,6 +916,12 @@ class NoteCard(QFrame):
 
     # ── 내용 ──
 
+    def refresh_stamp(self) -> None:
+        """날짜가 바뀌었다. '오후 3:05' 로 적은 것이 어제의 것이면 날짜로 바꾼다."""
+        if (self._stamp_text is None and self._updated_at
+                and self._stamp_full != datetime_fmt.fmt_card_timestamp(self._updated_at)):
+            self._render()
+
     def update_from(self, note: dict, visible: bool) -> None:
         self._note = dict(note)
         self._note_id = note["id"]
@@ -1382,7 +1397,7 @@ class NoteCard(QFrame):
             self.doubleClicked.emit(self._note_id)  # 두 번 누른 것과 같다
         elif key in (Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space):
             self.clicked.emit(self._note_id)        # 누른 것과 같다: 메모를 꺼낸다
-        elif key == Qt.Key_Delete:
+        elif is_delete(key, ev.modifiers()):
             self.deleteRequested.emit(self._note_id)
         elif key == Qt.Key_Menu or (key == Qt.Key_F10
                                     and ev.modifiers() & Qt.ShiftModifier):

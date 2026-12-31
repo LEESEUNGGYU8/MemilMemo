@@ -29,7 +29,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QListWidgetItem,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -45,7 +44,8 @@ from .icons import color_swatch_icon
 from .pick_list import PREVIEW_QSS, PickList
 from .note_card import note_title_and_lines
 from .rich_text import html_to_plain
-from .theme import RoundedScrollBar, refresh_style
+from .safe_text import show_plain
+from .theme import RoundedScrollBar, button_order, refresh_style
 
 _IMG_TAG = "<img"
 BACKUP, COPY, FILE, UPDATE = "backup", "copy", "file", "update"
@@ -173,14 +173,14 @@ class CopiesDialog(QDialog):
         self._import_btn.setCursor(Qt.PointingHandCursor)
         self._import_btn.setMinimumWidth(130)
         self._import_btn.clicked.connect(self._import)
-        bottom.addWidget(self._import_btn)
         close = QPushButton(i18n.t("sessions.btn_close"))
         close.setProperty("secondary", True)
         refresh_style(close)
         close.setCursor(Qt.PointingHandCursor)
         close.setMinimumWidth(96)
         close.clicked.connect(self.reject)
-        bottom.addWidget(close)
+        for button in button_order(self._import_btn, close):
+            bottom.addWidget(button)
         root.addLayout(bottom)
 
         self._pick.currentIndexChanged.connect(self._load_copy)
@@ -235,8 +235,7 @@ class CopiesDialog(QDialog):
             info = source_from_file(path)
             if info is None:
                 confirm.notify(self, i18n.t("restore.window_title"),
-                               i18n.t("restore.err_not_backup"),
-                               icon=QMessageBox.Warning)
+                               i18n.t("restore.err_not_backup"))
                 return False
             self._copies.append(info)
         self._fill_pick(str(path))
@@ -347,7 +346,7 @@ class CopiesDialog(QDialog):
         if images:
             text = (text + "\n\n" if text else "") + i18n.t(
                 "copies.images", count=images)
-        self._preview.setPlainText(text)
+        show_plain(self._preview, text)
 
     def _import(self) -> None:
         if self._missing:

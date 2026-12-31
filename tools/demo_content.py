@@ -114,6 +114,17 @@ DEMO = {
             "title": "택배 포장 방법", "text": "깨지기 쉬운 상품은 영상대로 포장하세요",
             "file": "포장 방법.mp4", "caption": "빈 공간을 완충재로 채웁니다",
         },
+        # AI 에이전트에 요청한 말과 답, 그 요청으로 생긴 메모
+        "agent": {
+            "app": 'AI 에이전트',
+            "ask": '내일 회의 준비할 일을 메모로 정리하고, 아침 9시에 알려줘',
+            "answer": "'회의 준비' 메모를 만들고, 내일 오전 9시에 알림을 설정했습니다.",
+            "ask2": '견적서는 출력했어',
+            "answer2": "'견적서 출력' 항목에 체크했습니다.",
+            "input": '메시지 입력',
+            "title": '회의 준비',
+            "items": ('회의실 예약 확인', '발표 자료 인쇄', '견적서 출력', '참석자에게 시간 안내'),
+        },
         # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
         "slides": {
             "title": "하반기 매장 계획", "text": "목요일까지 의견 남기기",
@@ -237,6 +248,16 @@ DEMO = {
             "file": "How to Pack.mp4", "caption": "Fill the gaps with packing paper",
         },
         # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "agent": {
+            "app": 'AI agent',
+            "ask": "Make a note of what to prepare for tomorrow's meeting, and remind me at 9\u00a0a.m.",
+            "answer": 'I created the note "Meeting prep" and set a reminder for 9 a.m. tomorrow.',
+            "ask2": 'I already printed the price quote',
+            "answer2": 'I checked off "Print the price quote".',
+            "input": 'Type a message',
+            "title": 'Meeting prep',
+            "items": ('Confirm the meeting room', 'Print the slides', 'Print the price quote', 'Tell everyone the time'),
+        },
         "slides": {
             "title": "Second-Half Store Plan", "text": "Leave your comments by Thursday",
             "file": "Second-Half Store Plan.pdf",
@@ -354,6 +375,16 @@ DEMO = {
             "file": "梱包の手順.mp4", "caption": "すき間を緩衝材で埋めます",
         },
         # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "agent": {
+            "app": 'AI エージェント',
+            "ask": '明日の会議の準備をメモにまとめて、朝9時に知らせて',
+            "answer": '「会議の準備」のメモを作成し、明日の午前9時に通知を設定しました。',
+            "ask2": '見積書はもう印刷したよ',
+            "answer2": '「見積書を印刷」にチェックを入れました。',
+            "input": 'メッセージを入力',
+            "title": '会議の準備',
+            "items": ('会議室の予約を確認', '発表資料を印刷', '見積書を印刷', '参加者に時間を連絡'),
+        },
         "slides": {
             "title": "下半期の売り場計画", "text": "木曜日までに意見を記入",
             "file": "下半期の売り場計画.pdf",
@@ -478,6 +509,16 @@ DEMO = {
             "file": "打包方法.mp4", "caption": "用缓冲材料填满空隙",
         },
         # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "agent": {
+            "app": 'AI 智能体',
+            "ask": '把明天会议要准备的事整理成便签，早上9点提醒我',
+            "answer": '已新建“会议准备”便签，并设置了明天上午9点的提醒。',
+            "ask2": '报价单已经打印好了',
+            "answer2": '已勾选“打印报价单”。',
+            "input": '输入消息',
+            "title": '会议准备',
+            "items": ('确认会议室预订', '打印演示资料', '打印报价单', '通知参会人员时间'),
+        },
         "slides": {
             "title": "下半年门店计划", "text": "请在周四前留下意见",
             "file": "下半年门店计划.pdf",
@@ -602,6 +643,16 @@ DEMO = {
             "file": "包裝方法.mp4", "caption": "用緩衝材填滿空隙",
         },
         # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "agent": {
+            "app": 'AI 代理',
+            "ask": '把明天會議要準備的事整理成便利貼，早上9點提醒我',
+            "answer": '已新增「會議準備」便利貼，並設定了明天上午9點的提醒。',
+            "ask2": '報價單已經印好了',
+            "answer2": '已勾選「列印報價單」。',
+            "input": '輸入訊息',
+            "title": '會議準備',
+            "items": ('確認會議室預約', '列印簡報資料', '列印報價單', '通知與會者時間'),
+        },
         "slides": {
             "title": "下半年門市計畫", "text": "請在週四前留下意見",
             "file": "下半年門市計畫.pdf",
@@ -736,6 +787,16 @@ DEMO = {
             "file": "Cómo embalar.mp4", "caption": "Rellena los huecos con papel",
         },
         # 슬라이드가 든 메모와 그 발표 자료(표지, 막대 그래프, 차례)
+        "agent": {
+            "app": 'Agente de IA',
+            "ask": 'Anota lo que hay que preparar para la reunión de mañana y avísame a las 9',
+            "answer": 'He creado la nota «Preparar la reunión» y un recordatorio para mañana a las 9:00.',
+            "ask2": 'El presupuesto ya está impreso',
+            "answer2": 'He marcado «Imprimir el presupuesto».',
+            "input": 'Escribe un mensaje',
+            "title": 'Preparar la reunión',
+            "items": ('Confirmar la sala', 'Imprimir la presentación', 'Imprimir el presupuesto', 'Avisar a los asistentes'),
+        },
         "slides": {
             "title": "Plan de la tienda", "text": "Deja tus comentarios antes del jueves",
             "file": "Plan de la tienda.pdf",

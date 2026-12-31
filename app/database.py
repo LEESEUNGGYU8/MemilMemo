@@ -9,6 +9,10 @@ from .attachments import hashes_in
 from .models import Folder, HistoryEntry, Note, new_id, now_ms
 from .reminders import shared_from_dict
 
+# member_devices.state: 그 이름을 쓰는 PC 로 확인됨, 허용을 기다림, 거절함.
+DEVICE_OK, DEVICE_WAITING, DEVICE_REFUSED = "ok", "waiting", "refused"
+MAX_WAITING_DEVICES = 50
+
 _SCHEMA_TABLES = """
 CREATE TABLE IF NOT EXISTS notes (
   id            TEXT PRIMARY KEY,
@@ -99,7 +103,24 @@ CREATE TABLE IF NOT EXISTS note_mentions (
   by_user TEXT NOT NULL,
   at      INTEGER NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS member_devices (
+  name      TEXT NOT NULL,
+  device    TEXT NOT NULL,
+  pc        TEXT NOT NULL DEFAULT '',
+  address   TEXT NOT NULL DEFAULT '',
+  state     TEXT NOT NULL,
+  last_seen INTEGER NOT NULL,
+  PRIMARY KEY (name, device)
+);
+CREATE TABLE IF NOT EXISTS history_origin (
+  history_id INTEGER PRIMARY KEY,
+  origin     TEXT NOT NULL
+);
 """
+# 이력 한 건을 사람이 아니라 에이전트(memil)가 남겼다는 표시(history_origin, 그
+# 에이전트의 이름)도 표를 따로 둔다. note_history 에 열을 더하면 옛 버전이 이력을
+# 읽다가 죽는다(모르는 열을 HistoryEntry 에 그대로 넘긴다).
 # 휴지통은 표를 따로 둔다. notes 에 열을 더하면 옛 버전이 그 파일을 읽다가
 # 죽는다(모르는 열을 Note 에 그대로 넘긴다). 표가 하나 더 있는 것은 옛 버전이
 # 보지 않는다. 휴지통에 든 메모는 notes 에 deleted = 1 로 남아 있고, 이 표에는
@@ -421,6 +442,9 @@ class SqliteRepository:
         if not self.in_trash(note_id):
             return False
         self._conn.execute(
+            "DELETE FROM history_origin WHERE history_id IN"
+            " (SELECT id FROM note_history WHERE note_id = ?)", (note_id,))
+        self._conn.execute(
             "DELETE FROM note_history WHERE note_id = ?", (note_id,))
         self._conn.execute(
             "DELETE FROM notes WHERE id = ? AND deleted = 1", (note_id,))
@@ -531,6 +555,19 @@ class SqliteRepository:
         self._conn.commit()
         self._files_used = None
 
+    def widgets_of(self, note_id: str) -> list[dict]:
+        """이 메모의 위젯 데이터들."""
+        found = []
+        for row in self._conn.execute(
+                "SELECT data FROM note_widgets WHERE note_id = ?", (note_id,)):
+            try:
+                data = json.loads(row[0])
+            except ValueError:
+                continue
+            if isinstance(data, dict):
+                found.append(data)
+        return found
+
     def files_used(self) -> dict[str, set[str]]:
         """위젯이 가리키는 파일의 해시 → 그 파일을 쓰는 메모 id 들(휴지통의 메모까지).
         데이터를 풀지 않고 모양으로 찾으므로 모르는 종류의 위젯이 쓰는 것도 빠지지 않는다."""
@@ -549,6 +586,52 @@ class SqliteRepository:
                 "INSERT OR REPLACE INTO participants (name, last_seen) VALUES (?, ?)",
                 (name, now_ms()))
             self._conn.commit()
+
+    # ── 이름을 쓰는 PC(1.4) ──
+    # 그 이름을 쓰던 PC 의 공개 열쇠다(app/device_id.py). 비밀 값은 없다.
+
+    def device_state(self, name: str, device: str) -> str:
+        row = self._conn.execute(
+            "SELECT state FROM member_devices WHERE name = ? AND device = ?",
+            (name, device)).fetchone()
+        return str(row[0]) if row is not None else ""
+
+    def has_known_device(self, name: str) -> bool:
+        """이 이름을 쓰는 것으로 확인된 PC 가 있는가."""
+        return self._conn.execute(
+            "SELECT 1 FROM member_devices WHERE name = ? AND state = ? LIMIT 1",
+            (name, DEVICE_OK)).fetchone() is not None
+
+    def put_device(self, name: str, device: str, state: str, *,
+                   pc: str = "", address: str = "") -> None:
+        self._conn.execute(
+            "INSERT INTO member_devices (name, device, pc, address, state, last_seen)"
+            " VALUES (?, ?, ?, ?, ?, ?)"
+            " ON CONFLICT (name, device) DO UPDATE SET pc = excluded.pc,"
+            " address = excluded.address, state = excluded.state,"
+            " last_seen = excluded.last_seen",
+            (name, device, pc, address, state, now_ms()))
+        # 기다리거나 거절한 PC 의 줄은 되풀이해 들어와도 끝없이 쌓이지 않게 한다.
+        self._conn.execute(
+            "DELETE FROM member_devices WHERE state <> ? AND rowid NOT IN ("
+            "SELECT rowid FROM member_devices WHERE state <> ?"
+            " ORDER BY last_seen DESC LIMIT ?)", (DEVICE_OK, DEVICE_OK, MAX_WAITING_DEVICES))
+        self._conn.commit()
+
+    def answer_device(self, name: str, device: str, state: str) -> bool:
+        cur = self._conn.execute(
+            "UPDATE member_devices SET state = ? WHERE name = ? AND device = ?",
+            (state, name, device))
+        self._conn.commit()
+        return cur.rowcount > 0
+
+    def unknown_devices(self) -> list[dict]:
+        """확인되지 않은 PC(이름, 공개 열쇠, PC 이름, 주소, 기다리는 중인지 거절했는지)."""
+        return [{"name": str(r[0]), "device": str(r[1]), "pc": str(r[2]),
+                 "address": str(r[3]), "state": str(r[4])}
+                for r in self._conn.execute(
+                    "SELECT name, device, pc, address, state FROM member_devices"
+                    " WHERE state <> ? ORDER BY last_seen DESC", (DEVICE_OK,))]
 
     def list_authors(self) -> set[str]:
         """메모를 만들거나 고친 사람(본문은 읽지 않는다)."""
@@ -730,6 +813,26 @@ class SqliteRepository:
         self._conn.commit()
         entry.id = cur.lastrowid or 0
         return entry
+
+    def set_history_origin(self, history_id: int, origin: str) -> None:
+        """이력 한 건을 에이전트가 남겼다고 적는다(``origin`` 은 에이전트의 이름)."""
+        if not history_id or not origin:
+            return
+        self._conn.execute(
+            "INSERT OR REPLACE INTO history_origin (history_id, origin) VALUES (?, ?)",
+            (int(history_id), origin))
+        self._conn.commit()
+
+    def history_origin(self, history_id: int) -> str:
+        row = self._conn.execute(
+            "SELECT origin FROM history_origin WHERE history_id = ?",
+            (int(history_id or 0),)).fetchone()
+        return row[0] if row else ""
+
+    def history_origins(self) -> dict[int, str]:
+        """에이전트가 남긴 이력(이력 id → 에이전트 이름)."""
+        return {int(r[0]): r[1] for r in self._conn.execute(
+            "SELECT history_id, origin FROM history_origin").fetchall()}
 
     def list_history(self, note_id: str | None = None) -> list[HistoryEntry]:
         if note_id is None:

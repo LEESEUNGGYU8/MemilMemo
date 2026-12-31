@@ -995,5 +995,5 @@ def test_source_names_tell_the_two_versions_apart():
     assert sid._source_label(Source(KIND_SNT, old)) == "이전 Windows의 Windows 7 스티커 메모"
     assert (sid._source_label(Source(KIND_PLUM, state), picked=True)
             == "plum.sqlite의 Windows 10, 11 스티커 메모")
-    assert (sid._source_label(Source(KIND_SNT, Path(r"D:\old.snt")), picked=True)
+    assert (sid._source_label(Source(KIND_SNT, Path("old") / "old.snt"), picked=True)
             == "old.snt의 Windows 7 스티커 메모")

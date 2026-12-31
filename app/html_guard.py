@@ -16,17 +16,22 @@ from __future__ import annotations
 import html
 import re
 
-# 태그 하나: '<' 부터 '>' 까지. 닫히지 않은 채 끝난 것도 태그로 본다(Qt 가 그렇게 읽는다).
-_TAG = re.compile(r"<[^>]*(?:>|\Z)")
-_NAME = re.compile(r"<\s*(/?)\s*([^\s<>/]*)")
-# 이름=값. 값은 따옴표로 싸였거나 빈칸 없이 이어진다. 이름은 낱말의 첫 글자에서만
-# 찾기 시작한다: 낱말 중간마다 다시 찾으면 '=' 없는 긴 글자열 하나에 걸리는
-# 시간이 길이의 제곱으로 늘어, 남이 보낸 프레임 하나가 공유 PC 를 멈춰 세운다.
-_ATTR = re.compile(
-    r"""(?<![^\s"'<>/=])([^\s"'<>/=]+)\s*=\s*("[^"]*"|'[^']*'|[^\s"'>]*)""")
+# Qt 의 HTML 읽기(QTextHtmlParser)와 같은 자리에서 낱말을 나눈다. 규칙이 하나라도 다르면
+# 여기서는 글로 보이는 것이 Qt 에서는 태그가 된다. 아래 빈칸은 QChar::isSpace 의 것이다.
+_SP = "\t-\r \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000"
+_SPACES = re.compile(f"[{_SP}]*")
+# 따옴표로 시작하지 않는 낱말. 가운데 든 따옴표는 글자다('a"b').
+_WORD = re.compile(f"(?:[^{_SP}<>=/]|/(?!>))*")
+# 겹친 표는 한 겹마다 그리는 시간이 두 배가 된다(열아홉 겹이면 300자도 안 되는 메모
+# 하나가 모두의 앱을 10초 넘게 멈춘다). 다른 태그는 겹의 제곱으로 는다.
+MAX_TABLES = 8
+MAX_DEPTH = 400
+_VOID = frozenset(("br", "img", "hr", "meta", "input", "link", "col", "area", "base", "wbr"))
+_TABLE_PARTS = frozenset(("table", "tr", "td", "th", "tbody", "thead", "tfoot", "caption"))
 # 이름과 값에 끼워 넣어 눈속임하는 제어 문자.
 _CONTROL = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 _CSS_NOISE = re.compile(r"[\s\\]")
+_CSS_ESCAPE = re.compile(r"\\([0-9a-f]{1,6})\s?")
 
 # 통째로 버리는 태그. 바깥 자원을 불러오거나 문서의 기준 주소를 바꾼다.
 _DROP_TAGS = frozenset((
@@ -48,14 +53,24 @@ def _plain(text: str) -> str:
 
 def _url_allowed(value: str) -> bool:
     # 그림 본문은 수 MB 일 수 있다. 앞부분만 본다.
-    head = _plain(value[:96]).strip()
+    head = _plain(value[:96])
     return head.startswith(_ALLOWED_PREFIXES)
 
 
 def _css_is_safe(css: str) -> bool:
     """스타일 안에 바깥 자원을 부르는 구문이 없는가."""
-    flat = _CSS_NOISE.sub("", _without_css_comments(_plain(css)))
-    return "url(" not in flat and "@import" not in flat
+    text = _without_css_comments(_plain(css))
+    for shown in (text, _CSS_ESCAPE.sub(_css_char, text)):
+        flat = _CSS_NOISE.sub("", shown)
+        if "url(" in flat or "@import" in flat:
+            return False
+    return True
+
+
+def _css_char(m) -> str:
+    """CSS 의 ``\\75`` 같은 글자 표기를 글자로 바꾼다."""
+    code = int(m.group(1), 16)
+    return chr(code).lower() if 0 < code < 0xD800 else ""
 
 
 def _without_css_comments(text: str) -> str:
@@ -77,26 +92,105 @@ def _without_css_comments(text: str) -> str:
         pos = end + 2
 
 
-def _tag_name(tag: str) -> tuple[bool, str]:
-    m = _NAME.match(tag)
-    if not m:
-        return False, ""
-    return bool(m.group(1)), _plain(m.group(2))
+def _word(text: str, pos: int) -> tuple[str, int]:
+    """``pos`` 에서 시작하는 낱말과 그 다음 자리(Qt 의 parseWord)."""
+    quote = text[pos:pos + 1]
+    if quote in ('"', "'"):
+        end = text.find(quote, pos + 1)
+        if end < 0:
+            return text[pos + 1:], len(text)
+        return text[pos + 1:end], end + 1
+    end = _WORD.match(text, pos).end()
+    return text[pos:end], end
 
 
-def _tag_is_safe(tag: str, name: str) -> bool:
+def _skip(text: str, pos: int) -> int:
+    return _SPACES.match(text, pos).end()
+
+
+def _tag_at(text: str, start: int) -> tuple[str, bool, list[tuple[str, str]], int]:
+    """``start`` 의 '<' 로 시작하는 태그: (이름, 닫는 태그인가, 속성, 끝난 자리).
+
+    주석과 선언('<!…')은 이름이 '!' 다."""
+    size = len(text)
+    pos = _skip(text, start + 1)
+    if text.startswith("!", pos):
+        if text.startswith("--", pos + 1):
+            end = text.find("-->", pos + 3)
+            return "!", False, [], end + 3 if end >= 0 else size
+        end = text.find(">", pos)
+        return "!", False, [], end + 1 if end >= 0 else size
+    closing = text.startswith("/", pos)
+    if closing:
+        pos += 1
+    raw, pos = _word(text, pos)
+    name = _plain(raw).strip()
+    attrs: list[tuple[str, str]] = []
+    if not closing and _skip(text, pos) > pos:
+        while pos < size:
+            pos = _skip(text, pos)
+            if text[pos:pos + 1] in (">", "/", ""):
+                break
+            key, pos = _word(text, pos)
+            if not key:
+                break
+            value = ""
+            pos = _skip(text, pos)
+            if text.startswith("=", pos):
+                value, pos = _word(text, _skip(text, pos + 1))
+            attrs.append((_plain(key).strip(), value))
+    end = text.find(">", pos)
+    return name, closing, attrs, end + 1 if end >= 0 else size
+
+
+def _tag_is_safe(name: str, attrs: list[tuple[str, str]]) -> bool:
     if name in _DROP_TAGS:
         return False
-    for raw_key, raw_value in _ATTR.findall(tag):
-        key = _plain(raw_key)
-        value = raw_value
-        if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
-            value = value[1:-1]
+    for key, value in attrs:
         if key in _URL_ATTRS and not _url_allowed(value):
             return False
         if key == "style" and not _css_is_safe(value):
             return False
     return True
+
+
+class _Nest:
+    """열린 태그의 겹. 너무 깊어지는 태그는 빼고 그 안의 글만 남긴다."""
+
+    def __init__(self) -> None:
+        self._open: list[str] = []
+        self._tables = 0
+        self._flat = 0          # 빼낸 표의 겹. 그 안의 행과 칸도 뺀다
+
+    def takes(self, name: str, closing: bool) -> bool:
+        if name in _VOID or not name:
+            return True
+        return self._close(name) if closing else self._start(name)
+
+    def _start(self, name: str) -> bool:
+        if name == "table" and (self._flat or self._tables >= MAX_TABLES):
+            self._flat += 1
+            return False
+        if self._flat and name in _TABLE_PARTS:
+            return False
+        if name == "p" and self._open and self._open[-1] == "p":
+            return True         # 닫지 않은 문단은 다음 문단에서 저절로 닫힌다
+        if len(self._open) >= MAX_DEPTH:
+            return False
+        self._open.append(name)
+        self._tables += name == "table"
+        return True
+
+    def _close(self, name: str) -> bool:
+        if self._flat and name in _TABLE_PARTS:
+            self._flat -= name == "table"
+            return False
+        for i in range(len(self._open) - 1, -1, -1):
+            if self._open[i] == name:
+                self._tables -= self._open[i:].count("table")
+                del self._open[i:]
+                break
+        return True
 
 
 # 이 앱이 저장하는 서식(HTML)에 나오는 태그들. 이 가운데 하나라도 있어야 HTML 로 본다.
@@ -124,41 +218,40 @@ def clean(content) -> str:
     if "<" not in content:
         return content
     out: list[str] = []
-    pos = 0
-    changed = False
-    matches = list(_TAG.finditer(content))
-    i = 0
-    while i < len(matches):
-        m = matches[i]
-        tag = m.group(0)
-        closing, name = _tag_name(tag)
-        keep_until = m.end()
-        drop = False
-        if not closing and name == "style":
-            # <style> 묶음은 닫는 태그까지 한 덩어리로 본다.
-            j = i + 1
-            end = len(content)
-            while j < len(matches):
-                c_closing, c_name = _tag_name(matches[j].group(0))
-                if c_closing and c_name == "style":
-                    end = matches[j].end()
-                    break
-                j += 1
-            body = content[m.end():matches[j].start() if j < len(matches) else end]
-            if not _tag_is_safe(tag, name) or not _css_is_safe(body):
-                drop = True
-            keep_until = end
-            i = j if j < len(matches) else len(matches) - 1
-        elif not closing and not _tag_is_safe(tag, name):
-            drop = True
-        out.append(content[pos:m.start()])
-        if drop:
-            changed = True
+    kept = 0                    # 여기까지는 out 에 옮겼다
+    nest = _Nest()
+    start = content.find("<")
+    while start >= 0:
+        name, closing, attrs, end = _tag_at(content, start)
+        if closing:
+            safe = nest.takes(name, True)
         else:
-            out.append(content[m.start():keep_until])
-        pos = keep_until
-        i += 1
-    if not changed:
+            safe = _tag_is_safe(name, attrs)
+            if name == "style":
+                # <style> 묶음은 닫는 태그까지 한 덩어리로 본다.
+                plain, end = _style_block(content, end)
+                safe = safe and plain
+            elif safe and name != "!":
+                safe = nest.takes(name, False)
+        if not safe:
+            out.append(content[kept:start])
+            kept = end
+        start = content.find("<", end)
+    if not kept:
         return content
-    out.append(content[pos:])
+    out.append(content[kept:])
     return "".join(out)
+
+
+def _style_block(content: str, start: int) -> tuple[bool, int]:
+    """여는 태그 뒤의 스타일: (그대로 받아도 되는가, 읽은 자리).
+
+    Qt 는 스타일 안의 태그도 태그로 읽는다. 닫는 ``</style>`` 앞에 다른 태그가 있으면
+    스타일만 버리고, 그 태그부터는 본문과 똑같이 본다."""
+    pos = content.find("<", start)
+    if pos < 0:
+        return False, len(content)
+    name, closing, _attrs, end = _tag_at(content, pos)
+    if closing and name == "style":
+        return _css_is_safe(content[start:pos]), end
+    return False, pos

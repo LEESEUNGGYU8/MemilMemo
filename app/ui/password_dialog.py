@@ -21,7 +21,7 @@ from ..share_auth import MAX_PASSWORD_LENGTH, clean_password
 from . import window_frame
 from . import confirm
 from .icons import svg_icon
-from .theme import COLOR_TEXT_SUBTLE, refresh_style
+from .theme import COLOR_TEXT_SUBTLE, button_order, refresh_style
 
 _WIDTH = 360
 _COLOR_WRONG = "#B42318"
@@ -95,7 +95,7 @@ class PasswordDialog(QDialog):
         self._cancel = QPushButton(i18n.t("common.btn_cancel"))
         self._cancel.setProperty("secondary", True)
         refresh_style(self._cancel)
-        for button in (self._ok, self._cancel):
+        for button in button_order(self._ok, self._cancel):
             button.setCursor(Qt.PointingHandCursor)
             button.setMinimumWidth(96)
             buttons.addWidget(button)
@@ -164,8 +164,8 @@ class ShareStartDialog(QDialog):
         cancel.setCursor(Qt.PointingHandCursor)
         cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
-        buttons.addWidget(ok)
-        buttons.addWidget(cancel)
+        for button in button_order(ok, cancel):
+            buttons.addWidget(button)
         root.addLayout(buttons)
         window_frame.install(self, window_frame.DIALOG)
 

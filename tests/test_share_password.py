@@ -222,7 +222,7 @@ def test_no_notes_are_sent_before_the_password_is_shown(locked, auth):
     assert locked.seen.of("user_joined") == [] and not guest.hello_received
     # 그 사이에 보낸 요청은 받지 않는다.
     locked.server._handle(guest, make(MSG_ACQUIRE_LOCK, note_id="x"))
-    assert locked.said(guest).kinds() == ["auth_required", "error"]
+    assert locked.said(guest).kinds() == ["auth_required"]
 
     locked.prove(guest, auth.key)
 
@@ -336,7 +336,7 @@ def test_what_the_sharing_pc_tells_a_searcher(locked, unlocked):
     assert told["host"] == OTHER and told["port"] == 5601 and told["locked"] is True
     assert told["host_id"] == locked.repo.host_id() and told["took_over_from"] == ""
     # 비밀번호에서 나온 값은 싣지 않는다(누구나 물어볼 수 있는 답이다).
-    assert set(told) == {"host", "port", "host_id", "took_over_from", "locked", "ver"}
+    assert set(told) == {"host", "port", "host_id", "took_over_from", "locked", "bound", "ver"}
     assert unlocked.server.beacon(5555)["locked"] is False
 
 

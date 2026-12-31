@@ -4,8 +4,8 @@ Windows 의 언어별 정렬(LCMapStringEx, LCMAP_SORTKEY)을 쓴다. 데이터 
 간체는 병음 순, 번체는 획수 순, 일본어는 가나 순, 스페인어는 ñ 가 n 다음에 온다.
 숫자는 수로 견준다('2월' 이 '10월' 앞). 대소문자는 가리지 않는다.
 QCollator 는 쓰지 않는다. zh_CN 이 병음 순이 아니고 es_ES 가 옛 정렬이었다
-(etc/plans/language-conveniences.md). Windows 가 아니거나 부르기에 실패하면 작은
-글자와 숫자 자연 정렬로 놓는다. 정렬은 화면에만 쓴다(저장하거나 보내지 않는다)."""
+(etc/plans/language-conveniences.md). macOS 는 app.mac.text_order 가 Finder 와 같은
+차례로 견준다. 둘 다 아니거나 부르기에 실패하면 작은 글자와 숫자 자연 정렬로 놓는다. 정렬은 화면에만 쓴다(저장하거나 보내지 않는다)."""
 from __future__ import annotations
 
 import re
@@ -67,13 +67,21 @@ def windows_key(text: str, locale: str) -> bytes | None:
     return buf.raw[:size]
 
 
+def system_key(text: str, locale: str):
+    """운영체제의 정렬 키. 못 만들면 None."""
+    if sys.platform == "darwin":
+        from .mac import text_order
+        return text_order.key(text, locale)
+    return windows_key(text, locale)
+
+
 def sort_key(text: str, lang: str | None = None) -> tuple:
     """``sorted(names, key=sort_key)``. ``lang`` 이 없으면 지금 앱 언어. 같은 키(대소문자만
     다름)끼리는 글 그대로 견줘 늘 같은 차례가 되게 한다."""
     if lang is None:
         from . import i18n
         lang = i18n.current_language()
-    key = windows_key(text, LOCALES.get(lang, "en-US"))
+    key = system_key(text, LOCALES.get(lang, "en-US"))
     if key is None:
         return (natural_key(text), text or "")
     return (key, text or "")

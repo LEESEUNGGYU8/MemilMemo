@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import sys
 from functools import lru_cache
 
@@ -44,5 +45,23 @@ def package_full_name() -> str:
         return ""
 
 
+def keeps_to_itself(path: str) -> bool:
+    """방금 쓴 이 파일을 Windows 가 이 패키지만 보는 자리로 돌려놓았는가.
+
+    패키지로 도는 프로그램이 AppData 아래에 새로 만든 파일은 ``Packages\\<이름>\\LocalCache`` 로
+    간다. 파일의 실제 경로를 물으면 그 자리가 나온다."""
+    name = package_full_name()
+    if not name:
+        return False
+    real = os.path.realpath(path).lower().replace("/", "\\")
+    return f"\\packages\\{name.split('_')[0].lower()}_" in real
+
+
 def is_packaged() -> bool:
     return bool(package_full_name())
+
+
+def updates_itself() -> bool:
+    """새 버전을 스스로 받아 설치하는가. 스토어판은 스토어가 올리고, 배포하는 설치 파일은
+    Windows 용뿐이라 다른 운영체제에서 켠 앱은 받을 것이 없다."""
+    return sys.platform == "win32" and not is_packaged()

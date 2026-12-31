@@ -97,7 +97,7 @@ def counts(win) -> dict[str, str]:
 def test_every_note_is_listed_first_and_the_rail_counts_them(window):
     assert window._list_mode == LIST_ALL and window._place == shell.PLACE_ALL
     assert window._place_title.text() == "전체 메모" and window._place_count.text() == "5개"
-    assert counts(window) == {"all": "5", "shown": "3", "hidden": "2", "remind": "0"}
+    assert counts(window) == {"all": "5", "shown": "3", "hidden": "2", "remind": "0", "todo": "0"}
     assert window._rail.places["all"].isChecked()
     assert shown(window) == {"a", "b", "c", "d", "e"}
 
@@ -216,7 +216,7 @@ def test_labels_exist_in_every_language(window):
             window._refresh_count()
             assert "5" in window._place_count.text()
             assert window._place_count.text() == i18n.t("main.count_n", count=5)
-            for key in ("all", "shown", "hidden", "remind"):
+            for key in ("all", "shown", "hidden", "remind", "todo"):
                 assert not i18n.t(f"main.place_{key}").startswith("main.")
     finally:
         i18n.set_language("ko")

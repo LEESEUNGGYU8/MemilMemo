@@ -35,6 +35,7 @@ _ROW = 32
 
 class Order(WidgetKind):
     kind = "order"
+    REPEATABLE = WidgetKind.REPEATABLE | {"set_my_order", "clear_my_order"}
 
     def _new(self, menu=(), **_ignored) -> dict:
         return {"menu": list(menu)[:MAX_ITEMS], "orders": {}, "closed": False}

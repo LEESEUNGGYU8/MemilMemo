@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 
 import pytest
@@ -504,6 +505,7 @@ def test_the_two_editions_do_not_take_each_others_commands(monkeypatch):
     assert ipc.ipc_name() != classic and ipc.ipc_name().startswith(classic)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 전용")
 def test_redirecting_the_profile_folder_also_counts_as_isolated(monkeypatch):
     """USERPROFILE 까지 돌려 띄우면 Windows 에 묻는 길이 실패한다. 그때도 시험
     실행으로 알아봐야 실제 앱의 명령 통로와 레지스트리를 건드리지 않는다."""
@@ -519,7 +521,7 @@ def test_redirecting_the_profile_folder_also_counts_as_isolated(monkeypatch):
     assert config.isolated_run()
 
 
-@pytest.mark.skipif(os.name != "nt", reason="Windows 전용")
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 전용")
 def test_real_folders_are_found_without_the_environment(monkeypatch, tmp_path):
     real = config._real_appdata()
     monkeypatch.setenv("USERPROFILE", str(tmp_path))     # AppData 가 없는 폴더

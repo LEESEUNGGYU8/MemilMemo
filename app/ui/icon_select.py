@@ -27,6 +27,7 @@ from PySide6.QtCore import QObject, QPoint, QRect, Qt, QTimer, Signal
 from PySide6.QtGui import QCursor, QGuiApplication, QImage
 
 from .. import desktop_select, desktop_watch, i18n
+from ..mac_keys import is_delete
 from . import edit_menu
 from .icon_grid import item_offset
 from .icons import svg_icon
@@ -810,7 +811,7 @@ class IconController(QObject):
         if qt_key == Qt.Key_A and modifiers & Qt.ControlModifier:
             self.selection.set(self._widgets().keys())
             return True
-        if qt_key == Qt.Key_Delete:
+        if is_delete(qt_key, modifiers):
             # 글쇠를 받은 아이콘이 고른 것에 없으면(Ctrl 로 뺐다) 그것만 지운다.
             if key not in self.selection:
                 self.selection.select_only(key)

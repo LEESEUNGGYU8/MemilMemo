@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import os
 import re
+import sys
 from pathlib import Path
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
@@ -64,13 +65,15 @@ def test_a_blocked_store_is_reported(qapp, monkeypatch):
     dlg.deleteLater()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="설치판의 업데이트는 Windows 전용")
 def test_the_installer_edition_has_no_review_button(qapp, monkeypatch):
     dlg = _about(monkeypatch, False)
     assert dlg._rate_btn.isHidden() and not dlg._check_update_btn.isHidden()
     dlg.deleteLater()
 
 
-@pytest.mark.parametrize("store", [True, False])
+@pytest.mark.parametrize("store", [True, pytest.param(False, marks=pytest.mark.skipif(
+    sys.platform != "win32", reason="설치판의 업데이트는 Windows 전용"))])
 def test_the_about_buttons_have_one_width(qapp, monkeypatch, store):
     dlg = _about(monkeypatch, store)
     left = dlg._rate_btn if store else dlg._check_update_btn

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 
 import pytest
@@ -27,6 +28,7 @@ def win(hwnd, title, exe=EXCEL, rect=(100, 100, 900, 700), **kw):
     return wa.WindowInfo(hwnd, title, exe, rect, **kw)
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 의 실행 파일 경로로 견준다")
 def test_windows_match_by_program_and_title():
     att = wa.Attachment(EXCEL.lower(), "단가표")
     assert wa.matches(att, win(1, "2026 단가표.xlsx - Excel"))
@@ -165,7 +167,7 @@ def test_dropping_a_note_on_a_window_edge_attaches_it_and_far_away_detaches(
     monkeypatch.setattr(wa, "list_windows", lambda skip_pid=None: [target])
     monkeypatch.setattr(wa, "window_info", lambda hwnd: target if hwnd == 7 else None)
     moved = []
-    monkeypatch.setattr(wa, "move_window", lambda hwnd, x, y: moved.append((x, y)))
+    monkeypatch.setattr(wa, "move_note", lambda widget, x, y: moved.append((x, y)))
     settings = AppSettings(fold_animation=False, window_attach=True)
     settings.save = lambda path=None: None
     client = ClientBase("지우")
@@ -180,7 +182,7 @@ def test_dropping_a_note_on_a_window_edge_attaches_it_and_far_away_detaches(
     sticky.show()
     from PySide6.QtCore import QPoint
     # 메모의 왼쪽 가장자리가 창의 오른쪽 면 바깥 12px: 파란 테두리, 놓을 곳은 그 면.
-    monkeypatch.setattr(wa, "window_rect", lambda hwnd: (912, 200, 1192, 460))
+    monkeypatch.setattr(wa, "note_rect", lambda widget: (912, 200, 1192, 460))
     sticky._drag_offset = QPoint(10, 10)
     sticky._preview_window_edge(QPoint(915, 205))
     assert sticky._attach_target[0] is target and sticky._attach_target[2] == (900, 200)
@@ -190,13 +192,13 @@ def test_dropping_a_note_on_a_window_edge_attaches_it_and_far_away_detaches(
     assert saved["exe"] == EXCEL and saved["title"] == "2026 단가표.xlsx - Excel"
     assert sticky.is_attached() and window._follower.targets == {"a": 7}
     # 붙은 메모를 창에서 멀리 끌면 '떨어진다' 는 회색 점선, 놓으면 떨어진다.
-    monkeypatch.setattr(wa, "window_rect", lambda hwnd: (1000, 200, 1280, 460))
+    monkeypatch.setattr(wa, "note_rect", lambda widget: (1000, 200, 1280, 460))
     sticky._drag_offset = QPoint(10, 10)
     sticky._preview_window_edge(QPoint(1005, 205))
     assert sticky._attach_target is None and sticky._detach_pending
     assert sticky._attach_ghost._leaving
     # 가까이(40px 안) 두면 붙은 채로 남는다.
-    monkeypatch.setattr(wa, "window_rect", lambda hwnd: (930, 200, 1210, 460))
+    monkeypatch.setattr(wa, "note_rect", lambda widget: (930, 200, 1210, 460))
     sticky._preview_window_edge(QPoint(935, 205))
     assert not sticky._detach_pending
     sticky.detachRequested.emit("a")
@@ -211,7 +213,7 @@ def test_releasing_on_a_face_snaps_flush_and_releasing_far_detaches(qapp, monkey
     from PySide6.QtCore import QPoint, QPointF, Qt
     from PySide6.QtGui import QMouseEvent
     moved = []
-    monkeypatch.setattr(wa, "move_window", lambda hwnd, x, y: moved.append((x, y)))
+    monkeypatch.setattr(wa, "move_note", lambda widget, x, y: moved.append((x, y)))
     sticky = StickyNoteWidget(note("r"), "지우", settings=AppSettings(fold_animation=False))
     sticky.show()
     attached, detached = [], []

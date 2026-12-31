@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 
 import pytest
@@ -238,12 +239,12 @@ def test_settings_dialog_has_a_section_list_and_an_icon_on_about(qapp):
     dlg = SettingsDialog(AppSettings(), role="host")
     titles = [dlg._nav.button(i).text() for i in range(dlg._pages.count())]
     assert titles == ["일반", "단축키", "메모", "첨부", "접기와 배치", "알림", "네트워크", "백업",
-                      "인계", "정보"]
+                      "인계", "AI 에이전트", "정보"]
     assert dlg._pages.currentIndex() == 0 and dlg._nav.button(0).isChecked()
 
-    dlg.show_page(9)
-    assert dlg._pages.currentIndex() == 9 and dlg._nav.button(9).isChecked()
-    about = dlg._pages.widget(9)
+    dlg.show_page(10)
+    assert dlg._pages.currentIndex() == 10 and dlg._nav.button(10).isChecked()
+    about = dlg._pages.widget(10)
     labels = about.findChildren(QLabel)
     # 프로그램 이름 위에 큰 아이콘이 있다.
     icon = next(lbl for lbl in labels if lbl.pixmap() and not lbl.pixmap().isNull())
@@ -479,6 +480,7 @@ def test_failed_download_stays_quiet_and_can_be_retried(qapp, update_env):
     assert settings.auto_update_tried == ""        # 다음 실행 때 다시 시도한다
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="설치판의 업데이트는 Windows 전용")
 def test_update_check_chooses_between_asking_and_installing(qapp, update_env, monkeypatch):
     main, made, _launched, prompted = update_env
 
@@ -622,6 +624,7 @@ def test_the_check_button_reports_what_it_found(qapp, update_env):
     assert quiet.check_states == []
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="설치판의 업데이트는 Windows 전용")
 def test_settings_have_a_check_for_updates_button(qapp):
     dlg = SettingsDialog(AppSettings(), role="host")
     button = dlg._check_update_btn

@@ -7,11 +7,13 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
+from PySide6.QtCore import QPoint, Qt, QTimer  # noqa: E402
 from PySide6.QtGui import QFont, QFontMetrics  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
+from PySide6.QtTest import QTest  # noqa: E402
+from PySide6.QtWidgets import QApplication, QDialog, QPushButton, QWidget  # noqa: E402
 
 from app import i18n  # noqa: E402
-from app.ui import confirm, theme  # noqa: E402
+from app.ui import confirm, theme, window_frame  # noqa: E402
 
 
 @pytest.fixture(scope="module")
@@ -92,19 +94,119 @@ def test_boxes_are_wide_enough_for_their_lines(qapp):
             detail=i18n.t("copies.takeover_detail"), danger=True)
         box.show()
         qapp.processEvents()
-        labels = [box.findChild(QLabel, name) for name in
-                  ("qt_msgbox_label", "qt_msgbox_informativelabel")]
-        assert all(label is not None for label in labels), lang
+        labels = [box.head, box.note]
         for label in labels:
             fm = label.fontMetrics()
             for line in label.text().split("\n"):
                 assert fm.horizontalAdvance(line) <= label.width(), (lang, line)
-        # 본문은 한 줄에 들어가면 그대로(중국어), 넘치면 두 줄로 나뉜다. 그 아래 글은
-        # 한 줄에 들어간다.
-        body = i18n.t("copies.takeover_body")
-        fits = labels[0].fontMetrics().horizontalAdvance(body) <= confirm.MAX_LINE_WIDTH
+        # 첫 문장이 제목이다. 한 줄에 들어가면 그대로, 넘치면 두 줄로 나뉜다. 다음 문장과
+        # 덧붙인 글은 그 아래에 한 줄씩 놓인다.
+        first, _, rest = i18n.t("copies.takeover_body").partition("\n")
+        fits = labels[0].fontMetrics().horizontalAdvance(first) <= confirm.MAX_LINE_WIDTH
         assert labels[0].text().count("\n") == (0 if fits else 1), (lang, labels[0].text())
-        assert "\n" not in labels[1].text(), (lang, labels[1].text())
+        assert labels[1].text().split("\n") == [
+            *filter(None, [rest]), i18n.t("copies.takeover_detail")], (lang, labels[1].text())
         box.close()
         box.deleteLater()
     i18n.set_language("ko")
+
+
+# ── 창의 모양과 동작 ──
+
+def _shown(qapp, box):
+    box.setAttribute(Qt.WA_DontShowOnScreen)
+    box.show()
+    qapp.processEvents()
+    return box
+
+
+def _middle(box, w) -> int:
+    return w.mapTo(box, w.rect().center()).y()
+
+
+def test_the_question_is_the_title_beside_the_close_button(qapp):
+    for text, detail in (("메모를 삭제할까요?", ""), ("메모를 삭제할까요?", "되돌릴 수 없습니다."),
+                         ("새 메모로 되살릴까요?\n\n2026-12-24 15:20, 지민", "")):
+        box = _shown(qapp, confirm.build_ask(None, "제목", text, action="실행", detail=detail)[0])
+        close = window_frame.bar_of(box).close_button
+        assert box.head.text() == text.split("\n")[0] and box.head.font().weight() == QFont.DemiBold
+        assert abs(_middle(box, box.head) - _middle(box, close)) <= 1
+        head = box.head.mapTo(box, QPoint())
+        assert head.x() == 20
+        # 글과 닫기 단추는 겹치지 않고, 단추 줄은 오른쪽 여백 20px 에서 끝난다.
+        assert head.x() + box.head.width() <= close.mapTo(box, QPoint()).x()
+        right = max(b.geometry().right() for b in (box.action_button, box.cancel_button)) + 1
+        assert box.width() - right == 20 and box.width() >= 320
+        assert min(b.width() for b in (box.action_button, box.cancel_button)) >= 96
+        assert box.note.isVisible() == (bool(detail) or "\n" in text)
+        box.close()
+        box.deleteLater()
+
+
+def test_boxes_open_without_a_focus_ring(qapp):
+    """취소가 기본 단추다. 열리자마자 파란 테두리를 두르지는 않는다."""
+    for box in (confirm.build_ask(None, "제목", "할까요?", action="실행")[0],
+                confirm.build_notify(None, "제목", "저장했습니다.")):
+        _shown(qapp, box)
+        assert (box.cancel_button or box.action_button).isDefault()
+        assert not any(b.property("kbFocus") for b in box.findChildren(QPushButton))
+        box.close()
+        box.deleteLater()
+
+
+def _answer(qapp, act) -> bool:
+    """확인창을 열고 ``act(창)`` 을 한 뒤의 답."""
+    def later():
+        box = QApplication.activeModalWidget()
+        assert isinstance(box, confirm.ConfirmBox)
+        act(box)
+    QTimer.singleShot(0, later)
+    return confirm.ask(None, "메모 삭제", "메모를 삭제할까요?", action="삭제", danger=True)
+
+
+def test_only_the_action_button_says_yes(qapp):
+    assert _answer(qapp, lambda box: box.action_button.click()) is True
+    assert _answer(qapp, lambda box: box.cancel_button.click()) is False
+    assert _answer(qapp, lambda box: window_frame.bar_of(box).close_button.click()) is False
+    assert _answer(qapp, lambda box: QTest.keyClick(box, Qt.Key_Escape)) is False
+    assert _answer(qapp, lambda box: QTest.keyClick(box, Qt.Key_Return)) is False
+
+
+def test_closed_boxes_do_not_pile_up_in_their_window(qapp):
+    host = QWidget()
+    QTimer.singleShot(0, lambda: QApplication.activeModalWidget().accept())
+    confirm.notify(host, "알림", "저장했습니다.")
+    qapp.sendPostedEvents(None, 52)          # QEvent.DeferredDelete
+    assert not host.findChildren(QDialog)
+    host.deleteLater()
+
+
+def test_copy_takes_the_words_as_they_were_written(qapp, monkeypatch):
+    path = "C:\\" + "아주 긴 폴더 이름\\" * 8 + "a.exe"
+    box = _shown(qapp, confirm.build_notify(None, "제목", "찾을 수 없습니다.\n" + path))
+    copied = []
+
+    class _Clipboard:
+        setText = staticmethod(copied.append)
+
+    monkeypatch.setattr(confirm.QGuiApplication, "clipboard", staticmethod(lambda: _Clipboard))
+    assert "\n" in box.note.text()
+    QTest.keyClick(box, Qt.Key_C, Qt.ControlModifier)
+    assert copied == ["찾을 수 없습니다.\n" + path]
+    box.close()
+    box.deleteLater()
+
+
+def test_progress_changes_only_the_line_below(qapp):
+    box = _shown(qapp, confirm.build_progress(None, "업데이트", "다운로드하는 중입니다.", "0%"))
+    size, at = box.size(), box.cancel_button.pos()
+    box.set_detail("100%")
+    qapp.processEvents()
+    assert box.note.text() == "100%" and box.action_button is None
+    assert box.isModal()
+    assert (box.size(), box.cancel_button.pos()) == (size, at)
+    ended = []
+    box.finished.connect(ended.append)
+    box.cancel_button.click()
+    assert ended == [QDialog.Rejected]
+    box.deleteLater()

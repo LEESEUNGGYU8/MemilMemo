@@ -413,7 +413,7 @@ def test_unchecking_waits_while_someone_else_edits(qapp):
     w.set_lock_holder(None)
     assert w.uncheck_all() and asked == ["c2"]
     w.show_lock_denied(OTHER)               # 그 사이 다른 사람이 잡았다
-    assert not w._pending_uncheck
+    assert w._pending_change is None
     w.close()
 
 

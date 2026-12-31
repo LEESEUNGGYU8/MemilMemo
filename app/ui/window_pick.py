@@ -39,6 +39,8 @@ _ICONS: dict[str, QIcon] = {}
 def program_icon(win: wa.WindowInfo) -> QIcon:
     """그 창의 프로그램 아이콘(실행 파일의 아이콘). 모르면 빈 아이콘."""
     exe = win.exe or ""
+    if ".app/" in exe:                  # Mac 은 앱 묶음에 아이콘이 있다
+        exe = exe.partition(".app/")[0] + ".app"
     icon = _ICONS.get(exe)
     if icon is None:
         icon = QIcon()
@@ -110,10 +112,12 @@ class WindowPickDialog(QDialog):
         self._list.setStyleSheet("QListWidget { border: 1px solid #E3E3E3; border-radius: 8px;"
                                  " padding: 2px; outline: none; }" + BAR_QSS)
         for win in self._windows:
-            item = QListWidgetItem(win.title)
-            item.setData(Qt.UserRole, (win.title, program_name(win)))
+            # 제목을 모르는 창(Mac 의 '화면 기록' 권한이 없을 때)은 프로그램 이름만 적는다.
+            row = (win.title, program_name(win)) if win.title else (program_name(win), "")
+            item = QListWidgetItem(row[0])
+            item.setData(Qt.UserRole, row)
             item.setData(Qt.DecorationRole, program_icon(win))
-            item.setToolTip(win.title)
+            item.setToolTip(row[0])
             self._list.addItem(item)
         self._list.currentRowChanged.connect(self._on_row)
         root.addWidget(self._list)
@@ -164,6 +168,10 @@ class WindowPickDialog(QDialog):
         if 0 <= row < len(self._windows):
             win = self._windows[row]
             self._title.setText(win.title)
+            for w in (self._by_title, self._title):
+                w.setEnabled(bool(win.title))
+            if not win.title:
+                self._by_program.setChecked(True)
             self._by_program.setText(i18n.t("attach_win.by_program", name=program_name(win)))
             self._ok.setEnabled(True)
 

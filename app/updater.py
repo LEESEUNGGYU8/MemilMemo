@@ -180,6 +180,7 @@ class UpdateDownloader(QObject):
             self.error.emit(i18n.t("update.err_no_checksum"))
 
     def _on_version_json(self, reply: QNetworkReply) -> None:
+        self._reply = None          # 곧 지워진다. 그 뒤에 cancel() 이 건드리지 않게 한다
         if self._cancelled:
             reply.deleteLater()
             return

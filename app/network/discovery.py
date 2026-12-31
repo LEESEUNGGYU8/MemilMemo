@@ -44,7 +44,7 @@ def _text(value: Any, limit: int) -> str:
     return value[:limit] if isinstance(value, str) else ""
 
 
-def _ipv4(address: QHostAddress) -> str:
+def ipv4_text(address: QHostAddress) -> str:
     """보낸 쪽 주소를 '192.168.0.12' 꼴로. IPv4 가 아니면 빈 글."""
     ok = False
     try:
@@ -142,7 +142,7 @@ class Searcher(QObject):
     """참여하는 PC 쪽: 신호를 보내고 답을 모은다.
 
     ``finished`` 는 찾은 공유 PC 들을 준다. 하나는 이런 dict 다:
-    ``{"address", "port", "host", "host_id", "took_over_from", "locked"}``."""
+    ``{"address", "port", "host", "host_id", "took_over_from", "locked", "bound"}``."""
 
     finished = Signal(list)
 
@@ -207,7 +207,7 @@ class Searcher(QObject):
                 raw = json.loads(bytes(datagram.data()).decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
                 continue
-            found = self._read(raw, _ipv4(datagram.senderAddress()))
+            found = self._read(raw, ipv4_text(datagram.senderAddress()))
             if found is not None and len(self._found) < MAX_FOUND:
                 self._found.setdefault((found["address"], found["port"]), found)
 
@@ -226,7 +226,10 @@ class Searcher(QObject):
         return {"address": address, "port": port, "host": host,
                 "host_id": host_id,
                 "took_over_from": _text(raw.get("took_over_from"), 64),
-                "locked": raw.get("locked") is True}
+                "locked": raw.get("locked") is True,
+                # 증명에 주소를 넣을 줄 아는 공유 PC 인가(app/share_auth.py). 아니면 붙기
+                # 전에 사용자에게 묻는다.
+                "bound": raw.get("bound") is True}
 
     def _close(self) -> None:
         self._send_timer.stop()

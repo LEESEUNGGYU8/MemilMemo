@@ -391,7 +391,7 @@ class ImageViewerWindow(QWidget):
             return
         movie = QMovie(self)
         movie.setDevice(buf)
-        movie.setCacheMode(QMovie.CacheAll)
+        movie.setCacheMode(QMovie.CacheNone)
         if not movie.isValid():
             buf.close()
             return

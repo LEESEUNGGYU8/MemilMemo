@@ -11,6 +11,7 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer, Signal
 
 from . import attachments as at
+from . import opened_files
 from .background import Job
 
 # 켠 뒤 처음 걷어 내기까지, 그 뒤로 되풀이하는 간격.
@@ -108,7 +109,9 @@ class AttachmentCare(QObject):
 
     def sweep(self) -> None:
         """쓰지 않게 된 지 오래된 파일을 지운다. 확인하지 못한 메모 파일이 있으면
-        아무것도 지우지 않는다."""
+        아무것도 지우지 않는다. 열어 보려고 만든 사본은 메모와 상관없이 하루면 지운다."""
+        copies = self.store.root / opened_files.FOLDER
+        self._add(lambda _job: opened_files.purge(copies), lambda _none: None)
         live = self._used()
         if live is None:
             return

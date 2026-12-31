@@ -42,7 +42,7 @@ from ..widgets.draw import MIN_WIDTH as DRAW_MIN
 from . import edit_menu
 from .icons import svg_icon
 from .pick_list import BAR_QSS
-from .theme import ALIGNED_MENU_QSS, RoundedScrollBar, refresh_style
+from .theme import ALIGNED_MENU_QSS, RoundedScrollBar, button_order, refresh_style
 
 # 크기 고르기(논리 픽셀). 0 은 메모 폭에 맞춤.
 SIZES = (("widget.size_small", 240), ("widget.size_medium", 320),
@@ -692,7 +692,7 @@ class WidgetBlock(QWidget):
         self._cancel.setProperty("secondary", True)
         refresh_style(self._cancel)
         self._done = QPushButton(i18n.t("widget.btn_done"))
-        for b in (self._cancel, self._done):
+        for b in button_order(self._done, self._cancel):
             b.setStyleSheet(_BTN_QSS)
             b.setCursor(Qt.PointingHandCursor)
             buttons.addWidget(b)
@@ -734,6 +734,7 @@ class WidgetBlock(QWidget):
 
     # ── 동영상과 슬라이드 ──
 
+    openRequested = Signal(dict)
     saveRequested = Signal(dict)
     modeRequested = Signal(str)         # 첨부 방식을 이것으로(file_insert.M_…)
 
@@ -746,18 +747,25 @@ class WidgetBlock(QWidget):
             self.editor.view["mode_ok"] = bool(on)
             self.editor.canvas.update()
 
-    def _show_modes(self, at: QPoint) -> None:
-        """상단바의 '첨부 방식' 메뉴. 지금 방식 앞에 체크가 있다."""
+    def _fill_modes(self, menu: QMenu) -> None:
         _kind, modes, now = file_insert.widget_modes(self.data())
-        menu = QMenu(self)
-        menu.setAttribute(Qt.WA_NoMouseReplay)
+        hub = self.editor.view.get("hub")
         menu.setStyleSheet(ALIGNED_MENU_QSS)
         for mode in modes:
+            kind = file_insert.MEDIA_MODES.get(mode)
+            if mode != now and kind and hub is not None and kind not in hub.files.kinds:
+                continue                # 공유 PC 가 옛 버전이라 모르는 종류
             act = menu.addAction(i18n.t("attach.mode_" + mode))
             act.setCheckable(True)
             act.setChecked(mode == now)
             if mode != now:
                 act.triggered.connect(lambda _c=False, m=mode: self.modeRequested.emit(m))
+
+    def _show_modes(self, at: QPoint) -> None:
+        """상단바의 '첨부 방식' 메뉴. 지금 방식 앞에 체크가 있다."""
+        menu = QMenu(self)
+        menu.setAttribute(Qt.WA_NoMouseReplay)
+        self._fill_modes(menu)
         view, canvas = self.editor.view, self.editor.canvas
         view["mode_open"] = True
         canvas.update()
@@ -784,6 +792,19 @@ class WidgetBlock(QWidget):
 
     def _add_media_items(self, menu: QMenu) -> None:
         editor = self.editor
+        if self.kind.kind == "file":
+            if editor.ready():
+                menu.addAction(svg_icon("link", color="#3A3A3A"), wtexts.tr("media.open"),
+                               lambda: self.openRequested.emit(self.data()))
+                menu.addAction(svg_icon("download", color="#3A3A3A"), wtexts.tr("media.save"),
+                               lambda: self.saveRequested.emit(self.data()))
+            if editor.view.get("mode_ok"):
+                # 카드에는 상단바가 없다. 링크의 우클릭 메뉴처럼 여기에 둔다.
+                modes = QMenu(i18n.t("attach.mode_button"), menu)
+                modes.setIcon(svg_icon("attach", color="#3A3A3A"))
+                self._fill_modes(modes)
+                menu.addMenu(modes)
+            return
         if not editor.ready():
             return
         if self.kind.kind == "slides":
@@ -958,6 +979,9 @@ class WidgetBlock(QWidget):
         elif name == "menu":
             at = rect.bottomLeft() + QPoint(0, 4) if rect is not None else QPoint(0, 0)
             self._show_menu(self.editor.canvas.mapToGlobal(at))
+        elif name == "open":
+            if self.editor.ready():
+                self.openRequested.emit(self.data())
         elif name == "mode":
             at = rect.bottomLeft() + QPoint(0, 4) if rect is not None else QPoint(0, 0)
             self._show_modes(self.editor.canvas.mapToGlobal(at))

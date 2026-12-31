@@ -185,6 +185,10 @@ class MediaHub(QObject):
             return tr("media.missing")
         return tr("media.receiving") if self.files.is_open() else tr("media.offline")
 
+    def waiting(self, ref) -> bool:
+        """청하면 올 수 있는가(공유 PC 가 붙어 있고, 없다고 답한 적이 없다)."""
+        return self.files.is_open() and ref[0] not in self._errors
+
     def share(self, ref) -> float | None:
         """받은 비율(0~1). 아직 시작하지 않았으면 None."""
         return self._shares.get(ref[0])

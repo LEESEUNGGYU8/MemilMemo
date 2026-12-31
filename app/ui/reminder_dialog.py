@@ -41,7 +41,7 @@ from ..widgets import holidays
 from . import window_frame
 from . import edit_menu
 from .icons import svg_icon
-from .theme import check_qss, refresh_style
+from .theme import button_order, check_qss, refresh_style
 
 _WIDTH = 380
 REMIND, RESET = "remind", "reset"
@@ -741,8 +741,8 @@ class ReminderDialog(QDialog):
         cancel.setMinimumWidth(96)
         cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
-        buttons.addWidget(self._save)
-        buttons.addWidget(cancel)
+        for button in button_order(self._save, cancel):
+            buttons.addWidget(button)
         root.addLayout(buttons)
 
         self._load(start)

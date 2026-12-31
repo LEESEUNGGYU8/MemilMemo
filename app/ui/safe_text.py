@@ -18,17 +18,72 @@ import binascii
 import re
 
 from PySide6.QtCore import QEvent, QObject, Qt, QUrl
-from PySide6.QtGui import QImage, QTextDocument
-from PySide6.QtWidgets import QLabel
+from PySide6.QtGui import QImage, QTextDocument, QTextOption
+from PySide6.QtWidgets import QLabel, QPlainTextEdit, QTextEdit
 
 _COLOR = re.compile(r"#[0-9A-Fa-f]{6}\Z")
+
+# 나눌 자리 없이 이만큼 이어진 글이 있으면 줄을 아무 데서나 나눈다.
+LONG_RUN = 2000
+# 줄을 나눌 수 있는 자리: 빈칸과, 글자마다 나눌 수 있는 한자와 가나.
+_BREAKS = re.compile(r"[\s\u3040-\u30ff\u3400-\u9fff\uf900-\ufaff]+")
+
+
+def has_long_run(text: str) -> bool:
+    return len(text) >= LONG_RUN and any(len(w) >= LONG_RUN for w in _BREAKS.split(text))
+
+
+def show_plain(view: QPlainTextEdit, text: str) -> None:
+    """미리 보기에 글을 넣는다. 나눌 자리 없이 길게 이어진 글이 들었으면 아무 데서나 나눈다
+    (SafeTextDocument 와 같은 까닭). 넣기 전에 정해야 느린 방식으로 놓지 않는다."""
+    view.setWordWrapMode(QTextOption.WrapAnywhere if has_long_run(text)
+                         else QTextOption.WrapAtWordBoundaryOrAnywhere)
+    view.setPlainText(text)
 
 
 class SafeTextDocument(QTextDocument):
     """본문이 가리키는 바깥 자원을 읽지 않는 문서.
 
     ``<img src>`` 나 ``<link href>`` 가 이 PC 의 파일이나 네트워크 경로를
-    가리켜도 열지 않는다. 본문 안에 ``data:`` 로 든 그림만 읽는다."""
+    가리켜도 열지 않는다. 본문 안에 ``data:`` 로 든 그림만 읽는다.
+
+    띄어쓰기 없이 길게 이어진 글(압축한 자료, 암호화한 글)도 빨리 놓는다. Qt 는 낱말
+    사이에서 줄을 나누려고 줄마다 그 낱말의 끝까지 훑으므로, 20만 자가 이어지면 글 하나를
+    놓는 데 몇 초가 걸리고 그동안 앱이 멈춘다. 그런 글이 든 문서는 아무 데서나 나눈다."""
+
+    def __init__(self, *args) -> None:
+        super().__init__(*args)
+        self._wraps_anywhere = False
+        # 줄을 놓기 전에 온다(QTextDocumentPrivate::finishEdit).
+        self.contentsChange.connect(self._choose_wrap)
+
+    def _choose_wrap(self, pos: int, removed: int, added: int) -> None:
+        if self._wraps_anywhere:
+            # 이어진 글을 지웠으면 되돌린다.
+            wanted = not removed or self._long_run_between(0, self.characterCount())
+        else:
+            wanted = self._long_run_between(pos, pos + added)
+        if wanted == self._wraps_anywhere:
+            return
+        self._wraps_anywhere = wanted
+        mode = (QTextOption.WrapAnywhere if wanted
+                else QTextOption.WrapAtWordBoundaryOrAnywhere)
+        editor = self.parent()
+        if isinstance(editor, QTextEdit) and editor.document() is self:
+            editor.setWordWrapMode(mode)    # 자동 줄바꿈을 껐다 켜도 이 방식이 남는다
+            return
+        option = self.defaultTextOption()
+        if option.wrapMode() != QTextOption.NoWrap:
+            option.setWrapMode(mode)
+            self.setDefaultTextOption(option)
+
+    def _long_run_between(self, start: int, end: int) -> bool:
+        block = self.findBlock(start)
+        while block.isValid() and block.position() <= end:
+            if block.length() > LONG_RUN and has_long_run(block.text()):
+                return True
+            block = block.next()
+        return False
 
     def loadResource(self, resource_type, name):  # noqa: N802
         url = name.toString() if isinstance(name, QUrl) else str(name)

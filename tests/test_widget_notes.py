@@ -191,6 +191,20 @@ def test_the_setup_panel_sends_one_configure_and_closes(window):
     assert not block.setup_open()
 
 
+def test_the_setup_panel_orders_its_buttons_like_other_windows(window, qapp):
+    import sys
+    sticky = _editing(window)
+    wid = sticky.insert_widget("vote")
+    block = sticky.widget_views()[wid]
+    qapp.processEvents()
+    pair = (block._done, block._cancel) if sys.platform != "darwin" else (block._cancel, block._done)
+    left, right = (b.geometry() for b in pair)
+    assert block.setup_open() and right.x() - left.right() - 1 == 8
+    # 오른쪽 끝에 붙고, Tab 은 보이는 차례로 옮겨 간다.
+    assert block.panel.contentsRect().right() - right.right() == 14
+    assert [w for w in block._focus_chain() if w in pair] == list(pair)
+
+
 def test_cancelling_the_first_setup_takes_the_widget_out(window):
     sticky = _editing(window)
     wid = sticky.insert_widget("dday")

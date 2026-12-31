@@ -85,6 +85,11 @@ _BODY = {
         '<path d="M3.6 12h16.8M12 3.4c2.9 2.6 2.9 14.6 0 17.2'
         'M12 3.4c-2.9 2.6-2.9 14.6 0 17.2" fill="none" stroke="#2B7CD3" '
         'stroke-width="1.2"/>'),
+    fl.KIND_MAIL: (
+        '<rect x="3.2" y="5.4" width="17.6" height="13.2" rx="1.8" fill="#FFFFFF" '
+        'stroke="#2B7CD3" stroke-width="1.4"/>'
+        '<path d="M4 6.8l8 6.2 8-6.2" fill="none" stroke="#2B7CD3" '
+        'stroke-width="1.2" stroke-linejoin="round"/>'),
 }
 
 _CACHE: dict[tuple[str, int], QPixmap] = {}

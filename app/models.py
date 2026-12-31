@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 import time
 import uuid
 from dataclasses import dataclass, field, asdict
@@ -14,6 +15,78 @@ def now_ms() -> int:
 
 def new_id() -> str:
     return uuid.uuid4().hex
+
+
+# 메모 창의 폭과 높이로 받는 가장 큰 값. 남이 보낸 터무니없는 크기로 창을 만들면 앱이
+# 메모를 하나도 띄우지 못한다.
+MAX_SIDE = 8000
+MAX_FOLDER_NAME = 200
+_COLOR = re.compile(r"#[0-9A-Fa-f]{6}\Z")
+_ID = re.compile(r"[A-Za-z0-9_-]{1,64}\Z")
+
+
+def valid_id(value: Any) -> bool:
+    return isinstance(value, str) and _ID.match(value) is not None
+
+
+def clean_color(value: Any, default: str = config.DEFAULT_COLOR) -> str:
+    return value if isinstance(value, str) and _COLOR.match(value) else default
+
+
+def clean_side(value: Any, default: int) -> int:
+    """창의 폭이나 높이. 수가 아니면 ``default``."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return default
+    if not 1 <= value <= MAX_SIDE:          # NaN 도 여기서 걸린다
+        return MAX_SIDE if value > MAX_SIDE else default
+    return int(value)
+
+
+def clean_note(raw: Any) -> dict[str, Any] | None:
+    """받은 메모(dict)에서 모양이 틀린 값을 바로잡는다. 없던 값은 채우지 않고, 메모로 볼
+    수 없으면 None."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not raw["id"]:
+        return None
+    note = dict(raw)
+    if "color" in note:
+        note["color"] = clean_color(note["color"])
+    for key, default in (("width", config.DEFAULT_NOTE_WIDTH),
+                         ("height", config.DEFAULT_NOTE_HEIGHT)):
+        if key in note:
+            note[key] = clean_side(note[key], default)
+    for key in ("content", "created_by", "updated_by"):
+        if key in note and not isinstance(note[key], str):
+            note[key] = ""
+    for key in ("folder_id", "private_owner"):
+        if key in note and not isinstance(note[key], str):
+            note[key] = None
+    for key in ("version", "created_at", "updated_at"):
+        if key in note and (isinstance(note[key], bool) or not isinstance(note[key], int)):
+            note[key] = 1 if key == "version" else 0
+    return note
+
+
+def clean_folder(raw: Any) -> dict[str, Any] | None:
+    """받은 폴더(dict)에서 모양이 틀린 값을 바로잡는다."""
+    if not isinstance(raw, dict) or not isinstance(raw.get("id"), str) or not raw["id"]:
+        return None
+    folder = dict(raw)
+    if "color" in folder:
+        folder["color"] = clean_color(folder["color"])
+    if "name" in folder:
+        name = folder["name"]
+        folder["name"] = name[:MAX_FOLDER_NAME] if isinstance(name, str) else ""
+    if "private_owner" in folder and not isinstance(folder["private_owner"], str):
+        folder["private_owner"] = None
+    for key in ("created_at", "updated_at"):
+        if key in folder and (isinstance(folder[key], bool) or not isinstance(folder[key], int)):
+            folder[key] = 0
+    return folder
+
+
+def clean_all(raw: Any, clean) -> list[dict[str, Any]]:
+    found = (clean(item) for item in raw) if isinstance(raw, list) else ()
+    return [item for item in found if item is not None]
 
 
 @dataclass

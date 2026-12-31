@@ -10,6 +10,7 @@ from . import hotkeys as _hotkeys
 from pathlib import Path
 
 from . import config, packaging, startup_task
+from .mac import login
 
 IMAGE_VIEWER_BUILTIN = "builtin"
 IMAGE_VIEWER_SYSTEM = "system"
@@ -59,6 +60,17 @@ def clamp_transparency(value) -> int:
     except (TypeError, ValueError, OverflowError):
         return 0
     return max(0, min(100 - config.MIN_NOTE_OPACITY, number))
+
+
+AGENT_NOTES_MAX = 2000      # 에이전트가 대화마다 읽는 글이므로 길이를 막는다
+
+
+def clean_agent_notes(value) -> str:
+    """에이전트에게 줄 지침을 다듬는다: 줄 끝의 빈칸과 앞뒤의 빈 줄을 빼고 길이를 맞춘다."""
+    if not isinstance(value, str):
+        return ""
+    lines = [line.rstrip() for line in value.replace("\r\n", "\n").split("\n")]
+    return "\n".join(lines).strip()[:AGENT_NOTES_MAX].rstrip()
 
 
 @dataclass
@@ -118,6 +130,11 @@ class AppSettings:
     notify_new_note: bool = True
     # 다른 사람이 메모를 고치고 편집을 마치면 알린다.
     notify_note_edit: bool = True
+    # 이 PC 의 AI 에이전트가 메모를 바꾸면 알린다(기본 꺼짐).
+    notify_agent: bool = False
+    # 내가 만들거나 고친 것을 다른 사람에게 알린다.
+    send_new_note: bool = True
+    send_note_edit: bool = True
     # 리마인더가 울릴 때 Windows 알림 소리를 낸다.
     reminder_sound: bool = True
     # 공지를 읽었다는 것을 만든 사람에게 알리지 않는다.
@@ -142,6 +159,18 @@ class AppSettings:
     sticky_private: bool = True
     sticky_folder: bool = True
     sticky_place: bool = True
+
+    # AI 에이전트가 명령줄 프로그램(memil)으로 메모를 다루게 한다. 기본은 꺼짐.
+    agent_enabled: bool = False
+    # 에이전트에게 맡기는 범위: "read"(읽기만), "write"(읽기와 쓰기).
+    agent_level: str = "write"
+    # 공유 PC 가 정한다: 모두가 보는 메모를 사람들의 에이전트가 어디까지 다루는가.
+    # "none"(허용하지 않음), "read", "write".
+    agent_shared: str = "none"
+    # 에이전트가 일을 시작할 때 읽는 사용자의 지침(어떤 메모에, 어떤 꼴로 쓰는지).
+    agent_notes: str = ""
+    # 이 PC 의 에이전트들이 쓰는 법을 스스로 찾게 스킬 폴더에 파일을 두는가(agent/register.py).
+    agent_register: bool = False
 
     # 글자 색과 메모 색의 '다른 색'에서 고른 색들(방금 고른 것부터, "#RRGGBB").
     recent_font_colors: list = field(default_factory=list)
@@ -190,6 +219,16 @@ class AppSettings:
         loaded.hotkeys = _hotkeys.clean_bindings(loaded.hotkeys)
         if not isinstance(loaded.attach_modes, dict):
             loaded.attach_modes = {}
+        loaded.agent_enabled = loaded.agent_enabled is True
+        if loaded.agent_level not in ("read", "write"):
+            loaded.agent_level = "write"
+        if loaded.agent_shared not in ("none", "read", "write"):
+            loaded.agent_shared = "none"
+        loaded.agent_notes = clean_agent_notes(loaded.agent_notes)
+        loaded.agent_register = loaded.agent_register is True
+        loaded.notify_agent = loaded.notify_agent is True
+        loaded.send_new_note = loaded.send_new_note is not False
+        loaded.send_note_edit = loaded.send_note_edit is not False
         if isinstance(loaded.animation_speed, bool):
             loaded.animation_speed = 1.0
         loaded.animation_speed = clamp_animation_speed(loaded.animation_speed)
@@ -241,6 +280,8 @@ def autostart_supported() -> bool:
     값은 Windows 에 보이지 않으므로 패키지에 적어 둔 시작 작업으로 한다
     (``startup_task``). 사용자가 Windows 설정의 시작 앱에서 꺼 둔 것은 앱이
     다시 켤 수 없다."""
+    if sys.platform == "darwin":
+        return login.supported()
     if platform.system() != "Windows":
         return False
     if packaging.is_packaged():
@@ -249,6 +290,9 @@ def autostart_supported() -> bool:
 
 
 def set_windows_autostart(enabled: bool) -> bool:
+    if sys.platform == "darwin":
+        # 시험용으로 갈라 켠 앱은 이 Mac 의 로그인 항목을 건드리지 않는다.
+        return not config.isolated_run() and login.set_enabled(enabled)
     if packaging.is_packaged():
         return startup_task.set_enabled(enabled)
     if not autostart_supported():
@@ -276,6 +320,8 @@ def set_windows_autostart(enabled: bool) -> bool:
 
 
 def get_windows_autostart() -> bool:
+    if sys.platform == "darwin":
+        return login.enabled()
     if packaging.is_packaged():
         return startup_task.is_enabled()
     if not autostart_supported():

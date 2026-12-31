@@ -12,6 +12,8 @@ LENGTH_HEADER = struct.Struct(">I")
 # 닉네임 하나라 작고, 그 뒤로 가장 큰 것은 그림이 든 메모 한 장이다.
 MAX_FRAME_BEFORE_HELLO = 64 * 1024
 MAX_FRAME_FROM_GUEST = 256 * 1024 * 1024
+# 참여 PC 가 공유 PC 에서 받는 상한. 가장 큰 것은 메모를 모두 담은 첫 상태다.
+MAX_FRAME_FROM_HOST = 1024 * 1024 * 1024
 
 # 클라이언트 → 서버
 MSG_HELLO = "hello"
@@ -29,6 +31,13 @@ MSG_PONG = "pong"
 MSG_GET_HISTORY = "get_history"
 # 암호가 걸린 공유에 참여할 때, 암호를 안다는 증명(app/share_auth.py).
 MSG_AUTH = "auth"
+# 1.4: 이 이름을 쓰던 PC 인지 서명으로 보인다(app/device_id.py). 공유 PC 가 물을 때만 보낸다.
+MSG_DEVICE_PROOF = "device_proof"
+# 같은 이름으로 들어온 다른 PC 에 '나만 보기' 메모를 보일지 답한다.
+MSG_DEVICE_ANSWER = "device_answer"
+# 1.4: 내가 메모를 만들거나 고친 것을 다른 사람에게 알릴지({"new", "edit"}). 붙을 때마다
+# 처음 상태를 받은 바로 다음에 보낸다. 모르는 옛 공유 PC 는 그냥 넘긴다(늘 알린다).
+MSG_SET_NOTIFY = "set_notify"
 # 휴지통(1.0.4 부터). delete_note 로 지운 메모는 휴지통으로 간다. 옛 공유 PC 는
 # 이 메시지들을 모르고 지나친다(welcome 에 trash_days 가 없으면 휴지통이 없다).
 MSG_GET_TRASH = "get_trash"
@@ -91,6 +100,30 @@ MSG_BLOB_STATE = "blob_state"
 MSG_BLOB_DATA = "blob_data"
 MSG_BLOB_ERROR = "blob_error"
 MSG_BLOB_ARRIVED = "blob_arrived"
+# 공유 PC 가 에이전트(memil)에게 공유 메모를 어디까지 맡기는지 바뀌었다({"shared"}).
+MSG_AGENT_POLICY = "agent_policy"
+# 1.4: 신분증을 알린 PC(hello 의 device)에 서명할 값을 준다. 답을 받고 나서 welcome 을 보낸다.
+MSG_DEVICE_CHECK = "device_check"
+# 허용을 기다리는 PC 들. 그 이름을 쓰는 PC 와 공유 PC 가 받는다.
+MSG_DEVICE_WAITING = "device_waiting"
+
+# 에이전트가 한 일에 붙는 이름의 길이 한도와, 공유 메모에 허용하는 범위.
+MAX_AGENT_NAME = 40
+AGENT_SHARED_NONE, AGENT_SHARED_READ, AGENT_SHARED_WRITE = "none", "read", "write"
+AGENT_SHARED_LEVELS = (AGENT_SHARED_NONE, AGENT_SHARED_READ, AGENT_SHARED_WRITE)
+
+
+def agent_name(value) -> str:
+    """요청에 적힌 에이전트 이름. 없거나 쓸 수 없는 값이면 빈 글(사람이 한 일)."""
+    if not isinstance(value, str):
+        return ""
+    name = " ".join("".join(ch for ch in value if ch.isprintable()).split())
+    return name[:MAX_AGENT_NAME]
+
+
+def by_agent(agent: str) -> dict:
+    """에이전트가 시킨 요청에 더하는 값. 사람이 한 일이면 아무것도 더하지 않는다."""
+    return {"agent": agent} if agent else {}
 
 
 @dataclass
@@ -140,8 +173,7 @@ class FrameParser:
                 payload = json.loads(body.decode("utf-8"))
                 msg_type = payload["type"]
                 data = payload.get("data", {})
-            except (json.JSONDecodeError, KeyError, UnicodeDecodeError,
-                    TypeError, AttributeError, RecursionError):
+            except (ValueError, KeyError, TypeError, AttributeError, RecursionError):
                 # 잘못된 프레임은 연결을 끊지 않고 건너뛴다.
                 continue
             if not isinstance(msg_type, str) or not isinstance(data, dict):

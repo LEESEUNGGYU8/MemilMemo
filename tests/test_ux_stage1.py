@@ -10,7 +10,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QPoint, QSize  # noqa: E402
 from PySide6.QtGui import QColor, QGuiApplication, QTextCursor, QTextFormat  # noqa: E402
-from PySide6.QtWidgets import QApplication, QMessageBox  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app import i18n  # noqa: E402
 from app.local_state import LocalStateStore  # noqa: E402
@@ -92,12 +92,10 @@ def test_destructive_confirm_defaults_to_cancel(qapp):
     box, act, can = confirm.build_ask(
         None, "메모 삭제", "'회의' 메모를 삭제합니다.", action="삭제", danger=True)
     # Enter 나 Esc 한 번에 지워지지 않는다.
-    assert box.defaultButton() is can
-    assert box.escapeButton() is can
+    assert can.isDefault() and not act.isDefault()
     # 단추에는 하는 일을 화면 언어로 적는다(Yes/No 가 아니다).
     assert act.text() == "삭제" and can.text() == "취소"
     assert act.property("danger") is True
-    assert box.buttonRole(act) == QMessageBox.DestructiveRole
     box.deleteLater()
 
 

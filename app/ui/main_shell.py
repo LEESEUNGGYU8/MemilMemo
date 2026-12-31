@@ -12,6 +12,7 @@
 from __future__ import annotations
 
 import json
+import math
 from dataclasses import dataclass, field
 
 from PySide6.QtCore import QEvent, QMimeData, QPoint, QRectF, QSize, Qt, Signal
@@ -38,6 +39,7 @@ RAIL_WIDTH = 212
 NARROW_BELOW = 560          # 창 폭이 이보다 좁으면 옆줄을 접는다
 
 PLACE_ALL, PLACE_SHOWN, PLACE_HIDDEN, PLACE_REMIND = "all", "shown", "hidden", "remind"
+PLACE_TODO = "todo"
 PLACE_TRASH, PLACE_FOLDER, PLACE_NONE = "trash", "folder", "none"
 # 서식: 안에서는 폴더 하나지만 폴더 목록과 따로 보인다.
 
@@ -134,7 +136,7 @@ def run_drag(drag: QDrag) -> None:
 class RailButton(QAbstractButton):
     """옆줄의 한 줄: 그림, 이름, 오른쪽에 수. 고른 줄은 옅은 회색 바탕에 굵게."""
 
-    HEIGHT = 34
+    HEIGHT, LOWEST = 34, 28
 
     def __init__(self, icon: QIcon, text: str, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -279,7 +281,8 @@ class Rail(QWidget):
         for key, icon, label in ((PLACE_ALL, "list", "main.place_all"),
                                  (PLACE_SHOWN, "eye_on", "main.place_shown"),
                                  (PLACE_HIDDEN, "eye_off", "main.place_hidden"),
-                                 (PLACE_REMIND, "bell", "main.place_remind")):
+                                 (PLACE_REMIND, "bell", "main.place_remind"),
+                                 (PLACE_TODO, "todo", "main.place_todo")):
             b = RailButton(svg_icon(icon, color="#4A4A4A"), i18n.t(label))
             b.clicked.connect(lambda _c=False, k=key: self.placeChosen.emit(k, ""))
             self.places[key] = b
@@ -350,6 +353,7 @@ class Rail(QWidget):
         inner_v.addLayout(self._tag_box)
         inner_v.addStretch(1)
         self._list_area.setWidget(inner)
+        self._list_area.setMinimumHeight(30)        # 낮은 창에서도 '폴더' 제목은 보인다
         v.addWidget(self._list_area, 1)
         self.tags: dict[str, RailButton] = {}
         self._tag_sig: tuple = ()
@@ -373,6 +377,24 @@ class Rail(QWidget):
         self.settings_button.clicked.connect(self.settingsRequested)
         for b in (self.trash_button, self.history_button, self.settings_button):
             v.addWidget(b)
+
+    def resizeEvent(self, event) -> None:  # noqa: N802
+        super().resizeEvent(event)
+        self._fit_rows()
+
+    def _fit_rows(self) -> None:
+        """창이 낮으면 줄 높이를 조금 줄인다. 배치에 맡기면 줄이 서로 겹친다."""
+        rows = (*self.places.values(), self.trash_button, self.history_button,
+                self.settings_button)
+        shown = sum(1 for b in rows if not b.isHidden())
+        layout = self.layout()
+        layout.activate()
+        full = (layout.minimumSize().height()
+                + (RailButton.HEIGHT - rows[0].minimumHeight()) * shown)
+        short = max(0, full - self.height())
+        want = max(RailButton.LOWEST, RailButton.HEIGHT - math.ceil(short / shown))
+        for b in rows:
+            b.setFixedHeight(want)
 
     def set_folders(self, rows: list[FolderRow], *, none_count: int | None = None) -> None:
         """폴더 줄을 다시 놓는다. ``none_count`` 를 주면 맨 끝에 '미분류'를 둔다."""
@@ -502,7 +524,9 @@ class Rail(QWidget):
             b.set_count(counts.get(key, ""))
 
     def set_trash(self, count, available: bool) -> None:
-        self.trash_button.setVisible(available)
+        if self.trash_button.isHidden() == available:
+            self.trash_button.setVisible(available)
+            self._fit_rows()
         self.trash_button.set_count(count)
 
     def set_current(self, kind: str, folder_id: str = "") -> None:

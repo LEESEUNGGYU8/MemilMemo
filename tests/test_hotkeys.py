@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import ctypes
 import os
+import sys
 import time
 
 import pytest
@@ -28,6 +29,8 @@ from app.ui.settings_dialog import SettingsDialog  # noqa: E402
 from app.ui.sticky_note import StickyNoteWidget  # noqa: E402
 
 ME = "지우"
+# Mac 은 기본 조합과 키 번호가 다르다(test_mac_support.py 에서 본다).
+windows_only = pytest.mark.skipif(sys.platform != "win32", reason="Windows 의 조합과 키 번호")
 
 
 @pytest.fixture(scope="module")
@@ -53,6 +56,7 @@ def test_combos_are_read_and_written_the_same_way():
     assert hk.normalize("") == "" and hk.normalize("??") == ""
 
 
+@windows_only
 def test_saved_bindings_are_cleaned_and_duplicates_found():
     clean = hk.clean_bindings({"find": {"key": "Ctrl+XButton1", "mouse": "XButton2"},
                                "junk": {"key": "Ctrl+J"}})
@@ -72,6 +76,7 @@ def test_mouse_buttons_match_only_with_the_same_modifiers():
     assert hk.match_mouse("XButton2", frozenset({"Shift"}), table) is None
 
 
+@windows_only
 def test_keyboard_hotkeys_report_combos_another_program_holds():
     calls = []
     kb = hk.KeyboardHotkeys()
@@ -90,6 +95,7 @@ def test_keyboard_hotkeys_report_combos_another_program_holds():
     assert ("off", nid) in calls and kb.action_for(nid) is None
 
 
+@windows_only
 def test_the_native_filter_turns_a_hotkey_message_into_an_action(qapp):
     keys = GlobalKeys()
     keys.apply({"new_note": {"key": "Ctrl+Alt+N"}})
@@ -106,6 +112,7 @@ def test_the_native_filter_turns_a_hotkey_message_into_an_action(qapp):
     keys.stop()
 
 
+@windows_only
 def test_mouse_combos_read_in_words(qapp):
     assert display("Ctrl+XButton1") == "Ctrl+뒤로 단추"
     assert display("XButton2") == "앞으로 단추"
@@ -118,6 +125,7 @@ def _key(field, key, mods=Qt.NoModifier, text=""):
     field.keyPressEvent(QKeyEvent(QEvent.KeyPress, key, mods, text))
 
 
+@windows_only
 def test_a_key_field_takes_a_combo_and_esc_or_backspace(qapp):
     field = HotkeyField(False, "Ctrl+Alt+N")
     got = []
@@ -153,6 +161,7 @@ def test_a_mouse_field_takes_side_buttons(qapp):
     assert field.value() == "Ctrl+XButton1"
 
 
+@windows_only
 def test_the_settings_page_flags_busy_and_duplicate_combos_and_saves(qapp, monkeypatch):
     monkeypatch.setattr(settings_dialog, "set_windows_autostart", lambda v: True)
     monkeypatch.setattr(shell_menu, "set_registered", lambda *a, **k: True)

@@ -612,7 +612,12 @@ def _mx_observances(year: int) -> dict[date, list[str]]:
 
 @functools.lru_cache(maxsize=1)
 def system_region() -> str:
-    """Windows 설정의 '국가 또는 지역'(ISO 3166 두 글자, 대문자). 못 읽으면 빈 글."""
+    """Windows 설정의 '국가 또는 지역'(ISO 3166 두 글자, 대문자). 못 읽으면 빈 글. Mac 은
+    '언어 및 지역'의 지역이다."""
+    if sys.platform == "darwin":
+        from PySide6.QtCore import QLocale
+        code = QLocale.territoryToCode(QLocale.system().territory()).upper()
+        return code if len(code) == 2 and code.isalpha() else ""
     if sys.platform != "win32":
         return ""
     try:

@@ -9,7 +9,7 @@
 <meta property="og:type" content="article">
 <meta property="og:title" content="インターネットなしで社内のPC同士でメモを共有する">
 <meta property="og:description" content="無料の付箋アプリ「メミメモ」で、インターネットを使わずに社内ネットワークのPC同士でメモを共有する方法です。">
-<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/ja/hero.png?v=1.3.0">
+<meta property="og:image" content="https://leeseunggyu8.github.io/MemilMemo/images/ja/hero.png?v=1.4.0">
 <meta property="og:url" content="https://leeseunggyu8.github.io/MemilMemo/ja/guide.html">
 <meta property="og:locale" content="ja_JP">
 <meta property="og:site_name" content="メミメモ">
@@ -24,7 +24,7 @@
 <link rel="icon" type="image/png" href="../images/icon-64.png">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
 <!-- 모양은 모든 언어 페이지가 함께 쓰는 assets/site.css 에 있다. -->
-<link rel="stylesheet" href="../assets/site.css?v=1.3.0">
+<link rel="stylesheet" href="../assets/site.css?v=1.4.0">
 </head>
 <body class="doc">
   <div class="wrap">
@@ -82,8 +82,14 @@
           <p><span class="s"><span class="s">あとからメインウィンドウ右上の自分のアイコンで<span class="k">「共有を開始」を</span>選ぶと、</span><span class="s">そのPCが<span class="k">共有PCになります。</span></span><span class="s"></span></span></p>
         </section>
         <section>
-          <h2>7. インターネット接続</h2>
-          <p><span class="s">メモが社内ネットワークの外に<span class="k">出ることはありません。</span><span class="s"></span></span><span class="s"><span class="s">インストーラーでインストールした<span class="k">場合だけ、</span></span><span class="s">新しいバージョンの確認と更新のために<span class="k">GitHubに接続します。</span></span><span class="s"></span></span><span class="s">詳しくは<a href="privacy.html">プライバシーポリシー</a>をご覧ください。</span></p>
+          <h2>7. AIエージェントの接続</h2>
+          <p><span class="s">設定の<span class="k">「AI エージェント」で</span><span class="k">「エージェント接続」を</span>オンにすると、</span><span class="s">AIエージェントに頼んでメモを<span class="k">作成したり編集したりできます。</span></span></p>
+          <p><span class="s">Claude CodeやCodexでは<span class="k">「エージェントに自動登録」を</span>オンにします。</span><span class="s">Claude Desktopでは<span class="k">「Claude Desktop 拡張機能ファイル」を</span>保存して追加し、</span><span class="s">ほかのAIアプリでは<span class="k">「MCP の設定」を</span>コピーして<span class="k">設定ファイルに追加します。</span></span></p>
+          <p><span class="s">共有メモは、<span class="k">共有PCの</span>設定で許可した場合だけ<span class="k">エージェントが使えます。</span></span></p>
+        </section>
+        <section>
+          <h2>8. インターネット接続</h2>
+          <p><span class="s">メモが社内ネットワークの外に<span class="k">出ることはありません。</span><span class="s"></span></span><span class="s">ただし、AIエージェントを接続した場合は、エージェントが読んだメモが<span class="k">そのAIサービスに</span><span class="k">送信されることがあります。</span></span><span class="s"><span class="s">インストーラーでインストールした<span class="k">場合だけ、</span></span><span class="s">新しいバージョンの確認と更新のために<span class="k">GitHubに接続します。</span></span><span class="s"></span></span><span class="s">詳しくは<a href="privacy.html">プライバシーポリシー</a>をご覧ください。</span></p>
         </section>
       </article>
     </main>

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
@@ -122,7 +123,7 @@ def test_display_name_and_description():
     assert fl.display_name(fl.path_to_href(UNC)) == "견적서 #3.xlsx"
     assert fl.display_name(fl.path_to_href("C:\\문서", is_dir=True)) == "문서"
     assert fl.display_name("https://example.com/") == "example.com"
-    assert fl.describe_target(fl.path_to_href(UNC)) == UNC
+    assert fl.describe_target(fl.path_to_href(UNC)) == fl.shown_path(UNC)
 
 
 def test_share_unc_picks_the_deepest_share():
@@ -342,7 +343,7 @@ def test_click_opens_link_in_view_mode_without_entering_edit(qapp, monkeypatch):
     QTest.mouseClick(vp, Qt.LeftButton, Qt.NoModifier, on_link)
     assert opened == [href]
     assert requests == [] and not w._edit_mode
-    assert href in w._link_tooltip(href) or UNC in w._link_tooltip(href)
+    assert fl.shown_path(UNC) in w._link_tooltip(href)
 
     # 링크가 아닌 곳을 누르면 예전처럼 편집을 요청한다.
     cur.setPosition(1)
@@ -361,27 +362,27 @@ def test_click_opens_link_in_view_mode_without_entering_edit(qapp, monkeypatch):
     w.close()
 
 
-def test_open_link_blocks_unknown_schemes_and_confirms_programs(qapp, monkeypatch):
+def test_open_link_blocks_unknown_schemes_and_confirms_programs(qapp, monkeypatch, tmp_path):
     warned: list[str] = []
     started: list[str] = []
     asked: list[str] = []
     monkeypatch.setattr(link_open, "_warn",
                         lambda parent, title, body: warned.append(body))
-    monkeypatch.setattr(link_open.os, "startfile",
-                        lambda path: started.append(path), raising=False)
+    monkeypatch.setattr(link_open, "_start", lambda path, is_dir=False: started.append(path))
     monkeypatch.setattr(link_open, "confirm_run",
                         lambda parent, path: asked.append(path) or False)
 
     link_open.open_link(None, "ms-settings:display")
     assert warned and not started
 
-    exe = fl.path_to_href("C:\\Windows\\System32\\notepad.exe")
-    link_open.open_link(None, exe)
+    program = tmp_path / "notepad.exe"
+    program.write_bytes(b"MZ")
+    link_open.open_link(None, fl.path_to_href(str(program)))
     for _ in range(40):
         if asked:
             break
         QTest.qWait(25)
-    assert asked == ["C:\\Windows\\System32\\notepad.exe"]
+    assert asked == [str(program)]
     QTest.qWait(100)
     assert started == []          # 묻는 창에서 취소했다.
 
@@ -407,8 +408,7 @@ def test_program_named_as_a_folder_is_not_run_without_asking(qapp, monkeypatch, 
     started: list[str] = []
     asked: list[str] = []
     answer = {"run": False}
-    monkeypatch.setattr(link_open.os, "startfile",
-                        lambda path: started.append(path), raising=False)
+    monkeypatch.setattr(link_open, "_start", lambda path, is_dir=False: started.append(path))
     monkeypatch.setattr(link_open, "confirm_run",
                         lambda parent, path: asked.append(path) or answer["run"])
     script = tmp_path / "회의자료.bat"
@@ -443,14 +443,19 @@ def test_reveal_uses_the_system_explorer(qapp, monkeypatch, tmp_path):
     target.write_text("x", encoding="utf-8")
     link_open.reveal_in_folder(None, fl.path_to_href(str(target)))
     _wait_until(lambda: ran)
-    assert ran and os.path.isabs(ran[0][0])
-    assert ran[0][0].lower().endswith("\\explorer.exe") and ran[0][2] == str(target)
+    assert ran and ran[0][2] == str(target)
+    if sys.platform == "darwin":
+        assert ran[0][:2] == ["/usr/bin/open", "-R"]
+    else:
+        assert os.path.isabs(ran[0][0]) and ran[0][0].lower().endswith("\\explorer.exe")
 
 
 def test_open_link_starts_existing_file(qapp, monkeypatch, tmp_path):
     started: list[str] = []
-    monkeypatch.setattr(link_open.os, "startfile",
-                        lambda path: started.append(path), raising=False)
+    if sys.platform == "darwin":
+        monkeypatch.setattr(link_open, "_start", lambda path, is_dir=False: started.append(path))
+    else:
+        monkeypatch.setattr(link_open.os, "startfile", started.append, raising=False)
     target = tmp_path / "열 문서.txt"
     target.write_text("x", encoding="utf-8")
     link_open.open_link(None, fl.path_to_href(str(target)))
@@ -471,7 +476,7 @@ def test_link_dialog_builds_href_and_default_text(qapp):
     assert dlg.text == "견적서 #3.xlsx"
 
     dlg = LinkDialog(text="3분기 견적", href=fl.path_to_href(UNC), editing=True)
-    assert dlg._target_edit.text() == UNC
+    assert dlg._target_edit.text() == fl.shown_path(UNC)
     dlg._text_edit.setText("  고친   이름 ")
     dlg._on_accept()
     assert dlg.text == "고친 이름" and dlg.href == fl.path_to_href(UNC)
@@ -487,3 +492,45 @@ def test_link_dialog_builds_href_and_default_text(qapp):
     dlg = LinkDialog(text="x", href=fl.path_to_href(LOCAL), editing=True)
     dlg._on_remove()
     assert dlg.remove_requested
+
+
+# ── 메일 주소 ──
+
+@pytest.mark.parametrize("text, href", [
+    ("a@example.com", "mailto:a@example.com"),
+    ("mailto:a@example.com", "mailto:a@example.com"),
+    ("MAILTO:a.b+c@mail.example.co.kr", "mailto:a.b+c@mail.example.co.kr"),
+    ("mailto:a@example.com,b@example.com?subject=%EA%B2%AC%EC%A0%81",
+     "mailto:a@example.com,b@example.com?subject=%EA%B2%AC%EC%A0%81"),
+    # 메일 앱에 파일을 붙이라는 말과 모르는 칸은 뺀다.
+    ("mailto:a@example.com?attach=C:/secret.txt&subject=hi&attachment=x",
+     "mailto:a@example.com?subject=hi"),
+    ("mailto:", None), ("mailto:a", None), ("a@b", None), ("@example.com", None),
+    ("a b@example.com", None), ("a@example.com?subject=x", None),
+    ("mailto:a@example.com" + "x" * 3000, None),
+])
+def test_mail_addresses(text, href):
+    assert fl.mail_href(text) == href
+    assert fl.parse_target(text) == href
+    if href:
+        assert fl.is_supported(href) and fl.kind_of(href) == fl.KIND_MAIL
+        assert fl.display_name(href).startswith(fl.describe_target(href).split(",")[0])
+
+
+def test_mail_link_opens_the_mail_app(qapp, monkeypatch):
+    from app.ui import link_open
+    opened = []
+    monkeypatch.setattr(link_open.QDesktopServices, "openUrl",
+                        lambda url: opened.append(url.toString()))
+    link_open.open_link(None, "mailto:a@example.com?attach=C:/x.txt&subject=hi")
+    assert opened == ["mailto:a@example.com?subject=hi"]
+
+
+def test_link_dialog_accepts_a_mail_address(qapp):
+    from app import i18n
+    from app.ui.link_dialog import LinkDialog
+    dialog = LinkDialog()
+    dialog._target_edit.setText("a@example.com")
+    assert dialog._info_kind.text() == i18n.t("link.kind_mail")
+    assert dialog._info_note.text() == i18n.t("link.info_mail")
+    dialog.deleteLater()

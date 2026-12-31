@@ -12,6 +12,7 @@ from typing import Callable
 from PySide6.QtCore import QObject, QTimer
 
 from .. import window_attach as wa
+from . import mac_window
 
 _EVENT_SYSTEM_FOREGROUND = 0x0003
 _EVENT_SYSTEM_MINIMIZEEND = 0x0017
@@ -23,6 +24,11 @@ _WINEVENT_OUTOFCONTEXT = 0x0000
 _SWP_NOSIZE, _SWP_NOZORDER, _SWP_NOACTIVATE = 0x0001, 0x0004, 0x0010
 _GW_HWNDPREV = 3
 
+
+# Mac 은 다른 프로그램의 창이 움직인 것을 알려 주지 않는다. 가만히 있는 동안은 뜸하게,
+# 움직이는 동안은 화면을 그리는 간격으로 자리를 다시 읽는다.
+_POLL_IDLE_MS, _POLL_MOVING_MS = 100, 16
+_STILL_TICKS = 20            # 이만큼 그대로면 움직임이 끝난 것이다
 
 _USER32 = None
 
@@ -57,6 +63,11 @@ class WindowFollower(QObject):
         self._scan = QTimer(self)
         self._scan.setInterval(3000)
         self._scan.timeout.connect(self.rescan)
+        self._poll = QTimer(self)
+        self._poll.setInterval(_POLL_IDLE_MS)
+        self._poll.timeout.connect(self._on_poll)
+        self._seen: dict[int, tuple] = {}        # 붙은 창 → 지난번에 읽은 자리와 보임
+        self._still = 0
 
     # ── 붙이기와 떼기 ──
 
@@ -80,6 +91,10 @@ class WindowFollower(QObject):
             self._scan.start()
         else:
             self._scan.stop()
+        if self.attachments and wa.is_mac():
+            self._poll.start()
+        else:
+            self._poll.stop()
 
     def attach(self, note_id: str, att: wa.Attachment) -> None:
         self.attachments[note_id] = att
@@ -95,6 +110,7 @@ class WindowFollower(QObject):
     def stop(self) -> None:
         self._scan.stop()
         self._tick.stop()
+        self._poll.stop()
         self._unhook_all()
 
     # ── 창 찾기 ──
@@ -102,13 +118,54 @@ class WindowFollower(QObject):
     def rescan(self) -> None:
         """붙을 창을 다시 찾고, 그 프로그램들에 훅을 건다."""
         windows = self._list() if self.attachments else []
-        self.targets = {}
+        before, self.targets = self.targets, {}
         for nid, att in self.attachments.items():
+            if wa.is_mac() and self._still_there(before.get(nid), att):
+                self.targets[nid] = before[nid]
+                continue
             win = wa.pick_window(att, windows)
             if win is not None:
                 self.targets[nid] = win.hwnd
         self._rehook()
         self.update_all()
+
+    @staticmethod
+    def _still_there(number: int | None, att: wa.Attachment) -> bool:
+        """붙어 있던 창이 그대로 있는가. Mac 에서는 제목을 몰라 같은 프로그램의 다른 창과
+        가리지 못하므로, 그 창이 닫힐 때까지는 옮겨 붙지 않는다(내려 두어도)."""
+        info = wa.window_info(number) if number else None
+        return info is not None and wa.matches(att, info)
+
+    def _on_poll(self) -> None:
+        """Mac: 붙은 창들의 자리를 다시 읽고, 바뀌었으면 메모를 옮긴다."""
+        now = {}
+        for number in set(self.targets.values()):
+            info = wa.window_info(number)
+            now[number] = (info.rect, info.minimized) if info is not None else None
+        if any(now[n] is None for n in now):
+            self._seen = {}
+            self.rescan()
+            return
+        if now != self._seen:
+            self._seen, self._still = now, 0
+            self.update_all()
+        else:
+            self._still += 1
+        moving = self._still < _STILL_TICKS and bool(now)
+        if not moving or self._still % 8 == 0:
+            self._keep_above()
+        interval = _POLL_MOVING_MS if moving else _POLL_IDLE_MS
+        if self._poll.interval() != interval:
+            self._poll.setInterval(interval)
+
+    def _keep_above(self) -> None:
+        """붙은 창이 앞에 와서 메모를 덮었으면 메모를 그 창 바로 위에 세운다."""
+        notes = self._notes()
+        for nid, number in self.targets.items():
+            w = notes.get(nid)
+            if (w is not None and nid not in self.hidden and w.isVisible()
+                    and mac_window.is_behind(w, number)):
+                mac_window.bring_above(w, number)
 
     def update_all(self) -> None:
         notes = self._notes()
@@ -130,10 +187,14 @@ class WindowFollower(QObject):
     def _place(self, w, att: wa.Attachment, info: wa.WindowInfo) -> None:
         """메모를 창의 그 모서리에서 그 거리만큼 떨어진 곳에 둔다(물리 픽셀). 사용자가
         끌고 있는 메모는 옮기지 않는다(놓으면 그 자리로 다시 잰다)."""
-        if not wa.is_windows() or getattr(w, "_drag_offset", None) is not None:
+        if not wa.supported() or getattr(w, "_drag_offset", None) is not None:
+            return
+        x, y = wa.note_pos_for(att, info.rect)
+        if wa.is_mac():
+            if (w.x(), w.y()) != (x, y):
+                wa.move_note(w, x, y)
             return
         from ctypes import wintypes
-        x, y = wa.note_pos_for(att, info.rect)
         hwnd = int(w.winId())
         ctypes.windll.user32.SetWindowPos(
             wintypes.HWND(hwnd), None, int(x), int(y), 0, 0,
@@ -141,6 +202,9 @@ class WindowFollower(QObject):
 
     def raise_above(self, target: int) -> None:
         """그 창이 앞에 왔다. 거기 붙은 메모를 그 창 바로 위에 세운다(항상 위가 아니다)."""
+        if wa.is_mac():
+            self._keep_above()
+            return
         if not wa.is_windows():
             return
         from ctypes import wintypes

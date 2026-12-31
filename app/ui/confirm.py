@@ -1,8 +1,9 @@
 """확인창과 알림창.
 
-Qt 기본 창은 단추 글자가 화면 언어와 무관하게 Yes/No/OK 로 나오고, 지우는
-확인창의 기본 단추가 '예'라서 Enter 한 번에 지워진다. 여기서는 단추에 하는
-일을 그대로 적고(삭제, 되돌리기), 기본 단추를 늘 '취소'로 둔다.
+묻는 문장이 곧 제목이다. 첫 줄은 다른 창의 이름이 놓이는 자리에 굵게, 줄바꿈 뒤의 글과
+덧붙이는 글은 그 아래에 보통 글로 보인다. 단추에는 하는 일을 그대로 적고(삭제, 되돌리기),
+기본 단추는 늘 '취소'다. 운영체제의 느낌표나 물음표 그림은 쓰지 않는다. 되돌릴 수 없는
+일은 빨간 단추로 가린다(DESIGN.md '알림창과 확인창').
 
 줄도 여기서 나눈다. Qt 에 맡기면 창의 폭이 첫 글에 맞춰져, 그 아래 글이 낱말
 하나만 다음 줄로 넘어가곤 한다."""
@@ -11,15 +12,34 @@ from __future__ import annotations
 import re
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QFontMetrics, QTextLayout, QTextOption
-from PySide6.QtWidgets import QLabel, QMessageBox, QPushButton, QWidget
+from PySide6.QtGui import (
+    QAccessible,
+    QAccessibleEvent,
+    QFont,
+    QFontMetrics,
+    QGuiApplication,
+    QKeySequence,
+    QTextLayout,
+    QTextOption,
+)
+from PySide6.QtWidgets import (
+    QDialog,
+    QHBoxLayout,
+    QLabel,
+    QLayout,
+    QPushButton,
+    QVBoxLayout,
+    QWidget,
+)
 
 from .. import i18n
 from . import window_frame
-from .theme import refresh_style
+from .theme import button_order, refresh_style
 
 # 글 한 줄의 최대 폭(px). 이보다 긴 글만 줄을 나눈다.
 MAX_LINE_WIDTH = 400
+# 창의 가장 좁은 폭, 왼쪽과 오른쪽 여백, 닫기 단추가 글의 오른쪽에서 더 차지하는 폭.
+_MIN_WIDTH, _SIDE, _CLOSE_ROOM = 320, 20, 32
 _SENTENCE_END = re.compile(r"(?<=[.!?])\s+|(?<=[。！？])\s*")
 _CLAUSE_END = re.compile(r"(?<=[、，])")
 _PATH_STEP = re.compile(r"(?<=[\\/])")
@@ -119,107 +139,131 @@ def break_lines(text: str, font: QFont, width: int = MAX_LINE_WIDTH) -> str:
     return "\n".join(out)
 
 
-def arrange(box: QMessageBox) -> None:
-    """확인창의 글을 보기 좋게 나누고, 나눈 줄이 다시 접히지 않게 폭을 잡는다."""
-    labels = [label for name in ("qt_msgbox_label", "qt_msgbox_informativelabel")
-              if (label := box.findChild(QLabel, name)) is not None and label.text()]
-    widest = 0
-    for label in labels:
-        label.ensurePolished()
-        text = break_lines(label.text(), label.font())
-        if text != label.text():
-            label.setText(text)
-        fm = QFontMetrics(label.font())
-        widest = max([widest] + [fm.horizontalAdvance(ln) for ln in text.split("\n")])
-    for label in labels:
-        label.setMinimumWidth(widest + 4)
-    # 글이 한두 줄뿐이면 아이콘보다 낮아 위쪽에 붙어 보인다. 아이콘의 가운데에
-    # 맞춘다(아래에 덧붙이는 글이 있을 때는 첫 줄이 아이콘의 위와 나란하다).
-    icon = box.findChild(QLabel, "qt_msgboxex_icon_label")
-    main = box.findChild(QLabel, "qt_msgbox_label")
-    if (icon is not None and main is not None and len(labels) == 1
-            and labels[0] is main and not icon.pixmap().isNull()):
-        tall = icon.sizeHint().height()
-        lines = len(main.text().splitlines()) or 1
-        if lines * QFontMetrics(main.font()).lineSpacing() <= tall:
-            main.setMinimumHeight(tall)
-            main.setAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+class ConfirmBox(QDialog):
+    """묻거나 알리는 창. ``action`` 을 주지 않으면 취소 단추만, ``cancel`` 을 주지 않으면 실행
+    단추만 있다. 실행 단추로 닫으면 Accepted, 그 밖에는 Rejected 다."""
 
+    def __init__(self, parent: QWidget | None, title: str, text: str, detail: str = "", *,
+                 action: str = "", cancel: str = "", danger: bool = False) -> None:
+        super().__init__(parent)
+        self.setModal(True)                 # show() 로 띄우는 다운로드 창도 답을 기다린다
+        # 화면에는 그리지 않지만 화면 낭독기와 작업 표시줄이 읽는다.
+        self.setWindowTitle(title)
+        text, _, rest = text.partition("\n")
+        self._text, self._detail = text, ""
 
-def frame_box(box: QMessageBox) -> None:
-    """확인창에 앱의 상단바(닫기만)를 입힌다. 묻는 말이 곧 제목이라 제목은 그리지
-    않는다. 확인창은 글을 바꿀 때마다 레이아웃을 새로 만든다. 상단바 자리는
-    레이아웃의 여백이 아니라 창의 안쪽 여백으로 비워 둔다."""
-    if window_frame.bar_of(box) is not None:
-        return
-    bar = window_frame.install(box, window_frame.BARE)
-    lay = box.layout()
-    if lay is not None:
-        m = lay.contentsMargins()
-        lay.setContentsMargins(m.left(), max(0, m.top() - bar.height()),
-                               m.right(), m.bottom())
-    box.setContentsMargins(0, bar.height(), 0, 0)
+        root = QVBoxLayout(self)
+        root.setSpacing(0)
+        root.setSizeConstraint(QLayout.SetFixedSize)
+        self.head = self._label("ConfirmText", "font-size: 14px; font-weight: 600; color: #1F1F1F;")
+        self.head.setText(break_lines(text, self.head.font()))
+        self.head.setMinimumWidth(_MIN_WIDTH - 2 * _SIDE - _CLOSE_ROOM)
+        first = QHBoxLayout()
+        first.setSpacing(0)
+        first.addWidget(self.head)
+        first.addSpacing(_CLOSE_ROOM)
+        root.addLayout(first)
+        self.note = self._label("ConfirmDetail", "font-size: 13px; color: #4B5563;")
+        self.note.setContentsMargins(0, 10, 0, 0)
+        root.addWidget(self.note)
+        self.set_detail("\n".join(t for t in (rest.strip("\n"), detail) if t))
+        root.addSpacing(20 if self._detail else 28)
+
+        self.action_button = self._button(action, self.accept) if action else None
+        self.cancel_button = self._button(cancel, self.reject) if cancel else None
+        if self.action_button is not None and danger:
+            self.action_button.setProperty("danger", True)
+            refresh_style(self.action_button)
+        if self.cancel_button is not None:
+            self.cancel_button.setProperty("secondary", True)
+            refresh_style(self.cancel_button)
+        row = QHBoxLayout()
+        row.setSpacing(8)
+        row.addStretch(1)
+        for button in button_order(*filter(None, (self.action_button, self.cancel_button))):
+            row.addWidget(button)
+        root.addLayout(row)
+        # 실수로 누른 Enter 가 실행으로 이어지지 않게 한다(Esc 는 늘 취소다). 초점은 Qt 가 기본
+        # 단추에 준다. 여기서 주면 글쇠로 옮겨 온 것으로 알아 파란 테두리가 잠깐 보인다.
+        safe = self.cancel_button or self.action_button
+        safe.setDefault(True)
+
+        # 첫 줄의 가운데를 닫기 단추의 가운데에 맞춘다(다른 창의 이름과 같은 높이).
+        bar = window_frame.install(self, window_frame.BARE)
+        top = (bar.height() - QFontMetrics(self.head.font()).height()) // 2
+        root.setContentsMargins(_SIDE, top, _SIDE, 16)
+
+    def _label(self, name: str, css: str) -> QLabel:
+        label = QLabel(self)
+        label.setObjectName(name)
+        # 메모 제목, 폴더 이름, 닉네임이 문구에 들어간다. 글자 그대로 보인다.
+        label.setTextFormat(Qt.PlainText)
+        label.setStyleSheet(css)
+        label.ensurePolished()              # 글꼴은 이때 정해진다. 그 전에 재면 폭이 다르다
+        return label
+
+    def _button(self, text: str, done) -> QPushButton:
+        button = QPushButton(text, self)
+        button.setCursor(Qt.PointingHandCursor)
+        button.setMinimumWidth(96)
+        button.clicked.connect(done)
+        return button
+
+    def set_detail(self, text: str) -> None:
+        """덧붙인 글을 바꾼다. 창의 크기도 글에 맞는다."""
+        self._detail = text
+        self.note.setText(break_lines(text, self.note.font()))
+        self.note.setVisible(bool(text))
+        self.setAccessibleDescription(self.plain_text())
+
+    def plain_text(self) -> str:
+        """줄을 나누기 전의 글."""
+        return "\n".join(t for t in (self._text, self._detail) if t)
+
+    def showEvent(self, event) -> None:  # noqa: N802
+        super().showEvent(event)
+        # 화면 낭독기가 창이 뜬 것을 바로 알리게 한다.
+        QAccessible.updateAccessibility(QAccessibleEvent(self, QAccessible.Event.Alert))
+
+    def keyPressEvent(self, event) -> None:  # noqa: N802
+        if event.matches(QKeySequence.Copy):
+            QGuiApplication.clipboard().setText(self.plain_text())
+            return
+        super().keyPressEvent(event)
 
 
 def build_ask(parent: QWidget | None, title: str, text: str, *,
               action: str, detail: str = "", cancel: str = "",
               danger: bool = False
-              ) -> tuple[QMessageBox, QPushButton, QPushButton]:
+              ) -> tuple[ConfirmBox, QPushButton, QPushButton]:
     """확인창을 만들어 (창, 실행 단추, 취소 단추)를 돌려준다."""
-    box = QMessageBox(parent)
-    box.setIcon(QMessageBox.Warning if danger else QMessageBox.Question)
-    box.setWindowTitle(title)
-    # 메모 제목, 폴더 이름, 닉네임이 문구에 들어간다. 글자 그대로 보인다.
-    box.setTextFormat(Qt.PlainText)
-    box.setText(text)
-    if detail:
-        box.setInformativeText(detail)
-    act = box.addButton(action, QMessageBox.DestructiveRole if danger
-                        else QMessageBox.AcceptRole)
-    can = box.addButton(cancel or i18n.t("common.btn_cancel"),
-                        QMessageBox.RejectRole)
-    if danger:
-        act.setProperty("danger", True)
-    can.setProperty("secondary", True)
-    # 단추는 만들어질 때 이미 모양이 정해진다. 속성을 붙인 뒤 다시 입힌다.
-    refresh_style(act)
-    refresh_style(can)
-    # 실수로 누른 Enter 나 Esc 가 실행으로 이어지지 않게 한다.
-    box.setDefaultButton(can)
-    box.setEscapeButton(can)
-    arrange(box)
-    frame_box(box)
-    return box, act, can
+    box = ConfirmBox(parent, title, text, detail, action=action, danger=danger,
+                     cancel=cancel or i18n.t("common.btn_cancel"))
+    return box, box.action_button, box.cancel_button
+
+
+def _run(box: ConfirmBox) -> bool:
+    accepted = box.exec() == QDialog.Accepted
+    box.deleteLater()                       # 부모 창에 쌓이지 않게
+    return accepted
 
 
 def ask(parent: QWidget | None, title: str, text: str, *, action: str,
         detail: str = "", cancel: str = "", danger: bool = False) -> bool:
     """실행 단추를 눌렀으면 True."""
-    box, act, _ = build_ask(parent, title, text, action=action, detail=detail,
-                            cancel=cancel, danger=danger)
-    box.exec()
-    return box.clickedButton() is act
+    return _run(build_ask(parent, title, text, action=action, detail=detail,
+                          cancel=cancel, danger=danger)[0])
 
 
-def build_notify(parent: QWidget | None, title: str, text: str, *,
-                 icon: QMessageBox.Icon = QMessageBox.Information,
-                 detail: str = "") -> QMessageBox:
-    box = QMessageBox(parent)
-    box.setIcon(icon)
-    box.setWindowTitle(title)
-    box.setTextFormat(Qt.PlainText)
-    box.setText(text)
-    if detail:
-        box.setInformativeText(detail)
-    ok = box.addButton(i18n.t("main.btn_ok"), QMessageBox.AcceptRole)
-    ok.setMinimumWidth(96)
-    arrange(box)
-    frame_box(box)
-    return box
+def build_notify(parent: QWidget | None, title: str, text: str) -> ConfirmBox:
+    return ConfirmBox(parent, title, text, action=i18n.t("main.btn_ok"))
 
 
-def notify(parent: QWidget | None, title: str, text: str, *,
-           icon: QMessageBox.Icon = QMessageBox.Information,
-           detail: str = "") -> None:
+def notify(parent: QWidget | None, title: str, text: str) -> None:
     """확인 단추 하나만 있는 알림창."""
-    build_notify(parent, title, text, icon=icon, detail=detail).exec()
+    _run(build_notify(parent, title, text))
+
+
+def build_progress(parent: QWidget | None, title: str, text: str, detail: str) -> ConfirmBox:
+    """하는 중인 일을 보이는 창. 취소 단추만 있고, 진행은 ``set_detail`` 로 바꾼다."""
+    return ConfirmBox(parent, title, text, detail, cancel=i18n.t("common.btn_cancel"))

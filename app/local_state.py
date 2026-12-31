@@ -146,12 +146,16 @@ class LocalState:
     # 예약은 휴지통에 있는 동안 남겨 두고 되살리면 다시 쓴다.
     reminders: dict[str, dict] = field(default_factory=dict)
     check_resets: dict[str, dict] = field(default_factory=dict)
+    # 공유 PC 의 답을 받지 못한 위젯 동작(위젯을 누른 직후 끊겼다). 다시 붙으면 보낸다.
+    widget_ops: list[dict] = field(default_factory=list)
     # 공유 PC 가 나누는 알림(모두, 고른 사람)의 사본과 이 PC 의 처리 상태(메모 id →
     # {"rule", "targets", "set_by", "set_at", "fired", "snooze", "lead"}). 공유 PC 와
     # 끊겨 있어도 사본으로 알린다.
     shared_reminders: dict[str, dict] = field(default_factory=dict)
     # '항목별 합계 보기' 를 켠 메모(이 PC 설정).
     tally_notes: list = field(default_factory=list)
+    # '항상 위에 표시' 를 켠 메모(이 PC 설정). 펼친 채로 다른 창 위에 둔다.
+    top_notes: list = field(default_factory=list)
     # 메모마다 고른 자동 줄바꿈(메모 id: 켬/끔). 없으면 설정의 기본값.
     wrap_notes: dict = field(default_factory=dict)
     # 프로그램 창에 붙인 메모(메모 id → {"exe", "title", "corner", "dx", "dy", "label"}).
@@ -216,7 +220,7 @@ class LocalState:
 
     def move_note_extras(self, old_id: str, new_id: str) -> bool:
         """메모마다 이 PC 에서 정한 것(알림, 체크 해제 예약, 투명도, 자동 줄바꿈, 항목별
-        합계, 창에 붙이기)을 다른 id 로 옮긴다. 끊긴 동안 만든 메모가 올라가 새 id 를 받을
+        합계, 항상 위에 표시, 창에 붙이기)을 다른 id 로 옮긴다. 끊긴 동안 만든 메모가 올라가 새 id 를 받을
         때 쓴다. 옮긴 것이 있으면 True."""
         if not old_id or not new_id or old_id == new_id:
             return False
@@ -226,9 +230,11 @@ class LocalState:
             if old_id in table:
                 table[new_id] = table.pop(old_id)
                 moved = True
-        if old_id in self.tally_notes:
-            self.tally_notes = [new_id if n == old_id else n for n in self.tally_notes]
-            moved = True
+        for name in ("tally_notes", "top_notes"):
+            chosen = getattr(self, name)
+            if old_id in chosen:
+                setattr(self, name, [new_id if n == old_id else n for n in chosen])
+                moved = True
         return moved
 
     def touch_user(self, nickname: str, joined: bool = False, *,
@@ -310,6 +316,14 @@ def _opacity_from_raw(raw: Any) -> dict[str, int]:
 
 # 예약 항목에 적는 때(ms)들. 규칙은 reminders.Rule 이 확인한다.
 _SCHEDULE_TIMES = ("set_at", "fired", "snooze", "lead", "wait")
+
+
+def _widget_ops_from_raw(raw: Any) -> list[dict]:
+    return [{"widget": e["widget"], "op": e["op"], "before": e["before"],
+             "user": str(e.get("user") or ""), "cut": True}
+            for e in (raw if isinstance(raw, list) else ())
+            if isinstance(e, dict) and isinstance(e.get("widget"), str)
+            and isinstance(e.get("op"), dict) and isinstance(e.get("before"), dict)]
 
 
 def _schedules_from_raw(raw: Any, known: set) -> dict[str, dict]:
@@ -424,11 +438,15 @@ class LocalStateStore:
                                 _layouts_from_raw(raw.get("screen_layouts")).items()},
                 reminders=_schedules_from_raw(raw.get("reminders"), known),
                 check_resets=_schedules_from_raw(raw.get("check_resets"), known),
+                widget_ops=_widget_ops_from_raw(raw.get("widget_ops")),
                 shared_reminders=_shared_from_raw(raw.get("shared_reminders"), known),
                 # 이 PC 가 모르는 메모(지워진 지 오래된 것)의 것은 버린다. 많으면 나중 것을 둔다.
                 tally_notes=[n for n in raw.get("tally_notes")
                              if isinstance(n, str) and n in known][-500:]
                 if isinstance(raw.get("tally_notes"), list) else [],
+                top_notes=[n for n in raw.get("top_notes")
+                           if isinstance(n, str) and n in known][-500:]
+                if isinstance(raw.get("top_notes"), list) else [],
                 wrap_notes={k: v for k, v in (raw.get("wrap_notes") or {}).items()
                             if isinstance(k, str) and isinstance(v, bool) and k in known}
                 if isinstance(raw.get("wrap_notes"), dict) else {},
@@ -476,10 +494,14 @@ class LocalStateStore:
             data["reminders"] = self.state.reminders
         if self.state.check_resets:
             data["check_resets"] = self.state.check_resets
+        if self.state.widget_ops:
+            data["widget_ops"] = self.state.widget_ops
         if self.state.shared_reminders:
             data["shared_reminders"] = self.state.shared_reminders
         if self.state.tally_notes:
             data["tally_notes"] = list(self.state.tally_notes)
+        if self.state.top_notes:
+            data["top_notes"] = list(self.state.top_notes)
         if self.state.wrap_notes:
             data["wrap_notes"] = dict(self.state.wrap_notes)
         if self.state.attachments:

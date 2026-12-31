@@ -62,6 +62,13 @@ def guest_proof(key: bytes, host_nonce: str, guest_nonce: str, nickname: str) ->
     return _proof(key, b"guest", host_nonce, guest_nonce, nickname)
 
 
+def guest_proof_at(key: bytes, host_nonce: str, guest_nonce: str, nickname: str,
+                   place: str) -> str:
+    """찾아낸 주소에 붙어 볼 때의 증명. 내가 붙은 주소(``place``)까지 넣는다. 공유 PC 는 자기가
+    받은 주소로 견주므로, 사이에 끼어 증명을 진짜 공유 PC 에 넘겨주는 상대에게는 통하지 않는다."""
+    return _proof(key, b"guest-at", host_nonce, guest_nonce, nickname, place)
+
+
 def host_proof(key: bytes, host_nonce: str, guest_nonce: str) -> str:
     """공유 PC 가 첫 상태(welcome)에 실어 보내는 증명."""
     return _proof(key, b"host", host_nonce, guest_nonce)
@@ -97,7 +104,9 @@ class ShareAuth:
         salt = _unhex(salt_hex, SALT_BYTES)
         count = _count(iterations)
         password = clean_password(password)
-        if salt is None or count is None or not password:
+        # 이 앱은 늘 ITERATIONS 번으로 만든다. 더 적게 시키는 상대는 엿들은 증명으로
+        # 비밀번호를 알아내기 쉽게 하려는 것이다.
+        if salt is None or count is None or count < ITERATIONS or not password:
             return None
         return cls(salt=salt, key=derive_key(password, salt, count), iterations=count)
 

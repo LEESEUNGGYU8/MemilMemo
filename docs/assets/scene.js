@@ -6,8 +6,9 @@
 
    차례: PC 두 대가 같은 메모를 함께 쓰는 모습(고친 글과 새 메모가 내부망으로 건너간다),
    그 뒤로 한 PC 의 바탕화면에서 할 일 체크, 쪽지로 접기, 가장자리에 붙이기, 아이콘으로
-   접기, 끌어서 고르기, 폴더에 넣기, 다시 펴기. 끝으로 새 메모를 Excel 창에 붙이고, 끌어서
-   고른 셀 범위를 그 메모에 표로 붙여넣는다.
+   접기, 끌어서 고르기, 폴더에 넣기, 다시 펴기. 이어서 AI 에이전트의 대화 창에 부탁한 대로
+   메모와 알림이 생기고 체크된다. 끝으로 새 메모를 Excel 창에 붙이고, 끌어서 고른 셀 범위를
+   그 메모에 표로 붙여넣는다.
 
    크기와 색, 접는 차례와 시간은 앱이 그리는 값이다(app/ui/note_fold.py, app/config.py):
    머리 줄 32, 쪽지 184x40, 탭 46x40, 아이콘 칸 76x100(그림 48). 접을 때는 아래 절반을
@@ -94,6 +95,9 @@
   <symbol id="mi-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
   <symbol id="mi-grip" viewBox="0 0 22 22"><path d="M17 13l-4 4M17 8.5 8.5 17M17 4 4 17" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" fill="none"/></symbol>
   <symbol id="mi-window" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2" stroke="currentColor" stroke-width="2" fill="none"/><path d="M3.5 9.5h17" stroke="currentColor" stroke-width="2"/></symbol>
+  <symbol id="mi-lock" viewBox="0 0 24 24"><path d="M8 11V8a4 4 0 0 1 8 0v3" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><rect x="5.5" y="11" width="13" height="9" rx="2.2" stroke="currentColor" stroke-width="2" fill="none"/><circle cx="12" cy="15" r="1.2" fill="currentColor"/></symbol>
+  <symbol id="mi-bell" viewBox="0 0 24 24"><path d="M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2h-15z" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></symbol>
+  <symbol id="mi-send" viewBox="0 0 24 24"><path d="M12 19V5.5M6.5 11 12 5.5l5.5 5.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
   <symbol id="mi-min" viewBox="0 0 12 12"><path d="M2 6h8" stroke="currentColor" stroke-width="1" fill="none"/></symbol>
   <symbol id="mi-max" viewBox="0 0 12 12"><rect x="2.5" y="2.5" width="7" height="7" stroke="currentColor" stroke-width="1" fill="none"/></symbol>
   <symbol id="mi-check" viewBox="0 0 12 12"><path d="M2.4 6.3l2.4 2.4 4.8-5.2" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" fill="none"/></symbol>
@@ -275,6 +279,53 @@ ${drop}<path d="${path}" fill="${color}"/>
       t.appendChild(tr);
     });
     return t;
+  }
+  // AI 에이전트의 대화 창. 특정 제품의 모양이나 로고는 그리지 않는다.
+  // d: {app, input, x, y, w, h}
+  function chatEl(d) {
+    const win = css(el("div", "pwin chat"), { left: px(d.x), top: px(d.y), width: px(d.w), height: px(d.h) });
+    const bar = el("div", "chat-title"), log = el("div", "chat-log"), field = el("div", "chat-field");
+    bar.appendChild(el("b", "", d.app));
+    for (const name of ["min", "max", "close"]) bar.insertAdjacentHTML("beforeend", use(name));
+    const hint = el("span", "chat-hint", d.input), send = el("i", "chat-send");
+    send.innerHTML = use("send");
+    field.append(hint, send);
+    win.append(bar, log, field);
+    const say = (cls, text) => {
+      const n = el("p", cls, text);
+      log.appendChild(n);
+      log.scrollTop = log.scrollHeight;       // 넘치면 앞의 말이 위로 올라간다
+      anim(n, [{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], { duration: 180, easing: "ease-out" });
+      return n;
+    };
+    return {
+      win, field, send, close: bar.lastChild,
+      // 입력란에 글을 치고, 보내면 대화로 올라간다.
+      async type(text, ms, go) {
+        const letters = document.createTextNode(""), line = el("span", "chat-typed");
+        line.append(letters, el("i", "mm-caret"));
+        hint.replaceWith(line);
+        const chars = Array.from(text), step = Math.max(1, Math.round(chars.length / (ms / 34)));
+        for (let i = 0; i < chars.length; i += step) {
+          letters.data += chars.slice(i, i + step).join("");
+          await go(sleep(ms * step / chars.length));
+        }
+        return () => { line.replaceWith(hint); say("mine", text); };
+      },
+      wait() {
+        const n = say("wait");
+        n.append(el("i"), el("i"), el("i"));
+        return n;
+      },
+      answer: (text) => say("", text),
+    };
+  }
+  // 나만 보는 메모의 자물쇠와, 알림의 종과 때를 머리 줄 왼쪽에 단다(앱의 표시).
+  function setReminder(memo, when) {
+    const lock = memo.querySelector(".mm-lock");
+    lock.innerHTML = use("lock") + use("bell");
+    lock.append(when);
+    lock.classList.add("win");
   }
   // 붙은 창의 이름을 머리 줄 왼쪽에 단다(앱의 창 표시).
   function setAttached(memo, name) {
@@ -534,6 +585,7 @@ ${drop}<path d="${path}" fill="${color}"/>
         split: [150, 10], rest: [112, 150], prest: [112, 60], pblank: [116, 150],
         todo: [170, 16], todoW: 220, todoLines: 3, lunch: [154, 240], lunchW: 240,
         tabY: 40, mq: [166, 316, 20, 120], blank: [262, 348],
+        chat: { x: 6, y: 212, w: 292, h: 222 }, plan: [110, 8, 284],
         xl: { x: 5, y: 172, cols: [18, 78, 44, 66], lines: 6 }, menu2: [226, 62], note: [214, 54, 182], xlEnd: [5, 118] };
     }
     return { narrow: false, W: 660, H: 440, gx: 4, gy: 12, pcW: 326, pcH: 400, strip: 40,
@@ -541,6 +593,7 @@ ${drop}<path d="${path}" fill="${color}"/>
       menuAt: [116, 228], blankMe: [42, 356],
       todo: [228, 34], todoW: 228, todoLines: 4, lunch: [404, 250], lunchW: 240,
       tabY: 58, mq: [180, 320, 24, 124], blank: [300, 396],
+      chat: { x: 78, y: 34, w: 276, h: 332 }, plan: [366, 34, 284],
       xl: { x: 168, y: 40, cols: [22, 80, 44, 62, 46], lines: 7 }, menu2: [470, 236], note: [430, 222, 226], xlEnd: [116, 142] };
   }
 
@@ -822,9 +875,66 @@ ${drop}<path d="${path}" fill="${color}"/>
     await go(cur.click());
     await go(fade(s.todo, false));
 
-    // 8. 프로그램 창에 붙이기: 새 메모를 만들어 Excel 창의 옆면에 대면 창에 파란 테두리가
-    //    생기고, 놓으면 붙는다.
+    // 8. AI 에이전트: 대화 창에서 부탁하면 메모가 생기고 알림이 걸린다. 끝낸 일을 말하면
+    //    그 항목이 체크된다.
     ctx.step(8);
+    {
+      const a = tx.agent, chat = chatEl(Object.assign({}, a, L.chat));
+      layer.appendChild(chat.win);
+      await go(anim(chat.win, [{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "none" }],
+        { duration: 180, easing: "ease-out" }));
+      const ask = async (text, ms) => {
+        const f = at(chat.field, layer, 0.46, 0.84);
+        await go(cur.to(f.x, f.y, 420));
+        await go(cur.click());
+        const send = await chat.type(text, ms, go);
+        await go(sleep(180));
+        const b = at(chat.send, layer);
+        await go(cur.to(b.x, b.y, 320));
+        await go(cur.click());
+        send();
+        await go(sleep(160));
+        const dots = chat.wait();
+        await go(sleep(620));
+        return dots;
+      };
+      let dots = await ask(a.ask, 1100);
+      const plan = memoEl({ title: a.title, color: YELLOW, x: L.plan[0], y: L.plan[1], w: L.plan[2],
+        lines: a.items.map((t) => ({ k: "check", t })) });
+      plan.classList.add("plan");
+      setReminder(plan, a.when);
+      layer.appendChild(plan);
+      await go(fade(plan, true));
+      dots.remove();
+      chat.answer(a.answer);
+      await go(sleep(1500));
+      dots = await ask(a.ask2, 520);
+      const row = plan.querySelectorAll(".mm-line")[a.done];
+      row.classList.add("done");
+      await go(arrive(row));
+      dots.remove();
+      chat.answer(a.answer2);
+      await go(sleep(1100));
+
+      // 대화 창은 닫고, 메모는 아이콘으로 접어 바탕화면의 빈 칸에 둔다.
+      const x = at(chat.close, layer);
+      await go(cur.to(x.x, x.y, 460));
+      await go(cur.click());
+      await go(anim(chat.win, [{ opacity: 1 }, { opacity: 0 }], { duration: 150, fill: "forwards" }));
+      chat.win.remove();
+      const fold = plan.querySelector('[data-act="fold"]'), q = at(fold, layer);
+      await go(cur.to(q.x, q.y, 460));
+      fold.classList.add("hot");
+      await go(cur.click());
+      const planIcon = iconEl({ kind: "note", color: YELLOW, title: a.title });
+      await go(foldTo(plan, planIcon));
+      await go(slide(planIcon, cell.x, cell.y, T.SLIDE));
+      await go(sleep(320));
+    }
+
+    // 9. 프로그램 창에 붙이기: 새 메모를 만들어 Excel 창의 옆면에 대면 창에 파란 테두리가
+    //    생기고, 놓으면 붙는다.
+    ctx.step(9);
     const X = L.xl, book = sheetEl(Object.assign({}, tx.app, X)), win = book.win, near = book.near;
     layer.appendChild(win);
     await go(anim(win, [{ opacity: 0, transform: "scale(0.96)" }, { opacity: 1, transform: "none" }],
@@ -851,8 +961,8 @@ ${drop}<path d="${path}" fill="${color}"/>
     await go(slide(memo, snapX, snapY, 120));
     await go(sleep(620));
 
-    // 9. 셀 범위 붙여넣기: 창의 셀을 끌어 고르고 복사해, 붙은 메모에 표로 붙여넣는다.
-    ctx.step(9);
+    // 10. 셀 범위 붙여넣기: 창의 셀을 끌어 고르고 복사해, 붙은 메모에 표로 붙여넣는다.
+    ctx.step(10);
     const key = async (text) => {
       const k = css(el("div", "sc-key", text), { left: px(cur.x + 16), top: px(cur.y + 20) });
       layer.appendChild(k);

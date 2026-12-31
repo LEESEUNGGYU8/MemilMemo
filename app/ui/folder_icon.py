@@ -19,14 +19,17 @@ from PySide6.QtWidgets import QApplication, QLineEdit, QMenu, QWidget
 
 from .. import config, desktop_icons, i18n
 from . import note_fold as nf
-from . import dwm, edit_menu
+from . import dwm, edit_menu, mac_window
 from .theme import COLOR_FOCUS, LIGHT_MENU_QSS
 
 # 폴더 이름의 길이 상한(이름을 그 자리에서 고칠 때).
 NAME_MAX_LENGTH = 40
 
 
-def _pin_to_bottom(hwnd: int) -> None:
+def _pin_to_bottom(widget: QWidget) -> None:
+    mac_window.place(widget, "desktop")
+    mac_window.fix_size(widget)
+    hwnd = int(widget.winId())
     if platform.system() != "Windows" or hwnd == 0:
         return
     try:
@@ -89,6 +92,7 @@ class FolderIconWidget(QWidget):
     def __init__(self, folder_id: str, name: str, color: str, *,
                  settings=None, parent: QWidget | None = None):
         super().__init__(parent, Qt.FramelessWindowHint | Qt.Tool)
+        self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         self.setWindowTitle(i18n.t("app.name"))
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_DeleteOnClose)
@@ -312,7 +316,7 @@ class FolderIconWidget(QWidget):
             self.renamed.emit(self.folder_id, name)
         self.update()
         if self.isVisible():
-            _pin_to_bottom(int(self.winId()))
+            _pin_to_bottom(self)
 
     # ── 마우스 ──────────────────────────────────────────────────────────
 
@@ -442,9 +446,8 @@ class FolderIconWidget(QWidget):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        hwnd = int(self.winId())
-        dwm.set_bare(hwnd)
-        _pin_to_bottom(hwnd)
+        dwm.set_bare(int(self.winId()))
+        _pin_to_bottom(self)
 
     def paintEvent(self, event) -> None:
         painter = QPainter(self)

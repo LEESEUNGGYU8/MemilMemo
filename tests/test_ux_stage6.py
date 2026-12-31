@@ -5,6 +5,7 @@ from __future__ import annotations
 import base64
 import os
 import sqlite3
+import sys
 import time
 
 import pytest
@@ -18,7 +19,7 @@ from PySide6.QtGui import (  # noqa: E402
     QColor, QContextMenuEvent, QDragEnterEvent, QDropEvent, QImage, QPainter, QTextCursor,
 )
 from PySide6.QtWidgets import (  # noqa: E402
-    QApplication, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTextBrowser,
+    QApplication, QLabel, QLineEdit, QPlainTextEdit, QPushButton, QTextBrowser,
     QWidget,
 )
 
@@ -365,6 +366,9 @@ def _menu_texts(menu) -> list[str]:
     return [a.text() for a in menu.actions() if not a.isSeparator()]
 
 
+FIND = "검색 (⌘F)" if sys.platform == "darwin" else "검색 (Ctrl+F)"
+
+
 def _captured_menu(monkeypatch) -> list:
     """메뉴를 띄우지 않고 붙잡는다(띄우면 시험이 멈춘다)."""
     seen: list = []
@@ -380,13 +384,13 @@ def test_note_menu_while_resting(qapp, monkeypatch):
     # 서식은 보기 상태에서도 뜰 수 있다. 입히는 것은 편집 중일 때만 나온다.
     # 끝에는 접기 두 가지(쪽지, 아이콘).
     assert seen[-1] == [("편집", True), ("전체 복사", True),
-                        ("검색 (Ctrl+F)", True), ("서식 복사", True),
+                        (FIND, True), ("서식 복사", True),
                         ("쪽지로 접기", True), ("아이콘으로 접기", True)]
 
     w.set_lock_holder(OTHER)
     w._show_text_menu(w._text.viewport().rect().center(), w.mapToGlobal(w.rect().center()))
     assert seen[-1] == [("편집", False), ("전체 복사", True),
-                        ("검색 (Ctrl+F)", True), ("서식 복사", True),
+                        (FIND, True), ("서식 복사", True),
                         ("쪽지로 접기", True), ("아이콘으로 접기", True)]
     w._teardown = True
     w.close()
@@ -400,7 +404,7 @@ def test_note_menu_while_editing_is_in_the_app_language(qapp, monkeypatch):
     w._show_text_menu(w._text.viewport().rect().center(), w.mapToGlobal(w.rect().center()))
     texts = [t for t, _on in seen[-1]]
     assert texts == ["실행 취소", "다시 실행", "잘라내기", "복사", "붙여넣기", "모두 선택",
-                     "검색 (Ctrl+F)", "서식 복사", "서식 붙여넣기", "쪽지로 접기", "아이콘으로 접기"]
+                     FIND, "서식 복사", "서식 붙여넣기", "쪽지로 접기", "아이콘으로 접기"]
     assert dict(seen[-1])["잘라내기"] and dict(seen[-1])["복사"]
     assert not dict(seen[-1])["실행 취소"]           # 아직 고친 것이 없다
     w._teardown = True
@@ -892,7 +896,6 @@ def test_settings_and_banner_lead_to_the_copies(qapp, make_window, monkeypatch, 
     assert shown[0].windowTitle() == i18n.t("restore.window_title")
     assert shown[0].sources() == [] and not shown[0]._pick.isEnabled()
     assert not shown[0]._takeover_btn.isEnabled()
-    assert QMessageBox is not None
 
 
 def test_choosing_in_a_submenu_closes_every_menu(qapp):

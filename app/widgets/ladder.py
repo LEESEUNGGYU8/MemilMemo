@@ -145,6 +145,14 @@ class Ladder(WidgetKind):
         return {"participants": people, "results": results, "started": started,
                 "seed": seed if started else 0, "rows": rows, "rungs": rungs}
 
+    def after_cut(self, before: dict, data: dict, op: dict, user: str, now_ms: int) -> str:
+        # 사다리의 모양은 공유 PC 가 정하므로 시작했는지만 견준다.
+        if op.get("op") in ("start", "reset") and data != before:
+            wanted = op["op"] == "start"
+            if bool(data.get("started")) == wanted != bool(before.get("started")):
+                return "done"
+        return super().after_cut(before, data, op, user, now_ms)
+
     def prepare_op(self, op: dict) -> dict:
         op = super().prepare_op(op)
         if op.get("op") == "start":

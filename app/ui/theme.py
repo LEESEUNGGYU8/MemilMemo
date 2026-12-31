@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QRectF, Qt
@@ -8,9 +9,12 @@ from PySide6.QtWidgets import (
     QAbstractButton,
     QApplication,
     QComboBox,
+    QMenu,
     QScrollBar,
     QStyle,
+    QStyledItemDelegate,
     QStyleOptionSlider,
+    QWidget,
 )
 
 from .. import config, i18n
@@ -217,6 +221,23 @@ _HAN_FONTS = {
     "zh-Hans": (config.FONT_PATH_SC, "Noto Sans SC", "Microsoft YaHei UI"),
     "zh-Hant": (config.FONT_PATH_TC, "Noto Sans TC", "Microsoft JhengHei UI"),
 }
+# Windows 의 글꼴 이름을 Mac 에서 대신할 글꼴. 메모 본문에도 이 이름들이 적혀 있으므로(여러
+# PC 가 함께 본다) 이름을 바꿔 적지 않고 Qt 에 짝을 알려 준다.
+_MAC_FONTS = {
+    "Malgun Gothic": "Apple SD Gothic Neo", "Meiryo": "Hiragino Sans",
+    "Segoe UI": "Helvetica Neue", "Microsoft YaHei UI": "PingFang SC",
+    "Microsoft JhengHei UI": "PingFang TC",
+}
+
+
+def local_names(names) -> list[str]:
+    """이 운영체제에 있는 이름들로. Mac 에서 없는 이름을 찾게 하면 Qt 가 모든 글꼴의 다른
+    이름까지 뒤지느라 처음 한 번이 느리다."""
+    if sys.platform == "darwin":
+        names = [_MAC_FONTS.get(name, name) for name in names]
+    return list(dict.fromkeys(names))
+
+
 # 지금 화면 언어의 (앱 글꼴 이름, 시스템 글꼴 이름). 중국어가 아니면 비어 있다.
 _han_families: tuple[str, ...] = ()
 
@@ -232,6 +253,9 @@ def load_application_fonts(language: str) -> str:
     구두점은 한국식 자리라 중국어 화면에서는 앞에 두지 않는다.
     언어는 다시 켜야 바뀌므로 켤 때 한 번 정하면 된다."""
     global _han_families
+    if sys.platform == "darwin":
+        for name, stand_in in _MAC_FONTS.items():
+            QFont.insertSubstitution(name, stand_in)
     han = _HAN_FONTS.get(language)
     if han is not None:
         path, family, system = han
@@ -250,12 +274,13 @@ def fallback_families(primary: str = "") -> list[str]:
     건너뛴다)."""
     names = [primary or "Segoe UI", *_han_families, "Pretendard Variable",
              "Pretendard JP Variable", "Malgun Gothic", "Meiryo", "Segoe UI"]
-    return list(dict.fromkeys(names))
+    return local_names(names)
 
 
 def font_stack(primary: str) -> str:
     """QSS 의 font-family 값. 두 Pretendard 를 모두 넣어 한일 혼용도 그린다."""
-    return ", ".join(f'"{name}"' for name in fallback_families(primary)) + ", sans-serif"
+    names = ", ".join(f'"{name}"' for name in fallback_families(primary))
+    return names if sys.platform == "darwin" else names + ", sans-serif"
 
 
 def content_font_stack() -> str:
@@ -644,8 +669,48 @@ QFormLayout > QLabel {{
 """
 
 
+# Mac 에서만 더하는 모양. 펼침 목록을 상자 위에 겹치지 않고 Windows 처럼 바로 아래에 열고,
+# 목록과 미끄럼 막대를 메뉴(LIGHT_MENU_QSS)와 같은 모양으로 그린다. 단추의 차례와 간격도
+# Windows 와 같게 한다. 직접 늘어놓은 단추가 그 차례이므로 창마다 달라지지 않는다.
+_MAC_QSS = """
+QDialogButtonBox { button-layout: 1; }
+QComboBox { combobox-popup: 0; }
+QComboBox QAbstractItemView {
+    background: transparent; border: none; outline: 0; color: #1F1F1F;
+}
+QComboBox QAbstractItemView::item {
+    min-height: 26px; padding: 0 8px; border-radius: 6px; color: #1F1F1F;
+}
+QComboBox QAbstractItemView::item:selected, QComboBox QAbstractItemView::item:hover {
+    background: #F0F0F0; color: #1F1F1F;
+}
+QSlider::groove:horizontal { height: 4px; border-radius: 2px; background: #D5D5D5; }
+QSlider::sub-page:horizontal { height: 4px; border-radius: 2px; background: #1F1F1F; }
+QSlider::handle:horizontal {
+    width: 14px; height: 14px; margin: -5px 0; border-radius: 7px; background: #1F1F1F;
+}
+"""
+
+
+# 펼침 목록의 바깥 창. 바탕을 비운 창에는 QSS 의 바탕이 그려지지 않아 여백만 QSS 로 주고
+# 판은 직접 그린다.
+_MAC_POPUP_QSS = "QComboBoxPrivateContainer { padding: 5px; }"
+
+
+class _MacPopupPanel(QObject):
+    def eventFilter(self, popup, event) -> bool:  # noqa: N802
+        if event.type() == QEvent.Paint:
+            painter = QPainter(popup)
+            painter.setRenderHint(QPainter.Antialiasing)
+            painter.setPen(QColor("#EAEAEA"))
+            painter.setBrush(QColor(COLOR_BG))
+            painter.drawRoundedRect(QRectF(popup.rect()).adjusted(0.5, 0.5, -0.5, -0.5), 8, 8)
+            painter.end()
+        return False
+
+
 def build_stylesheet(font_family: str) -> str:
-    return _QSS_TEMPLATE.format(
+    return (_MAC_QSS if sys.platform == "darwin" else "") + _QSS_TEMPLATE.format(
         font_stack=font_stack(font_family),
         bg=COLOR_BG,
         bg_subtle=COLOR_BG_SUBTLE,
@@ -670,14 +735,29 @@ BAR_GAP_QSS = "QScrollBar:vertical { width: 16px; margin: 6px 3px 6px 5px; }"
 
 
 class ComboPopupBars(QObject):
-    """펼침 목록을 열었을 때의 목록에도 둥근 막대를 달고 줄과 띄운다. 앱 전체에 건다."""
+    """펼침 목록을 열었을 때의 목록에도 둥근 막대를 달고 줄과 띄운다. 앱 전체에 건다.
+
+    Mac 에서는 메뉴와 펼침 목록의 바탕을 비워, 둥근 모서리 밖에 흰 네모가 남지 않게 한다
+    (Windows 는 운영체제가 둥글린다)."""
 
     def eventFilter(self, obj, event) -> bool:  # noqa: N802
-        if event.type() == QEvent.Polish and isinstance(obj, QComboBox):
+        if event.type() != QEvent.Polish:
+            return False
+        mac = sys.platform == "darwin"
+        if isinstance(obj, QComboBox):
             view = obj.view()
             if view is not None and not isinstance(view.verticalScrollBar(), RoundedScrollBar):
                 view.setVerticalScrollBar(RoundedScrollBar())
                 view.setStyleSheet(view.styleSheet() + BAR_GAP_QSS)
+                if mac:
+                    popup = view.parentWidget()
+                    popup.setAttribute(Qt.WA_TranslucentBackground)
+                    popup.setStyleSheet(_MAC_POPUP_QSS)
+                    popup.installEventFilter(_MacPopupPanel(popup))
+                    # 기본 그리기는 줄의 QSS 를 읽지 않는다.
+                    obj.setItemDelegate(QStyledItemDelegate(obj))
+        elif mac and isinstance(obj, QMenu):
+            obj.setAttribute(Qt.WA_TranslucentBackground)
         return False
 
 
@@ -715,7 +795,17 @@ def keyboard_focus(button: QAbstractButton) -> bool:
     return button.hasFocus() and bool(button.property("kbFocus"))
 
 
+def _same_style_everywhere(app: QApplication) -> None:
+    """Mac 의 기본 스타일은 단추의 자리를 실제보다 작게 치고, 접속 창의 이름표를 오른쪽에 붙이고,
+    입력란을 넓히지 않는다. 앱의 모양은 QSS 로 정하므로 배치를 바꾸지 않는 스타일로 그린다.
+    스타일을 바꾸면 색이 처음 값으로 돌아가므로 색보다 먼저 정한다."""
+    if sys.platform == "darwin" and not getattr(app, "_plain_style", False):
+        app._plain_style = True
+        app.setStyle("Fusion")
+
+
 def apply_theme(app: QApplication, font_family: str) -> None:
+    _same_style_everywhere(app)
     # QSS 가 덮지 못한 위젯이 Windows 다크 모드 시스템 색으로 폴백하지 않도록
     # 라이트 팔레트를 강제한다. 예: 팝업 QMenu 가 검정 위 검정으로 표시되는 문제.
     pal = app.palette()
@@ -780,6 +870,12 @@ def smooth_font(font: QFont) -> QFont:
     font.setHintingPreference(QFont.PreferNoHinting)
     font.setStyleStrategy(QFont.PreferAntialias)
     return font
+
+
+def button_order(*buttons: QWidget) -> tuple[QWidget, ...]:
+    """단추 줄에 놓을 차례. 권하는 단추부터 취소까지 Windows 의 차례로 받고, Mac 에서는 뒤집어
+    권하는 단추를 오른쪽 끝에 놓는다(DESIGN.md '단추 줄')."""
+    return buttons[::-1] if sys.platform == "darwin" else buttons
 
 
 def refresh_style(widget) -> None:

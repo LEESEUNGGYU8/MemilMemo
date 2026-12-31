@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 from .. import i18n
 from . import window_frame
 from .icons import svg_icon
-from .theme import refresh_style
+from .theme import button_order, refresh_style
 
 
 class PrintPreviewDialog(QDialog):
@@ -86,8 +86,7 @@ class PrintPreviewDialog(QDialog):
         self._print = QPushButton(i18n.t("print.menu_print"), self)
         self._print.setDefault(True)
         cancel.setMinimumWidth(96)
-        # 권하는 단추(먹색)가 먼저, 취소가 맨 끝(DESIGN.md '단추 줄').
-        for b in (self._print, cancel):
+        for b in button_order(self._print, cancel):
             b.setCursor(Qt.PointingHandCursor)
             row.addWidget(b)
         cancel.clicked.connect(self.reject)

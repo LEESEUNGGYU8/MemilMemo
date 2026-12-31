@@ -102,6 +102,11 @@ def widget_images(doc: QTextDocument) -> list[tuple[str, int, QTextImageFormat]]
     return out
 
 
+def _side(value: float) -> int:
+    """본문에 적힌 크기. 남이 보낸 글이므로 수가 아니거나('nan') 터무니없으면 0."""
+    return int(value) if 0 < value < 100_000 else 0
+
+
 def images_to_objects(doc: QTextDocument, *, join: bool = False) -> int:
     """위젯 그림을 위젯 칸으로 바꾼다. 바꾼 수를 돌려준다. ``join`` 이면 앞의 편집과 한
     번에 되돌린다(붙여 넣은 직후)."""
@@ -115,7 +120,7 @@ def images_to_objects(doc: QTextDocument, *, join: bool = False) -> int:
         cursor.beginEditBlock()
     try:
         for wid, pos, fmt in reversed(found):
-            w, h = int(fmt.width()), int(fmt.height())
+            w, h = _side(fmt.width()), _side(fmt.height())
             if w <= 0 or h <= 0:
                 image = picture_of(doc, fmt.name())
                 if image is not None:

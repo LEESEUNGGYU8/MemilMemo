@@ -43,6 +43,7 @@ from .menu_item import add_centered_menu_action
 from .note_card import NoteCard, note_title_and_lines
 from .pick_list import PREVIEW_QSS
 from .rich_text import html_to_plain
+from .safe_text import show_plain
 from .theme import RoundedScrollBar, refresh_style
 
 _DAY_MS = 24 * 60 * 60 * 1000
@@ -134,7 +135,7 @@ class _Preview(QDialog):
         self._facts["when"].setText(fmt_relative(deleted_at))
         self._facts["left"].setText(
             i18n.t("trash.info_days", days=days_left(deleted_at, keep_days)))
-        self._text.setPlainText(html_to_plain(raw).replace("￼", "").strip())
+        show_plain(self._text, html_to_plain(raw).replace("￼", "").strip())
         self.show()
         self.raise_()
         self.activateWindow()

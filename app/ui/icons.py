@@ -135,6 +135,13 @@ _SVG = {
         '<path d="M3.5 9.5h17M3.5 14.5h17M10 4.5v15" stroke="{color}" stroke-width="2"/></svg>'
     ),
     # 체크 해제 예약: 돌아가는 화살표 안의 체크.
+    "check_delete": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M4 6.8l1.9 1.9L9.4 5M4 16.3l1.9 1.9 3.5-3.7" stroke="{color}" '
+        'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" fill="none"/>'
+        '<path d="M12.5 7H20M13.6 14.2l5.6 5.6M19.2 14.2l-5.6 5.6" stroke="{color}" '
+        'stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>'
+    ),
     "check_reset": (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
         '<path d="M19.5 12a7.5 7.5 0 1 1-2.4-5.5" stroke="{color}" stroke-width="2" '
@@ -275,6 +282,13 @@ _SVG = {
         '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z" '
         'stroke="{color}" stroke-width="2" fill="none" stroke-linejoin="round"/></svg>'
     ),
+    "todo": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="4" y="4" width="16" height="16" rx="4" stroke="{color}" '
+        'stroke-width="1.8" fill="none"/>'
+        '<path d="M8.2 12.3l2.7 2.7 5-5.6" stroke="{color}" stroke-width="1.9" '
+        'fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    ),
     "check": (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
         '<path d="M5 12.5l4.5 4.5L19 7.5" stroke="{color}" stroke-width="2.4" '
@@ -312,6 +326,12 @@ _SVG = {
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
         '<circle cx="12" cy="12" r="8" stroke="{color}" stroke-width="1.8" fill="none"/>'
         '<path d="M12 4a8 8 0 0 1 0 16z" fill="{color}"/></svg>'
+    ),
+    "on_top": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<path d="M5 4.5h14" stroke="{color}" stroke-width="1.8" stroke-linecap="round"/>'
+        '<path d="M12 20V8.5M7.5 12.8 12 8.3l4.5 4.5" stroke="{color}" stroke-width="1.8" '
+        'stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>'
     ),
     "wrap": (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
@@ -474,6 +494,14 @@ _SVG = {
         '<path d="M12 3.5v10M8 9.5l4 4 4-4M8.5 6.5H6.5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h11'
         'a2 2 0 0 0 2-2v-9a2 2 0 0 0-2-2h-2" stroke="{color}" stroke-width="2" fill="none" '
         'stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    ),
+    # 설정의 'AI 에이전트': 명령줄 창.
+    "agent": (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'
+        '<rect x="3" y="4.5" width="18" height="15" rx="2.5" '
+        'stroke="{color}" stroke-width="2" fill="none"/>'
+        '<path d="M7.5 9.5l3 2.5-3 2.5M13 14.5h3.5" stroke="{color}" stroke-width="2" '
+        'fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>'
     ),
     "info": (
         '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">'

@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (  # noqa: E402
 )
 
 from app import i18n  # noqa: E402
-from app.ui import theme  # noqa: E402
+from app.ui import mac_frame, theme  # noqa: E402
 from app.ui import window_frame as wf  # noqa: E402
 
 
@@ -128,3 +128,37 @@ def test_edges_resize_and_the_maximize_button_opens_snap_layouts(qapp):
     assert hit(2, 300) == wf.HTCLIENT                          # 최대화하면 가장자리가 없다
     w.close()
     w.deleteLater()
+
+
+def test_mac_windows_have_round_corners_except_in_full_screen(qapp, monkeypatch):
+    rounds: list[float] = []
+    monkeypatch.setattr(mac_frame, "active", lambda: True)
+    monkeypatch.setattr(mac_frame, "round_corners",
+                        lambda view, radius=mac_frame.RADIUS: rounds.append(radius) or bool(view))
+    w = QMainWindow()
+    wf.install(w, wf.WINDOW)
+    assert w.testAttribute(Qt.WA_TranslucentBackground)       # 모서리 밖이 비치려면
+    w.show()
+    qapp.processEvents()
+    assert rounds and set(rounds) == {mac_frame.RADIUS}
+    w.showFullScreen()
+    qapp.processEvents()
+    assert rounds[-1] == 0
+    w.showNormal()
+    qapp.processEvents()
+    assert rounds[-1] == mac_frame.RADIUS
+    # 닫았다가 다시 열어도 둥글다.
+    w.close()
+    rounds.clear()
+    w.show()
+    qapp.processEvents()
+    assert rounds and rounds[-1] == mac_frame.RADIUS
+    w.close()
+    w.deleteLater()
+
+
+def test_other_systems_keep_their_opaque_windows(qapp):
+    d = _dialog()
+    wf.install(d, wf.DIALOG)
+    assert not d.testAttribute(Qt.WA_TranslucentBackground)
+    d.deleteLater()

@@ -176,7 +176,7 @@ def test_switching_to_a_link_stops_the_work(world, monkeypatch):
     note, wid = world.add(world.win, path)
     assert note._text.attach_button() is None           # 재생기를 덮는 단추는 없다
     seen = choose_mode(note, wid, "link", monkeypatch)
-    assert seen == [("동영상 재생", True), ("링크", False)]
+    assert seen == [("동영상 재생", True), ("링크", False), ("파일", False)]
     assert "행사.avi" in note._text.toPlainText()
     assert not world.win._media.busy()
     note._sync_widget_views()
@@ -206,7 +206,8 @@ def test_the_mode_changes_after_the_edit_has_ended(world, monkeypatch):
     # 링크로 바꾼 뒤에는 단추가 없다. 우클릭 메뉴로 다시 재생기로(편집은 끝나 있다).
     note._commit_and_release()
     assert not note.is_editing() and note._text.attach_button() is None
-    assert link_modes(note, "행사.avi", "player", monkeypatch) == [("동영상 재생", False), ("링크", True)]
+    assert link_modes(note, "행사.avi", "player", monkeypatch) == [
+        ("동영상 재생", False), ("링크", True), ("파일", False)]
     assert world.wait(lambda: len(widgets.ids_in_html(stored())) == 1)
     assert "행사.avi</span></a>" not in stored() and "뒷글" in stored() and "다음 줄" in stored()
 
@@ -215,7 +216,8 @@ def test_a_pdf_offers_its_own_modes(world, monkeypatch):
     path = samples.pdf(world.tmp / "발표.pdf", 2)
     note, wid = world.add(world.win, path, file_insert.M_SLIDES)
     assert world.wait(lambda: world.data(world.win, wid).get("state") == "ready")
-    assert choose_mode(note, wid, "link", monkeypatch) == [("링크", False), ("슬라이드", True)]
+    assert choose_mode(note, wid, "link", monkeypatch) == [
+        ("링크", False), ("슬라이드", True), ("파일", False)]
     note._text.document().undo()                        # 한 번에 슬라이드로 돌아온다
     note._sync_widget_views()
     assert wid in note._widget_views and "발표.pdf" not in note._text.toPlainText()
@@ -231,14 +233,16 @@ def test_the_first_link_has_the_button_on_its_line(world, monkeypatch):
     run = text.link_at(text.toPlainText().index("발표.pdf") + 1)
     row = text.cursorRect(text._cursor_at(run[1]))
     button = text.attach_button().geometry()
-    assert abs(button.center().y() - row.center().y()) <= 1 and button.left() > row.right()
+    assert button.top() < row.bottom() and button.bottom() > row.top()      # 같은 줄
+    assert button.left() == row.right() + 8
     text._switch_attachment("slides")
     wid = next(iter(note._widget_data))
     assert text.attach_button() is None
     assert world.wait(lambda: world.data(world.win, wid).get("state") == "ready")
     choose_mode(note, wid, "link", monkeypatch)
     assert "발표.pdf" in text.toPlainText() and text.attach_button() is None
-    assert link_modes(note, "발표.pdf", "slides", monkeypatch) == [("링크", True), ("슬라이드", False)]
+    assert link_modes(note, "발표.pdf", "slides", monkeypatch) == [
+        ("링크", True), ("슬라이드", False), ("파일", False)]
     assert "발표.pdf" not in text.toPlainText()
 
 
@@ -316,6 +320,7 @@ def test_a_refused_size_goes_back(world):
     path = samples.video(world.tmp / "행사.avi")
     note, wid = world.add(world.win, path)
     note.resize(640, 520)
+    assert world.wait(lambda: wid in note._widget_views)
     world.wait(lambda: False, 0.1)
     block = note._widget_views[wid]
     before = block.width()
@@ -417,6 +422,7 @@ def test_the_video_window_keeps_playing_where_it_was(world):
     path = samples.video(world.tmp / "행사.avi", frames=200)
     note, wid = world.add(world.win, path)
     assert world.wait(lambda: world.data(world.win, wid).get("state") == "ready")
+    assert world.wait(lambda: wid in note._widget_views)      # 배치는 조금 뒤에 한다
     editor = note._widget_views[wid].editor
     editor.act("toggle")
     assert world.wait(lambda: editor.player.position() > 200)

@@ -22,7 +22,7 @@ import json
 import os
 import sqlite3
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -61,6 +61,8 @@ class Draft:
     base_version: int = 0        # 고치기 시작할 때 원래 메모의 판 번호
     started_online: bool = False
     updated_at: int = 0
+    widgets: dict[str, dict] = field(default_factory=dict)  # 글에 든 위젯의 데이터
+    agent: str = ""             # 에이전트가 쓴 글이면 그 이름
 
     @property
     def content(self) -> str:
@@ -124,15 +126,17 @@ class DraftStore:
                 (key, kind, address, nickname, now, now,
                  json.dumps(payload, ensure_ascii=False)))
 
-    def save_new(self, note: dict[str, Any], *, address: str, nickname: str) -> None:
+    def save_new(self, note: dict[str, Any], *, address: str, nickname: str,
+                 widgets: dict[str, dict] | None = None) -> None:
         """끊긴 동안 만든 메모를 적는다(고칠 때마다 다시 부른다)."""
         if not note.get("id"):
             return
-        self._put(str(note["id"]), KIND_NEW, {"note": note},
+        self._put(str(note["id"]), KIND_NEW, {"note": note, "widgets": widgets or {}},
                   address=address, nickname=nickname)
 
     def save_edit(self, base_id: str, note: dict[str, Any], *, base_version: int,
-                  started_online: bool, address: str, nickname: str) -> None:
+                  started_online: bool, address: str, nickname: str,
+                  widgets: dict[str, dict] | None = None, agent: str = "") -> None:
         """사본의 메모를 고친 글을 적는다. 원래 메모 하나에 하나만 둔다.
 
         이미 적어 둔 것이 있으면 처음의 판 번호와 '연결돼 있을 때 시작했는가'를
@@ -147,7 +151,8 @@ class DraftStore:
         self._put(key, KIND_EDIT,
                   {"note": note, "base_id": base_id,
                    "base_version": int(base_version),
-                   "started_online": bool(started_online)},
+                   "started_online": bool(started_online),
+                   "widgets": widgets or {}, "agent": agent},
                   address=address, nickname=nickname)
 
     def remove(self, key: str) -> None:
@@ -171,10 +176,14 @@ class DraftStore:
         note = payload.get("note") if isinstance(payload, dict) else None
         if not isinstance(note, dict):
             return None
+        widgets = payload.get("widgets")
         return Draft(key=key, kind=kind, note=note,
                      base_id=str(payload.get("base_id") or ""),
                      base_version=int(payload.get("base_version") or 0),
                      started_online=bool(payload.get("started_online")),
+                     widgets={k: v for k, v in widgets.items() if isinstance(v, dict)}
+                     if isinstance(widgets, dict) else {},
+                     agent=str(payload.get("agent") or ""),
                      updated_at=int(updated_at or 0))
 
     def get(self, key: str) -> Draft | None:

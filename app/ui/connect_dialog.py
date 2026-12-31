@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import getpass
+import sys
 from dataclasses import dataclass
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtWidgets import (
     QDialog,
     QDialogButtonBox,
@@ -21,6 +22,7 @@ from PySide6.QtWidgets import (
 from .. import config, i18n
 from ..network.discovery import Searcher
 from ..share_auth import clean_password
+from ..widgets.base import clean_name
 from . import window_frame
 from .icons import svg_icon
 from .number_field import DecimalField, IntField, with_unit
@@ -258,7 +260,14 @@ class ConnectDialog(QDialog):
         return [row._found for row in self._found_rows]
 
     def _set_advanced(self, shown: bool) -> None:
-        self._advanced_btn.setArrowType(Qt.DownArrow if shown else Qt.RightArrow)
+        if sys.platform == "darwin":
+            # Mac 에서 쓰는 스타일의 화살표는 속을 채운 세모다. 다른 화살표와 같은 그림을 쓴다.
+            self._advanced_btn.setArrowType(Qt.NoArrow)
+            self._advanced_btn.setIconSize(QSize(14, 14))
+            self._advanced_btn.setIcon(svg_icon(
+                "chevron_down" if shown else "chevron_right", 14, "#4B5563"))
+        else:
+            self._advanced_btn.setArrowType(Qt.DownArrow if shown else Qt.RightArrow)
         for form, field in self._advanced_rows:
             form.setRowVisible(field, shown)
 
@@ -329,12 +338,12 @@ class ConnectDialog(QDialog):
 
     def accept(self) -> None:
         if self._mode == 2:
-            nick = (self._solo_nickname.text().strip() or default_nickname()
+            nick = (clean_name(self._solo_nickname.text()) or default_nickname()
                     or "host")
             self._choice = ConnectionChoice(mode="solo", nickname=nick,
                                             port=config.DEFAULT_PORT)
         elif self._mode == 0:
-            nick = (self._host_nickname.text().strip() or default_nickname()
+            nick = (clean_name(self._host_nickname.text()) or default_nickname()
                     or "host")
             self._choice = ConnectionChoice(
                 mode="host", nickname=nick,
@@ -343,7 +352,7 @@ class ConnectDialog(QDialog):
                 password=clean_password(self._host_password.text()),
             )
         else:
-            nick = (self._guest_nickname.text().strip() or default_nickname()
+            nick = (clean_name(self._guest_nickname.text()) or default_nickname()
                     or "guest")
             self._choice = ConnectionChoice(
                 mode="guest", nickname=nick,

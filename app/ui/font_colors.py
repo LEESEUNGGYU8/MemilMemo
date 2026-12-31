@@ -45,7 +45,7 @@ from PySide6.QtWidgets import (
 
 from .. import i18n
 from . import window_frame
-from .theme import refresh_style
+from .theme import button_order, refresh_style
 
 # 열마다의 색조. 화면에 읽히는 이름은 ``ink.<이름>`` 이다.
 HUES = ("gray", "red", "orange", "yellow", "green", "teal", "sky", "blue",
@@ -687,8 +687,8 @@ class ColorPicker(QDialog):
         cancel.setCursor(Qt.PointingHandCursor)
         cancel.setAutoDefault(False)
         cancel.clicked.connect(self.reject)
-        buttons.addWidget(self.apply_button)
-        buttons.addWidget(cancel)
+        for button in button_order(self.apply_button, cancel):
+            buttons.addWidget(button)
         root.addLayout(buttons)
 
         self.set_color(self._color)

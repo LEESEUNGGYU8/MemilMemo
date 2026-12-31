@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (
 
 from .. import i18n
 from . import window_frame
-from .theme import RoundedScrollBar, refresh_style
+from .theme import RoundedScrollBar, button_order, refresh_style
 
 
 class UpdateAvailableDialog(QDialog):
@@ -87,13 +87,11 @@ class UpdateAvailableDialog(QDialog):
         button_row.setSpacing(8)
         button_row.addStretch(1)
 
-        # 권하는 단추(먹색)가 먼저, '나중에'(흰색)가 맨 끝(DESIGN.md '단추 줄').
         self._update_btn = QPushButton(i18n.t("update_dlg.btn_now"))
         self._update_btn.setDefault(True)
         self._update_btn.setMinimumWidth(140)
         self._update_btn.setCursor(Qt.PointingHandCursor)
         self._update_btn.clicked.connect(self.accept)
-        button_row.addWidget(self._update_btn)
 
         self._later_btn = QPushButton(i18n.t("update_dlg.btn_later"))
         self._later_btn.setProperty("secondary", True)
@@ -101,7 +99,8 @@ class UpdateAvailableDialog(QDialog):
         self._later_btn.setMinimumWidth(110)
         self._later_btn.setCursor(Qt.PointingHandCursor)
         self._later_btn.clicked.connect(self.reject)
-        button_row.addWidget(self._later_btn)
+        for button in button_order(self._update_btn, self._later_btn):
+            button_row.addWidget(button)
 
         root.addLayout(button_row)
         window_frame.install(self, window_frame.DIALOG)

@@ -93,6 +93,7 @@ def month_events(data: dict, month: date, language: str | None = None
 class Calendar(WidgetKind):
     kind = "calendar"
     bg_option = True
+    REPEATABLE = WidgetKind.REPEATABLE | {"set_pack", "add_day_off", "remove_day_off"}
 
     def _new(self, country: str | None = None, packs=None, **_ignored) -> dict:
         if country not in holidays.COUNTRIES:

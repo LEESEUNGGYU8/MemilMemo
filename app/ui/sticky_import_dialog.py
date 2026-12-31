@@ -24,7 +24,6 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QHBoxLayout,
     QListWidgetItem,
-    QMessageBox,
     QPlainTextEdit,
     QPushButton,
     QVBoxLayout,
@@ -45,7 +44,8 @@ from .rich_text import (
     CHECKBOX_HEIGHT, CHECKBOX_WIDTH, MARKER_CIRCLE, NUMBER_ANCHOR, bytes_to_data_url,
     image_to_data_url, marker_url_for_code,
 )
-from .theme import RoundedScrollBar, check_qss, refresh_style
+from .safe_text import show_plain
+from .theme import RoundedScrollBar, button_order, check_qss, refresh_style
 
 MIN_FONT_PT, MAX_FONT_PT = 6, 96
 MAX_NOTE_SIDE = 1600
@@ -294,14 +294,14 @@ class StickyImportDialog(QDialog):
         self._import_btn.setCursor(Qt.PointingHandCursor)
         self._import_btn.setMinimumWidth(130)
         self._import_btn.clicked.connect(self._import)
-        bottom.addWidget(self._import_btn)
         close = QPushButton(i18n.t("sessions.btn_close"))
         close.setProperty("secondary", True)
         refresh_style(close)
         close.setCursor(Qt.PointingHandCursor)
         close.setMinimumWidth(96)
         close.clicked.connect(self.reject)
-        bottom.addWidget(close)
+        for button in button_order(self._import_btn, close):
+            bottom.addWidget(button)
         root.addLayout(bottom)
 
         self._pick.currentIndexChanged.connect(lambda _i: self._load())
@@ -339,8 +339,7 @@ class StickyImportDialog(QDialog):
         """고르거나 끌어다 놓은 파일을 넣고 고른다. 스티커 메모 파일이 아니면 알린다."""
         src = source_for_file(Path(path))
         if src is None:
-            confirm.notify(self, i18n.t("sticky.window_title"), i18n.t("sticky.err_not_sticky"),
-                           icon=QMessageBox.Warning)
+            confirm.notify(self, i18n.t("sticky.window_title"), i18n.t("sticky.err_not_sticky"))
             return False
         known = next((s for s in self._all_sources() if s.kind == src.kind and s.path == src.path), None)
         if known is None:
@@ -427,7 +426,7 @@ class StickyImportDialog(QDialog):
 
     def _show_note(self, row: int) -> None:
         note = self._rows[row] if 0 <= row < len(self._rows) else None
-        self._preview.setPlainText(preview_text(note) if note is not None else "")
+        show_plain(self._preview, preview_text(note) if note is not None else "")
 
     def checked_notes(self) -> list[ImportedNote]:
         out = []

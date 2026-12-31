@@ -28,7 +28,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import i18n
-from . import dwm
+from . import dwm, mac_window
 from .icons import svg_icon
 
 TOAST_WIDTH = 328
@@ -129,6 +129,7 @@ class Toast(QWidget):
                  persistent: bool = False):
         super().__init__(None, Qt.Tool | Qt.FramelessWindowHint
                          | Qt.WindowStaysOnTopHint | Qt.WindowDoesNotAcceptFocus)
+        self.setAttribute(Qt.WA_MacAlwaysShowToolWindow)
         self.setAttribute(Qt.WA_TranslucentBackground)
         self.setAttribute(Qt.WA_ShowWithoutActivating)
         self.setAttribute(Qt.WA_DeleteOnClose)
@@ -245,12 +246,23 @@ class Toast(QWidget):
             box.addLayout(acts)
 
         self.setFixedWidth(TOAST_WIDTH + 2 * _SHADOW)
-        self.adjustSize()
+        self._fit_height()
 
         self._timer = QTimer(self)
         self._timer.setSingleShot(True)
         self._timer.setInterval(SHOW_MS)
         self._timer.timeout.connect(self.dismiss)
+
+    def _fit_height(self) -> None:
+        """이 폭에서 글이 실제로 차지하는 줄만큼 높인다. 줄을 나누는 라벨의 ``sizeHint`` 는
+        제 마음대로 고른 폭의 높이라, 그대로 쓰면 세 줄부터 위아래가 잘린다."""
+        for label in (self._label, self._sub):
+            if label is not None:
+                label.ensurePolished()
+        layout = self.layout()
+        layout.activate()
+        self.setFixedHeight(max(layout.totalHeightForWidth(self.width()),
+                                layout.totalMinimumSize().height()))
 
     def text(self) -> str:
         return self._label.text()
@@ -307,6 +319,7 @@ class Toast(QWidget):
         # 그림자 여백까지 창이라, Windows 가 두르는 그림자와 테두리가 알림을
         # 감싼 판처럼 보인다.
         dwm.set_bare(int(self.winId()))
+        mac_window.fix_size(self)
 
     def enterEvent(self, event) -> None:  # noqa: N802
         # 읽는 동안에는 사라지지 않는다.
@@ -420,7 +433,7 @@ class ToastManager(QObject):
         area = self._area()
         bottom = area.bottom() - _EDGE + _SHADOW
         for toast in self._toasts:          # 먼저 뜬 것이 아래, 새것이 위
-            h = toast.sizeHint().height()
+            h = toast.height()
             x = area.right() - _EDGE + _SHADOW - toast.width() + 1
             toast.move(x, bottom - h + 1)
             bottom -= h - 2 * _SHADOW + _GAP + 6

@@ -8,12 +8,13 @@ import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtGui import QColor  # noqa: E402
-from PySide6.QtWidgets import QApplication, QLabel  # noqa: E402
+from PySide6.QtCore import Qt  # noqa: E402
+from PySide6.QtGui import QColor, QImage  # noqa: E402
+from PySide6.QtWidgets import QApplication  # noqa: E402
 
 from app import i18n  # noqa: E402
 from app.settings import AppSettings  # noqa: E402
-from app.ui import confirm, theme  # noqa: E402
+from app.ui import confirm, mac_frame, mac_window, theme  # noqa: E402
 from app.ui import window_frame as wf  # noqa: E402
 
 
@@ -68,13 +69,17 @@ def test_dialogs_get_a_dialog_bar_with_their_title(qapp):
         d.deleteLater()
 
 
-def test_big_windows_get_minimize_and_maximize(qapp):
+def _big_windows():
     from app.ui.folder_window import FolderWindow
     from app.ui.history_viewer import HistoryViewer
     from app.ui.image_viewer import ImageViewerWindow
     from app.ui.trash_dialog import TrashDialog
-    for make in (lambda: FolderWindow("f1", AppSettings()), ImageViewerWindow,
-                 lambda: TrashDialog(30, AppSettings()), HistoryViewer):
+    return [lambda: FolderWindow("f1", AppSettings()), ImageViewerWindow,
+            lambda: TrashDialog(30, AppSettings()), HistoryViewer]
+
+
+def test_big_windows_get_minimize_and_maximize(qapp):
+    for make in _big_windows():
         w = make()
         bar = wf.bar_of(w)
         assert bar is not None and bar.kind == wf.WINDOW, type(w).__name__
@@ -82,7 +87,7 @@ def test_big_windows_get_minimize_and_maximize(qapp):
         w.deleteLater()
 
 
-def test_confirm_boxes_have_no_title_and_keep_room_when_their_text_changes(qapp):
+def test_confirm_boxes_show_their_words_in_the_title_row(qapp):
     box, _act, _cancel = confirm.build_ask(None, "메모 삭제", "휴지통으로 옮길까요?",
                                            action="옮기기", detail="30일 뒤 지워집니다.")
     bar = wf.bar_of(box)
@@ -90,15 +95,45 @@ def test_confirm_boxes_have_no_title_and_keep_room_when_their_text_changes(qapp)
     box.show()
     qapp.processEvents()
     assert not bar._title.isVisible()
-    # 확인창은 글을 바꿀 때 레이아웃을 새로 만든다. 그래도 글은 상단바 아래다.
-    box.setInformativeText("받는 중 50%")
-    qapp.processEvents()
-    main = box.findChild(QLabel, "qt_msgbox_label")
-    assert main.mapTo(box, main.rect().topLeft()).y() >= bar.height()
+    # 묻는 말이 상단바 자리에 있다. 상단바는 그 위에 겹쳐 있으므로 바탕을 칠하지 않고,
+    # 글 위를 끌어도 창이 옮겨진다.
+    assert box.head.mapTo(box, box.head.rect().bottomLeft()).y() < bar.height()
+    left = box.head.mapTo(box, box.head.rect().topLeft())
+    drawn = box.grab().toImage()
+    ink = sum(drawn.pixelColor(x, y).lightness() < 120 for y in range(bar.height())
+              for x in range(left.x(), left.x() + 100))
+    assert ink > 50 and bar.is_drag_area(left)
     box.close()
     note = confirm.build_notify(None, "알림", "저장했습니다.")
     assert wf.bar_of(note).kind == wf.BARE
-    confirm.frame_box(note)                  # 두 번 입혀도 여백이 두 번 늘지 않는다
-    assert note.contentsMargins().top() == wf.HEIGHTS[wf.BARE]
     box.deleteLater()
     note.deleteLater()
+
+
+def test_round_mac_windows_paint_the_whole_background(qapp, monkeypatch):
+    """macOS 에서는 창 바탕이 투명하다. 안쪽에 칠하지 않은 곳이 있으면 뒤가 비친다."""
+    monkeypatch.setattr(mac_frame, "round_corners", lambda *_a: True)
+    # 이 시험의 창은 운영체제의 창이 아니다. 진짜 Mac 에서 운영체제를 부르면 죽는다.
+    monkeypatch.setattr(mac_window, "active", lambda: False)
+
+    def drawn(make, on: bool) -> QImage:
+        monkeypatch.setattr(mac_frame, "active", lambda: on)
+        w = make()
+        w.show()
+        qapp.processEvents()
+        qapp.processEvents()
+        assert w.testAttribute(Qt.WA_TranslucentBackground) is on
+        image = w.backingStore().paintDevice().copy()      # 창에 실제로 칠한 것
+        w.close()
+        w.deleteLater()
+        return image
+
+    asks = [lambda: confirm.build_ask(None, "메모 삭제", "삭제할까요?", action="삭제")[0],
+            lambda: confirm.build_notify(None, "알림", "저장했습니다.")]
+    for make in _dialogs() + _big_windows() + asks:
+        plain, clear = drawn(make, False), drawn(make, True)
+        assert not plain.isNull() and plain.size() == clear.size()
+        # 투명한 곳은 검게 남는다. 깜박이는 커서만큼은 다를 수 있다.
+        differ = sum(plain.pixel(x, y) != clear.pixel(x, y)
+                     for y in range(0, plain.height(), 5) for x in range(0, plain.width(), 5))
+        assert differ <= 12, (make, differ)

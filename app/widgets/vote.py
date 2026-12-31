@@ -36,6 +36,7 @@ _NAMES = 20
 class Vote(WidgetKind):
     kind = "vote"
     bg_option = True
+    REPEATABLE = WidgetKind.REPEATABLE | {"vote", "unvote", "configure"}
 
     def _new(self, question: str = "", options=(), multi: bool = False,
              anonymous: bool = False, **_ignored) -> dict:

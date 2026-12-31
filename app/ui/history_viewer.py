@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import difflib
 import html
 import re
 from datetime import datetime
@@ -27,7 +26,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from .. import datetime_fmt, i18n
+from .. import datetime_fmt, i18n, text_diff
 from .. import search_text as st
 from . import window_frame
 from . import confirm, theme
@@ -38,7 +37,7 @@ from .safe_text import SafeTextDocument, safe_color
 from .search_entry import ClearOnEscape, HangulPreedit
 
 
-_IMG_SRC_RE = re.compile(r'<img[^>]*src=["\']([^"\']+)["\']', re.IGNORECASE)
+_IMG_SRC_RE = re.compile(r'<img[^<>]*src=["\']([^"\']+)["\']', re.IGNORECASE)
 
 
 def _count_content_images(html_str: str | None) -> int:
@@ -94,47 +93,17 @@ def _render_inline_diff(before: str | None, after: str | None) -> str:
         return ('<div style="color:#8A8A8A; font-style:italic;">'
                 + i18n.t("history.no_body_change") + '</div>')
 
-    def tok(s: str) -> list[str]:
-        out: list[str] = []
-        buf = ""
-        for ch in s:
-            if ch.isalnum():
-                buf += ch
-            else:
-                if buf:
-                    out.append(buf)
-                    buf = ""
-                out.append(ch)
-        if buf:
-            out.append(buf)
-        return out
-
-    a_toks = tok(a)
-    b_toks = tok(b)
-    sm = difflib.SequenceMatcher(None, a_toks, b_toks, autojunk=False)
+    styles = {
+        text_diff.DELETE: ("background:#FFE0E4; color:#8A0014; text-decoration:line-through; "
+                           "border-radius:3px; padding:0 2px;"),
+        text_diff.INSERT: ("background:#DFF5E1; color:#0E5E2B; border-radius:3px; "
+                           "padding:0 2px;"),
+    }
     parts: list[str] = []
-    for op, i1, i2, j1, j2 in sm.get_opcodes():
-        if op == "equal":
-            parts.append(html.escape("".join(a_toks[i1:i2]))
-                          .replace("\n", "<br/>"))
-        elif op == "delete":
-            seg = html.escape("".join(a_toks[i1:i2])).replace("\n", "<br/>")
-            parts.append(
-                f'<span style="background:#FFE0E4; color:#8A0014; '
-                f'text-decoration:line-through; border-radius:3px; padding:0 2px;">{seg}</span>')
-        elif op == "insert":
-            seg = html.escape("".join(b_toks[j1:j2])).replace("\n", "<br/>")
-            parts.append(
-                f'<span style="background:#DFF5E1; color:#0E5E2B; '
-                f'border-radius:3px; padding:0 2px;">{seg}</span>')
-        elif op == "replace":
-            del_seg = html.escape("".join(a_toks[i1:i2])).replace("\n", "<br/>")
-            ins_seg = html.escape("".join(b_toks[j1:j2])).replace("\n", "<br/>")
-            parts.append(
-                f'<span style="background:#FFE0E4; color:#8A0014; '
-                f'text-decoration:line-through; border-radius:3px; padding:0 2px;">{del_seg}</span>'
-                f'<span style="background:#DFF5E1; color:#0E5E2B; '
-                f'border-radius:3px; padding:0 2px;">{ins_seg}</span>')
+    for kind, text in text_diff.diff(a, b):
+        shown = html.escape(text).replace("\n", "<br/>")
+        style = styles.get(kind)
+        parts.append(f'<span style="{style}">{shown}</span>' if style else shown)
     return note_html + (
         f'<div style="font-family: {theme.content_font_stack()}; '
         'font-size: 13px; line-height: 1.7; color:#1F1F1F; '
@@ -173,6 +142,8 @@ def _title_of(content: str | None, limit: int = 40) -> str:
 
 # 여러 메모의 이력을 섞어 보일 때 줄에 적는 메모 이름.
 _TITLE_ROLE = Qt.UserRole + 1
+# 그 일을 한 AI 에이전트의 이름(사람이 한 일이면 빈 글).
+_ORIGIN_ROLE = Qt.UserRole + 2
 
 _SCOPE_QSS = """
 QFrame#Scope { background: #F1F1F1; border-radius: 9px; }
@@ -185,6 +156,11 @@ QFrame#Scope QPushButton:hover { background: transparent; color: #1F1F1F; }
 QFrame#Scope QPushButton:checked { background: #FFFFFF; color: #1F1F1F; }
 QFrame#Scope QPushButton:disabled { background: transparent; color: #C4C4C4; }
 """
+
+
+# AI 에이전트(memil)가 한 일에 붙는 표시. 모든 언어에서 같은 글자다.
+AI_BADGE_TEXT = "AI"
+AI_BADGE_WIDTH = 30
 
 
 class _HistoryItemDelegate(QStyledItemDelegate):
@@ -247,7 +223,21 @@ class _HistoryItemDelegate(QStyledItemDelegate):
         painter.setFont(font_user)
         painter.setPen(QColor("#FFFFFF" if is_selected else "#1F1F1F"))
         user_x = badge_rect.right() + 10
-        user_rect = QRect(user_x, rect.y() + 10, rect.right() - user_x - 8, 22)
+        ai_w = 0
+        if index.data(_ORIGIN_ROLE):
+            # AI 에이전트가 한 일: 줄 오른쪽 끝에 테두리만 있는 작은 표시.
+            ai_w = AI_BADGE_WIDTH
+            ai_rect = QRect(rect.right() - 10 - ai_w, rect.y() + 11, ai_w, 18)
+            painter.save()
+            painter.setFont(font_badge)
+            painter.setBrush(Qt.NoBrush)
+            tone = QColor("#D6D6D6" if is_selected else "#4A4A4A")
+            painter.setPen(tone)
+            painter.drawRoundedRect(ai_rect.adjusted(0, 0, -1, -1), 6, 6)
+            painter.drawText(ai_rect, Qt.AlignCenter, AI_BADGE_TEXT)
+            painter.restore()
+            ai_w += 8
+        user_rect = QRect(user_x, rect.y() + 10, rect.right() - user_x - 8 - ai_w, 22)
         first = title or user
         painter.drawText(
             user_rect, Qt.AlignVCenter | Qt.AlignLeft,
@@ -291,6 +281,8 @@ class HistoryViewer(QDialog):
         self._query_text = ""
         self._query = st.Query()
         self._search_texts: dict[int, str] = {}
+        # 이력 번호 -> 그 일을 한 AI 에이전트의 이름(사람이 한 일이면 빈 글).
+        self._origin_of = lambda _entry_id: ""
 
         root = QVBoxLayout(self)
         root.setContentsMargins(18, 16, 18, 16)
@@ -483,6 +475,16 @@ class HistoryViewer(QDialog):
         self._titles = {n["id"]: _title_of(n.get("content")) for n in notes}
         self._rebuild()
 
+    def set_origin_lookup(self, lookup) -> None:
+        """이력 번호로 그 일을 한 AI 에이전트의 이름을 묻는 함수를 받는다."""
+        self._origin_of = lookup
+
+    def _origin(self, e: dict[str, Any]) -> str:
+        try:
+            return str(self._origin_of(e.get("id")) or "")
+        except Exception:  # noqa: BLE001
+            return ""
+
     def set_entries(self, entries: list[dict[str, Any]]) -> None:
         self._entries = sorted(
             (e for e in entries if isinstance(e, dict)),
@@ -532,6 +534,10 @@ class HistoryViewer(QDialog):
             return True
         names = [st.fold(self._titles.get(e.get("note_id"), "")),
                  st.fold(str(e.get("user") or ""))]
+        origin = self._origin(e)
+        if origin:
+            # 'AI' 나 에이전트의 이름으로 찾으면 에이전트가 한 일이 걸린다.
+            names += [st.fold(AI_BADGE_TEXT), st.fold(origin)]
 
         def texts():
             yield from names
@@ -624,6 +630,7 @@ class HistoryViewer(QDialog):
                 continue
             item = QListWidgetItem()
             item.setData(Qt.UserRole, e)
+            item.setData(_ORIGIN_ROLE, self._origin(e))
             if note_id is None:
                 item.setData(_TITLE_ROLE, self._titles[nid])
             self._list.addItem(item)
@@ -663,8 +670,10 @@ class HistoryViewer(QDialog):
             else f"{label} {user}")
         start = _fmt_ts(e.get("session_start", 0))
         end = _fmt_ts(e.get("session_end", 0))
+        origin = self._origin(e)
         self._meta.setText(
-            i18n.t("history.meta", start=start, end=end)
+            i18n.t("history.meta_agent", start=start, end=end, agent=origin) if origin
+            else i18n.t("history.meta", start=start, end=end)
         )
         cb, ca = e.get("color_before"), e.get("color_after")
         # 삭제 항목에는 뒤의 색이 없다. 색이 바뀐 것처럼 보이지 않게 한다.

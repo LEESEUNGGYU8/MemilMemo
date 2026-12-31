@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import re
+import sys
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QFontMetrics
@@ -178,6 +179,10 @@ class DraftsDialog(QDialog):
                 button.setProperty("secondary", True)
                 refresh_style(button)
             button.clicked.connect(lambda _checked=False, c=choice: self._pick(c))
+        # Mac 에서는 삭제를 저장과 떨어뜨려 맨 왼쪽에 놓는다.
+        order = ((self._discard, self._later, self._keep) if sys.platform == "darwin"
+                 else (self._keep, self._discard, self._later))
+        for button in order:
             buttons.addWidget(button)
         root.addLayout(buttons)
         self._keep.setDefault(True)

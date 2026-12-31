@@ -614,3 +614,20 @@ class SlidesEditor(MediaEditor):
             elif key == Qt.Key_End:
                 self.go(self.count() - 1)
 
+
+class FileEditor(MediaEditor):
+    """메모 안의 파일 카드. 누르거나 Enter 를 치면 이 PC 의 프로그램으로 연다."""
+
+    OUTSIDE = (*MediaEditor.OUTSIDE, "open")
+    KEYS = frozenset((Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space))
+
+    def act(self, name: str) -> None: ...
+
+    def shut_down(self) -> None: ...
+
+    def knows_key(self, event) -> bool:
+        return _bare(event) and event.key() in self.KEYS
+
+    def press_key(self, event) -> None:
+        if not event.isAutoRepeat():
+            self.localRequested.emit({"local": "open"}, None)

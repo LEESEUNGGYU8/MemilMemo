@@ -42,6 +42,14 @@ Mira quién participa, quién está editando y el historial de cambios.
   <img src="docs/images/es/together.png" width="100%" alt="La ventana de participantes, la ventana del historial de cambios y una nota que otra persona está editando">
 </p>
 
+### Notas con un agente de IA
+
+Pide a un agente de IA que cree y edite notas o ponga recordatorios. Conéctalo en «Agente de IA», dentro de la configuración. Sus cambios aparecen marcados como «AI» en el historial.
+
+<p align="center">
+  <img src="docs/images/es/agent.png" width="100%" alt="Una conversación con un agente de IA, la nota creada a petición y la tarjeta de aviso">
+</p>
+
 ### Anuncios y @menciones
 
 Convierte cualquier nota en un anuncio para ver quién la ha leído y menciona a los participantes.
@@ -121,6 +129,9 @@ Elige **Pequeño**, **Mediano** o **Grande**, en lista o en cuadrícula.
 ### Más
 
 - Carpetas, #etiquetas, notas privadas y la ventana de búsqueda
+- Lista de las tareas pendientes de todas tus notas
+- Archivos guardados en las notas (hasta 200 MB)
+- «Siempre visible» para cada nota
 - Uso solo en este PC, sin compartir
 - Notificaciones de notas nuevas, cambios y notas que se hacen públicas
 - Restauración de notas eliminadas desde el historial

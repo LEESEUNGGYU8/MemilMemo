@@ -26,16 +26,18 @@ import codecs
 import csv
 import html
 import io
+import ntpath
 import os
 import re
 import struct
+import sys
 import zipfile
 from dataclasses import dataclass, field
 from email import policy
 from email.parser import BytesParser
 from collections.abc import Callable, Mapping
 from html.parser import HTMLParser
-from urllib.parse import unquote, urlsplit
+from urllib.parse import unquote
 from xml.etree import ElementTree as ET
 
 from . import file_links as fl
@@ -72,25 +74,26 @@ M_LIST = "list"         # 폴더 안의 파일 목록으로
 M_SUMMARY = "summary"   # 메일 요약으로
 M_PLAYER = "player"     # 메모 안 재생기로(편집기가 위젯으로 넣는다)
 M_SLIDES = "slides"     # 쪽을 넘기는 슬라이드로(편집기가 위젯으로 넣는다)
+M_FILE = "file"         # 파일을 공유 PC 에 보관한다(편집기가 위젯으로 넣는다)
 # 편집기가 위젯으로 넣는 방법과 그 위젯의 종류.
-MEDIA_MODES = {M_PLAYER: "video", M_SLIDES: "slides"}
+MEDIA_MODES = {M_PLAYER: "video", M_SLIDES: "slides", M_FILE: "file"}
 
 # 종류마다 고를 수 있는 방법. 첫 것이 기본이다.
 _MODES: dict[str, tuple[str, ...]] = {
-    IMAGE: (M_IMAGE, M_LINK),
-    TEXT: (M_TEXT, M_LINK, M_BOTH),
-    MARKDOWN: (M_RICH, M_TEXT, M_LINK),
-    TABLE: (M_TABLE, M_TEXT, M_LINK),
-    VIDEO: (M_PLAYER, M_LINK),
-    SLIDES: (M_SLIDES, M_LINK),
-    PDF: (M_LINK, M_SLIDES),
+    IMAGE: (M_IMAGE, M_LINK, M_FILE),
+    TEXT: (M_TEXT, M_LINK, M_BOTH, M_FILE),
+    MARKDOWN: (M_RICH, M_TEXT, M_LINK, M_FILE),
+    TABLE: (M_TABLE, M_TEXT, M_LINK, M_FILE),
+    VIDEO: (M_PLAYER, M_LINK, M_FILE),
+    SLIDES: (M_SLIDES, M_LINK, M_FILE),
+    PDF: (M_LINK, M_SLIDES, M_FILE),
     URL: (M_WEB, M_LINK),
     SHORTCUT: (M_LINK,),
     FOLDER: (M_LINK, M_LIST),
-    DOCUMENT: (M_LINK, M_TEXT),
-    MAIL: (M_SUMMARY, M_LINK),
+    DOCUMENT: (M_LINK, M_TEXT, M_FILE),
+    MAIL: (M_SUMMARY, M_LINK, M_FILE),
     PROGRAM: (M_LINK,),
-    OTHER: (M_LINK,),
+    OTHER: (M_LINK, M_FILE),
 }
 
 # 그림은 편집기가 본문에 넣는 형식(rich_text._IMAGE_EXTS)과 같다.
@@ -198,7 +201,7 @@ def _norm(path: str) -> str:
 
 def _is_dir(path: str) -> bool:
     try:
-        return os.path.isdir(path)
+        return os.path.isdir(path) and not fl.is_bundle(path)
     except (OSError, ValueError):
         return False
 
@@ -234,6 +237,15 @@ def kind_of_path(path: str) -> str:
     return _EXT_KIND.get(ext, OTHER)
 
 
+def _kind_of_name(path: str) -> str:
+    """파일에 닿지 않고 이름만 보고 정한 종류. 확장자가 없으면 폴더일 수 있으므로 링크만
+    건다."""
+    ext = _ext(path)
+    if not ext or ext in ("url", "lnk") or ext in _PROGRAM_EXTS or fl.runs_when_opened(path):
+        return PROGRAM
+    return _EXT_KIND.get(ext, OTHER)
+
+
 def modes_for(kind: str) -> list[str]:
     """그 종류에서 고를 수 있는 방법. 첫 것이 기본이다."""
     return list(_MODES.get(kind, (M_LINK,)))
@@ -243,20 +255,25 @@ def link_modes(path: str) -> tuple[str, list[str]]:
     """링크로 걸어 둔 파일의 (종류, 다시 고를 수 있는 방법들). 이 PC 에서 닿지 않는 파일은
     링크 하나뿐이다. 네트워크 경로는 이름만 보고, 본문에서 읽지 않는 방법만 준다(파일에
     닿느라 화면이 멈추지 않는다)."""
+    path = fl.reachable_path(path)
     if fl.is_unc(path):
-        kind = _EXT_KIND.get(_ext(path), OTHER)
+        kind = _kind_of_name(path)
+        if sys.platform == "darwin":
+            return kind, [M_LINK]       # 연결하지 않은 공유 폴더는 읽을 수 없다
         return kind, [m for m in modes_for(kind) if m == M_LINK or m in MEDIA_MODES]
     kind = kind_of_path(path)
     return kind, modes_for(kind) if _exists(_norm(path)) else [M_LINK]
 
 
 def widget_modes(data: Mapping) -> tuple[str, list[str], str]:
-    """동영상·슬라이드 위젯의 (파일 종류, 고를 수 있는 방법들, 지금 방법)."""
+    """파일을 담은 위젯의 (파일 종류, 고를 수 있는 방법들, 지금 방법). 링크와 다른 위젯으로만
+    바꾼다(글과 표로는 링크로 바꾼 뒤에 바꾼다)."""
     now = next((m for m, k in MEDIA_MODES.items() if k == data.get("kind")), M_PLAYER)
-    kind = _EXT_KIND.get(_ext(str(data.get("name") or "")), "")
+    kind = _kind_of_name(str(data.get("name") or ""))
     if now not in modes_for(kind):
-        kind = VIDEO if now == M_PLAYER else PDF if data.get("source") == "pdf" else SLIDES
-    return kind, modes_for(kind), now
+        kind = (OTHER if now == M_FILE else VIDEO if now == M_PLAYER
+                else PDF if data.get("source") == "pdf" else SLIDES)
+    return kind, [m for m in modes_for(kind) if m == M_LINK or m in MEDIA_MODES], now
 
 
 def default_mode(kind: str, overrides: Mapping[str, str] | None = None) -> str:
@@ -294,9 +311,9 @@ def attach(path: str, mode: str | None = None, *,
 
 def network_media(path: str, mode: str | None = None, *,
                   overrides: Mapping[str, str] | None = None) -> Attachment | None:
-    """네트워크 경로의 동영상이나 슬라이드. 이름만 보고 정한다(파일에 닿느라 화면이 멈추지
+    """네트워크 경로의 파일을 위젯으로. 이름만 보고 정한다(파일에 닿느라 화면이 멈추지
     않는다). 위젯으로 넣지 않을 파일이면 None."""
-    kind = _EXT_KIND.get(_ext(path), OTHER)
+    kind = _kind_of_name(path)
     chosen = mode if mode in modes_for(kind) else default_mode(kind, overrides)
     if chosen not in MEDIA_MODES:
         return None
@@ -331,7 +348,8 @@ def _attach_kind(path: str, kind: str, mode: str | None, opts: _Options, *,
     if mode != M_LINK and not _exists(path):
         _fill_link(job, E_MISSING)
         return att
-    builder = _BUILDERS.get((kind, mode), _build_link)
+    builder = (_build_media if mode in MEDIA_MODES
+               else _BUILDERS.get((kind, mode), _build_link))
     try:
         builder(job)
     except _Fallback as fb:
@@ -655,21 +673,23 @@ _HEADING_SCALE = {1: 1.5, 2: 1.3, 3: 1.15}
 
 
 def _safe_href(href: str, base_dir: str) -> str:
-    """마크다운 링크를 메모 링크로. 웹과 파일만 받는다. 상대 경로는 파일 옆으로 본다."""
+    """마크다운 링크를 메모 링크로. 웹과 메일, 파일만 받는다. 상대 경로는 파일 옆으로 본다."""
     h = (href or "").strip()
     if not h or h.startswith("#") or len(h) > 4096:
         return ""
     if fl.is_web(h):
-        if re.search(r"[\s\x00-\x1f\x7f]", h) or not urlsplit(h).netloc.strip("."):
+        if re.search(r"[\s\x00-\x1f\x7f]", h) or not fl.split(h).netloc.strip("."):
             return ""
         return h
+    if h.lower().startswith("mailto:"):
+        return fl.mail_href(h) or ""
     if fl.is_file_href(h):
         path = fl.href_to_path(h)
         return fl.path_to_href(path) if path else ""
-    if fl.is_local_drive(h) or fl.is_unc(h):
+    if fl.is_full_path(h):
         return fl.path_to_href(h)
     if re.match(r"^[A-Za-z][A-Za-z0-9+.\-]*:", h):
-        return ""       # javascript:, mailto: 등
+        return ""       # javascript: 등
     rel = unquote(h.split("#", 1)[0].split("?", 1)[0])
     if not rel or not base_dir:
         return ""
@@ -862,7 +882,7 @@ def _web_url(value: str) -> str | None:
     v = (value or "").strip()
     if not v or len(v) > 4096 or re.search(r"[\s\x00-\x1f\x7f]", v):
         return None
-    parts = urlsplit(v)
+    parts = fl.split(v)
     if parts.scheme.lower() not in ("http", "https") or not parts.netloc.strip("."):
         return None
     return v
@@ -1165,11 +1185,35 @@ def _mail_body(msg) -> str:
     return _clean_text(content)
 
 
+_HEADER_MAX = 4096
+
+
+def _short_headers(data: bytes) -> bytes:
+    """머리글 하나를 4KB 로 자른다. 파이썬은 긴 주소 줄을 읽는 데 길이의 제곱만큼 걸려,
+    받은 메일 하나를 끌어다 놓았을 때 화면이 멈춘다. 본문은 바뀌지 않는다."""
+    out: list[bytes] = []
+    head, size = True, 0
+    for line in data.splitlines(keepends=True):
+        if not line.strip():
+            head = False
+        elif line.startswith(b"--"):
+            head, size = True, 0            # 여러 부분으로 된 메일의 다음 머리글
+        elif head:
+            size = (size if line[:1] in b" \t" else 0) + len(line)
+            if size > _HEADER_MAX:
+                left = _HEADER_MAX - (size - len(line))
+                if left > 0:
+                    out.append(line[:left].rstrip(b"\r\n") + b"\n")
+                continue
+        out.append(line)
+    return b"".join(out)
+
+
 def read_mail(path: str) -> dict:
     """메일 파일의 제목, 보낸 사람, 날짜, 본문 앞부분.
     ``{"subject", "from", "date", "body", "truncated"}``."""
     data, cut = _read_head(path, READ_LIMIT)
-    msg = BytesParser(policy=policy.default).parsebytes(data)
+    msg = BytesParser(policy=policy.default).parsebytes(_short_headers(data))
     body = _trim_blank_lines(re.sub(r"\n{3,}", "\n\n", _mail_body(msg)))
     truncated = cut
     if len(body) > MAIL_BODY_CHARS:
@@ -1391,18 +1435,24 @@ def shell_link_targets(data: bytes, base_dir: str = "") -> list[str]:
                 block = b"\0" + data[pos + 8:pos + 0x314]
                 env = _cstr16(block, 1 + 260) or _cstr(block, 1)
                 if env:
-                    found["env"] = os.path.expandvars(env)
+                    found["env"] = ntpath.expandvars(env)
             pos += bsize
     except struct.error:
         pass
     rel = found["relative"]
     if rel:
+        if os.sep != "\\":
+            rel = rel.replace("\\", "/")
         found["relative"] = os.path.join(base_dir, rel) if base_dir else rel
     out: list[str] = []
     for key in ("info", "env", "idlist", "relative"):
         value = found[key]
         if value and not _CTRL.search(value):
-            norm = os.path.normpath(value)
+            # 바로 가기에는 Windows 의 경로가 적혀 있다(Mac 에서 읽어도 그렇다).
+            if value.startswith("/"):
+                norm = os.path.normpath(value.replace("\\", "/"))
+            else:
+                norm = ntpath.normpath(value)
             if norm not in out:
                 out.append(norm)
     return out
@@ -1425,9 +1475,6 @@ def _build_media(_job: _Job) -> None:
 
 
 _BUILDERS: dict[tuple[str, str], Callable[[_Job], None]] = {
-    (VIDEO, M_PLAYER): _build_media,
-    (SLIDES, M_SLIDES): _build_media,
-    (PDF, M_SLIDES): _build_media,
     (IMAGE, M_IMAGE): _build_image,
     (TEXT, M_TEXT): _build_text,
     (TEXT, M_BOTH): _build_both,

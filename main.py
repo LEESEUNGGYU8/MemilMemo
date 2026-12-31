@@ -6,9 +6,9 @@ from pathlib import Path
 
 from PySide6.QtCore import QEvent, QTimer
 from PySide6.QtGui import QCursor, QIcon
-from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog
 
-from app import attachments, config, data_home, i18n, packaging, shell_menu
+from app import attachments, config, data_home, device_id, i18n, packaging, shell_menu
 from app.attachment_care import AttachmentCare
 from app.backup import (
     BackupManager, backup_time, latest_good_backup, replace_database, set_aside,
@@ -35,7 +35,7 @@ from app.settings import AppSettings, get_windows_autostart, set_windows_autosta
 from app.share_auth import ShareAuth
 from app.sync.history_tracker import HistoryTracker
 from app.sync.lock_manager import LockManager
-from app.ui import confirm, theme
+from app.ui import confirm, mac_app, theme
 from app.ui.connect_dialog import ConnectDialog, ConnectionChoice
 from app.ui.copies_dialog import CopiesDialog
 from app.ui.main_window import MainWindow
@@ -59,7 +59,8 @@ def _sync_autostart(settings: AppSettings) -> None:
         # 앱에서 바꿀 수 있다). 설정 파일의 값으로 덮어쓰지 않는다.
         return
     actual = get_windows_autostart()
-    if settings.autostart and not actual:
+    if settings.autostart and (not actual or sys.platform == "darwin"):
+        # Mac 은 켜 둔 상태여도 다시 적는다. 앱을 옮겼으면 적힌 자리가 옛것이다.
         set_windows_autostart(True)
     elif not settings.autostart and actual:
         settings.autostart = True
@@ -153,15 +154,13 @@ def _open_repository(db_path: Path,
     except UpdateHeld as e:
         # 새 버전에 맞추기 전에 멈췄다. 메모 파일은 그대로다.
         confirm.notify(
-            None, i18n.t("boot.start_failed_title"), i18n.t(f"boot.update_held_{e.reason}"),
-            icon=QMessageBox.Critical)
+            None, i18n.t("boot.start_failed_title"), i18n.t(f"boot.update_held_{e.reason}"))
         return None
     except sqlite3.OperationalError as e:
         # 잠겨 있다, 쓸 권한이 없다 같은 일. 파일이 상한 것이 아니므로 손대지 않는다.
         confirm.notify(
             None, i18n.t("boot.start_failed_title"),
-            i18n.t("boot.db_open_failed", message=str(e)),
-            icon=QMessageBox.Critical)
+            i18n.t("boot.db_open_failed", message=str(e)))
         return None
     except sqlite3.DatabaseError:
         pass
@@ -198,8 +197,7 @@ def _recover_database(db_path: Path,
     except (OSError, sqlite3.Error) as e:
         confirm.notify(
             None, i18n.t("boot.restore_failed_title"),
-            i18n.t("boot.restore_failed_body", message=str(e)),
-            icon=QMessageBox.Critical)
+            i18n.t("boot.restore_failed_body", message=str(e)))
         return None
 
 
@@ -213,10 +211,13 @@ def _wait_for_previous_instance(argv: list[str]) -> None:
 
     기다리지 않으면 앞선 프로세스가 아직 쥐고 있는 파이프 이름과 포트를 새
     프로세스가 잡지 못한다."""
-    if WAIT_PID_FLAG not in argv or sys.platform != "win32":
+    if WAIT_PID_FLAG not in argv:
         return
     try:
         pid = int(argv[argv.index(WAIT_PID_FLAG) + 1])
+        if sys.platform != "win32":
+            _wait_for_exit(pid, 15.0)
+            return
         import ctypes
         SYNCHRONIZE = 0x00100000
         handle = ctypes.windll.kernel32.OpenProcess(SYNCHRONIZE, False, pid)
@@ -225,6 +226,21 @@ def _wait_for_previous_instance(argv: list[str]) -> None:
             ctypes.windll.kernel32.CloseHandle(handle)
     except (ValueError, IndexError, OSError):
         pass
+
+
+def _wait_for_exit(pid: int, seconds: float) -> None:
+    """그 프로세스가 끝날 때까지(Mac). 부모가 아니므로 신호를 보내 보는 것으로 확인한다."""
+    import os
+    import time
+    until = time.monotonic() + seconds
+    while time.monotonic() < until:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        except PermissionError:
+            pass
+        time.sleep(0.05)
 
 
 def _already_running(argv: list[str], has_command: bool) -> bool:
@@ -290,6 +306,7 @@ def _prepare_process() -> None:
     # 메모 본문이 네트워크 경로의 그림을 가리키면 찾아보는 것만으로 그 서버에
     # 접속한다. 이 앱은 그런 이름의 그림을 쓰지 않으므로 찾아보지 않게 한다.
     os.environ.setdefault("QT_HIGHDPI_DISABLE_2X_IMAGE_LOADING", "1")
+    mac_app.prepare_environment()
     if getattr(sys, "frozen", False):
         # 탐색기의 우클릭 메뉴로 켜지면 작업 폴더가 그 파일이 든 폴더다. 그 폴더의
         # 파일이 프로그램 이름으로 잘못 잡히지 않게 설치 폴더로 옮겨 둔다.
@@ -443,14 +460,14 @@ def main() -> int:
                 files=files,
             )
             server.old_version_message = i18n.t("auth.old_version")
+            server.unknown_pc_message = i18n.t("device.old_version")
             if solo:
                 server.start_local()
             elif not server.start(choice.port):
                 repo.close()
                 confirm.notify(
                     None, i18n.t("boot.start_failed_title"),
-                    i18n.t("boot.port_bind_failed", port=choice.port),
-                    icon=QMessageBox.Critical)
+                    i18n.t("boot.port_bind_failed", port=choice.port))
                 # 저장된 역할을 비워 다음 루프에서 다이얼로그가 다시 뜨게 한다.
                 local_store.state.last_mode = ""
                 local_store.save()
@@ -507,8 +524,7 @@ def main() -> int:
                     confirm.notify(
                         window, i18n.t("boot.backup_failed_title"),
                         i18n.t("boot.backup_failed_body",
-                               message=errors[-1] if errors else ""),
-                        icon=QMessageBox.Warning)
+                               message=errors[-1] if errors else ""))
 
             window.backupRequested.connect(_on_backup_now)
             # 때맞춰 도는 자동 백업의 실패는 창을 띄우지 않고 상태줄에 남긴다.
@@ -544,7 +560,7 @@ def main() -> int:
                 if file_kind(chosen) != "backup":
                     confirm.notify(
                         parent, i18n.t("boot.restore_failed_title"),
-                        i18n.t("restore.err_damaged"), icon=QMessageBox.Warning)
+                        i18n.t("restore.err_damaged"))
                     return
                 if not confirm.ask(
                         parent, i18n.t("restore.window_title"),
@@ -560,8 +576,7 @@ def main() -> int:
                 except (OSError, sqlite3.Error) as e:
                     confirm.notify(
                         parent, i18n.t("boot.restore_failed_title"),
-                        i18n.t("boot.restore_failed_body", message=str(e)),
-                        icon=QMessageBox.Warning)
+                        i18n.t("boot.restore_failed_body", message=str(e)))
                     return
                 # 참가자 모두에게 되살린 내용을 다시 보낸다.
                 server.resync_all()
@@ -606,6 +621,8 @@ def main() -> int:
             client = GuestClient(choice.host_ip, choice.port, choice.nickname, store=files)
             # 붙던 공유 PC 의 비밀번호 열쇠. 있으면 묻지 않고 들어간다.
             client.set_auth(ShareAuth.from_dict(local_store.state.share_auth))
+            # 이 PC 의 신분증. 같은 이름을 쓰는 다른 PC 와 가린다.
+            client.set_identity(device_id.load(config.default_device_path()))
             # 받은 메모를 이 PC 에도 적어 둔다. 호스트가 꺼져 있으면 이것을 보여 준다.
             replica = _open_replica()
             # 끊긴 동안 이 PC 에서 쓴 메모. 다시 붙으면 올릴지 묻는다.
@@ -645,8 +662,7 @@ def main() -> int:
                 except (OSError, sqlite3.Error, ValueError) as e:
                     confirm.notify(
                         parent, i18n.t("boot.start_failed_title"),
-                        i18n.t("copies.takeover_failed", message=str(e)),
-                        icon=QMessageBox.Critical)
+                        i18n.t("copies.takeover_failed", message=str(e)))
                     return
                 # 다음 실행부터 이 PC 가 공유 PC 다. 곧바로 다시 시작한다.
                 local_store.state.last_mode = "host"
@@ -683,6 +699,7 @@ def main() -> int:
 
     app.setQuitOnLastWindowClosed(True)
     app.set_before_quit(window.prepare_quit)
+    mac_app.install(app, window)
     window.show()
 
     # 작업 표시줄 점프리스트 명령을 위한 단일 인스턴스 IPC.
@@ -773,7 +790,7 @@ _CHECK_STARTUP, _CHECK_TIMER, _CHECK_MANUAL = "startup", "timer", "manual"
 
 def _schedule_update_check(app: QApplication, window: MainWindow,
                            settings: AppSettings) -> None:
-    if packaging.is_packaged():
+    if not packaging.updates_itself():
         # 스토어판은 스토어가 올린다. 설치 파일을 받아 실행하지 않는다.
         return
     run_update_checks(app, window, settings)
@@ -899,23 +916,16 @@ def _prompt_and_install(app: QApplication, window: MainWindow,
     if dlg.exec() != QDialog.Accepted:
         return
 
-    progress = QMessageBox(window)
-    progress.setIcon(QMessageBox.Information)
-    progress.setWindowTitle(i18n.t("boot.update_downloading_title"))
-    progress.setText(i18n.t("boot.update_downloading_body"))
-    progress.setInformativeText(i18n.t("boot.update_progress", percent=0))
-    cancel_btn = progress.addButton(i18n.t("common.btn_cancel"),
-                                    QMessageBox.RejectRole)
-    cancel_btn.setProperty("secondary", True)
-    progress.setEscapeButton(cancel_btn)
-    confirm.frame_box(progress)
+    progress = confirm.build_progress(
+        window, i18n.t("boot.update_downloading_title"),
+        i18n.t("boot.update_downloading_body"), i18n.t("boot.update_progress", percent=0))
 
     downloader = UpdateDownloader(info, parent=app)
     finished = {"done": False}
 
     def _on_progress(received: int, total: int):
         if total > 0:
-            progress.setInformativeText(i18n.t(
+            progress.set_detail(i18n.t(
                 "boot.update_progress", percent=int(received * 100 / total)))
 
     def _on_closed(_result=None):
@@ -938,8 +948,7 @@ def _prompt_and_install(app: QApplication, window: MainWindow,
             confirm.notify(
                 window, i18n.t("boot.update_failed_title"),
                 i18n.t("boot.update_failed_body",
-                       message=i18n.t("update.err_no_checksum")),
-                icon=QMessageBox.Warning)
+                       message=i18n.t("update.err_no_checksum")))
             return
         # 여기서 스스로 끝내지 않는다(자동 업데이트와 같다). 설치가 시작되면
         # 설치 프로그램이 이 앱을 닫고, 설치 허용 창에서 거절하면 앱이 남는다.
@@ -950,8 +959,7 @@ def _prompt_and_install(app: QApplication, window: MainWindow,
         _close_progress()
         confirm.notify(
             window, i18n.t("boot.update_failed_title"),
-            i18n.t("boot.update_failed_body", message=message),
-            icon=QMessageBox.Warning)
+            i18n.t("boot.update_failed_body", message=message))
 
     downloader.installerReady.connect(_on_ready)
     downloader.error.connect(_on_error)

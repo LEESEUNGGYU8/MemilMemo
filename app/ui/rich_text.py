@@ -1,14 +1,15 @@
 from __future__ import annotations
 
+import math
 import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from PySide6.QtCore import (
-    QSize,
     QPoint,
     QBuffer,
     QByteArray,
+    QEvent,
     QIODevice,
     QObject,
     QPointF,
@@ -49,9 +50,16 @@ from .. import file_links as fl
 from . import font_colors
 from .link_icons import link_icon_pixmap
 from .safe_text import SafeTextDocument, is_plain_raster
+from .widget_object import is_widget_format
 
 
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".apng"}
+
+# '첨부 방식' 단추(attach_chip.py)를 놓는 자리: 글 끝과의 간격, 뷰포트 가장자리와의 여백.
+_CHIP_GAP = 8
+_CHIP_MIN_GAP = 4       # 자리가 모자랄 때 줄일 수 있는 간격
+_CHIP_MARGIN = 4
+_CHIP_ROW_GAP = 2       # 줄 아래나 위에 따로 놓일 때 줄과의 간격
 
 
 def _is_image_file(path: str) -> bool:
@@ -697,11 +705,18 @@ def strip_link_icons(doc: QTextDocument) -> None:
         cur.removeSelectedText()
 
 
+# 그림을 펴서 쥐고 있을 양. 화소 하나가 4바이트다.
+_FULL_CACHE_BYTES = 128 * 1024 * 1024
+_DISPLAY_MAX_PX = 16_000_000
+_DISPLAY_TOTAL_PX = 100_000_000
+_DISPLAY_MIN_PX = 4096
+
+
 def has_non_marker_image(html: str) -> bool:
     if not html or "<img" not in html.lower():
         return False
     import re
-    pattern = re.compile(r'<img[^>]*src=["\']([^"\']+)["\']', re.IGNORECASE)
+    pattern = re.compile(r'<img[^<>]*src=["\']([^"\']+)["\']', re.IGNORECASE)
     for match in pattern.finditer(html):
         url = match.group(1)
         if not is_marker_url(url) and not is_widget_url(url):
@@ -737,6 +752,7 @@ class AnimationDriver(QObject):
         # QMovie 가 버퍼를 스트리밍하므로, 살려두지 않으면 Python 이 GC
         # 해서 재생이 끊긴다.
         self._movies: dict[str, tuple[QMovie, QBuffer]] = {}
+        host_edit.installEventFilter(self)
 
     def known_urls(self) -> set[str]:
         return set(self._movies)
@@ -758,7 +774,8 @@ class AnimationDriver(QObject):
         movie.setDevice(buf)
         if fmt_hint:
             movie.setFormat(QByteArray(fmt_hint.encode("ascii")))
-        movie.setCacheMode(QMovie.CacheAll)
+        # 프레임을 모두 쥐고 있지 않는다(CacheAll). 200KB 짜리 GIF 하나가 1GB 를 쓴다.
+        movie.setCacheMode(QMovie.CacheNone)
         if not movie.isValid():
             buf.close()
             return False
@@ -769,7 +786,16 @@ class AnimationDriver(QObject):
         # 최초 paint 가 원시 data URL 의 기본 디코드로 폴백하지 않도록
         # 첫 프레임을 동기적으로 넣어 둔다.
         self._swap_resource(data_url)
+        if not self._host.isVisible():
+            movie.setPaused(True)
         return True
+
+    def eventFilter(self, obj, event) -> bool:  # noqa: N802
+        # 숨기거나 접은 메모의 그림은 움직이지 않는다(보일 때 이어서 움직인다).
+        if obj is self._host and event.type() in (QEvent.Show, QEvent.Hide):
+            for movie, _buf in self._movies.values():
+                movie.setPaused(event.type() == QEvent.Hide)
+        return False
 
     def _on_frame_changed(self, data_url: str) -> None:
         self._swap_resource(data_url)
@@ -881,8 +907,7 @@ def auto_link_target(word: str) -> tuple[str, str] | None:
     if not href or not fl.is_supported(href):
         return None
     if fl.is_web(href):
-        from urllib.parse import urlsplit
-        if not urlsplit(href).netloc.strip("."):
+        if not fl.split(href).netloc.strip("."):
             return None                     # 'http://' 처럼 머리만 있는 것
     elif len(fl.href_to_path(href) or "") < 3:
         return None
@@ -988,6 +1013,8 @@ class RichTextEdit(QTextEdit):
         # 다음 글을 치면 '첨부 방식' 단추는 사라진다(첨부하는 동안 바뀐 것은 빼고).
         self._attach_busy = False
         self._attach_button = None
+        self._attach_last = None
+        self._attach_dead: list = []
         self.document().contentsChange.connect(
             lambda *_a: None if self._attach_busy else self._hide_attach_button())
         self.document().documentLayout().documentSizeChanged.connect(
@@ -1115,6 +1142,7 @@ class RichTextEdit(QTextEdit):
     # 메모 창이 정한다: 동영상과 슬라이드를 위젯으로 넣는다(파일, 위젯 종류 → 위젯 id, 넣을
     # 수 없으면 None), 넣던 것을 그만둔다(위젯 id).
     media_insert = None
+    media_kinds = None          # 지금 넣을 수 있는 종류를 돌려주는 것(없으면 모두)
     media_cancel = None
     # 메모 창이 정한다: 첨부 방식을 지금 바꿔도 되는가(방식 → bool). 편집이 끝난 메모이면
     # 편집을 청해 두고 False 를 돌려준 뒤, 받으면 _switch_attachment 를 다시 부른다.
@@ -1207,35 +1235,38 @@ class RichTextEdit(QTextEdit):
         """파일과 폴더를 놓은 차례대로 첨부한다. ``mode`` 를 주면 그 방식이 있는 파일은
         그 방식으로(오른쪽 단추로 끌어다 놓기). 네트워크 경로(\\서버\…)는 읽느라
         멈추지 않게 지금처럼 링크로 건다. 마지막 첨부에 '첨부 방식' 단추를 둔다."""
-        import os
-        from .. import file_insert
-        overrides = getattr(self, "_attach_overrides", {})
         inserted = False
         last = None
         for raw in paths:
-            path = os.path.normpath(raw)
-            if fl.is_unc(path):
-                # 동영상과 슬라이드는 뒤에서 베끼므로 네트워크 경로여도 화면이 멈추지 않는다.
-                att = file_insert.network_media(path, mode, overrides=overrides)
-                span = self._put_attachment(att) if att is not None else None
-                if span is not None:
-                    last = (att, span)
-                else:
-                    self.insert_file_links([path])
-                    last = None
-                inserted = True
-                continue
-            kind = file_insert.kind_of_path(path)
-            chosen = mode if mode in file_insert.modes_for(kind) else None
-            att = file_insert.attach(path, chosen, overrides=overrides,
-                                     checkbox_urls=(checkbox_url(False), checkbox_url(True)),
-                                     font_pt=self.font().pointSizeF() or 11.0)
-            span = self._put_attachment(att)
+            att, span = self.attach_one(raw, mode)
             if span is not None:
                 inserted = True
-                last = (att, span)
+                last = (att, span) if att is not None else None
         self._show_attach_button(last)
         return inserted
+
+    def attach_one(self, raw: str, mode: str | None = None
+                   ) -> tuple[object | None, tuple[int, int] | None]:
+        """파일 하나를 커서 자리에 첨부하고 (첨부, 넣은 범위)를 돌려준다. 범위가 None 이면
+        넣지 못했고, 첨부가 None 이면 네트워크 경로를 링크로 걸었다."""
+        import os
+        from .. import file_insert
+        overrides = getattr(self, "_attach_overrides", {})
+        path = os.path.normpath(raw)
+        if fl.is_unc(path):
+            # 동영상과 슬라이드는 뒤에서 베끼므로 네트워크 경로여도 화면이 멈추지 않는다.
+            att = file_insert.network_media(path, mode, overrides=overrides)
+            span = self._put_attachment(att) if att is not None else None
+            if span is None:
+                att, start = None, self.textCursor().position()
+                self.insert_file_links([path])
+                span = (start, self.textCursor().position())
+            return att, span
+        chosen = mode if mode in file_insert.modes_for(file_insert.kind_of_path(path)) else None
+        att = file_insert.attach(path, chosen, overrides=overrides,
+                                 checkbox_urls=(checkbox_url(False), checkbox_url(True)),
+                                 font_pt=self.font().pointSizeF() or 11.0)
+        return att, self._put_attachment(att)
 
     def _put_attachment(self, att) -> tuple[int, int] | None:
         """첨부 하나를 커서 자리에 넣고 넣은 범위를 돌려준다."""
@@ -1275,15 +1306,18 @@ class RichTextEdit(QTextEdit):
             self._attach_busy = False
 
     def _usable_modes(self, modes: list[str]) -> list[str]:
-        """위젯을 넣을 수 없는 편집기에서는 동영상과 슬라이드를 뺀다."""
+        """위젯을 넣을 수 없는 편집기와 공유 PC 가 모르는 종류는 뺀다."""
         from .. import file_insert
+        known = (() if not callable(self.media_insert)
+                 else self.media_kinds() if callable(self.media_kinds)
+                 else file_insert.MEDIA_MODES.values())
         return [m for m in modes
-                if m not in file_insert.MEDIA_MODES or callable(self.media_insert)]
+                if m not in file_insert.MEDIA_MODES or file_insert.MEDIA_MODES[m] in known]
 
     def _show_attach_button(self, last) -> None:
         """첨부한 자리에 '첨부 방식' 단추. 고를 방식이 하나뿐이면 두지 않는다. 링크로 바꾼
         뒤에는 두지 않는다(링크의 우클릭 메뉴에서 바꾼다)."""
-        from PySide6.QtWidgets import QMenu, QToolButton
+        from .attach_chip import AttachChip
         self._hide_attach_button()
         if last is None:
             return
@@ -1294,30 +1328,10 @@ class RichTextEdit(QTextEdit):
         modes = self._usable_modes(att.modes)
         if len(modes) < 2:
             return
-        button = QToolButton(self.viewport())
-        button.setText(i18n_t("attach.paste_button" if att.remake else "attach.mode_button"))
-        from .icons import svg_icon
-        button.setIcon(svg_icon("chevron_down", size=10, color="#3A3A3A"))
-        button.setIconSize(QSize(10, 10))
-        button.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
-        button.setLayoutDirection(Qt.RightToLeft)       # 그림은 글 오른쪽
-        button.setCursor(Qt.PointingHandCursor)
-        button.setFocusPolicy(Qt.NoFocus)
-        button.setStyleSheet(
-            "QToolButton { background: #FFFFFF; border: 1px solid #D4D4D4; border-radius: 6px;"
-            # 링크와 같은 줄에 놓일 때는 윗줄과 아랫줄을 가리지 않게 낮다.
-            f" padding: {1 if att.mode == file_insert.M_LINK else 3}px 8px;"
-            " font-size: 11px; color: #3A3A3A; }"
-            "QToolButton:hover { background: #F3F3F3; }")
-        menu = QMenu(button)
-        menu.setAttribute(Qt.WA_NoMouseReplay)
-        for m in modes:
-            act = menu.addAction(i18n_t("attach.mode_" + m))
-            act.setCheckable(True)
-            act.setChecked(m == att.mode)
-            act.triggered.connect(lambda _c=False, mm=m: self._switch_attachment(mm))
-        button.clicked.connect(lambda: menu.exec(button.mapToGlobal(
-            QPoint(0, button.height() + 2))))
+        button = AttachChip(
+            i18n_t("attach.paste_button" if att.remake else "attach.mode_button"),
+            self.viewport(), in_line=att.mode == file_insert.M_LINK)
+        button.clicked.connect(self._open_attach_menu)
         # 커서로 들고 있어 그 사이에 글이 밀려도 같은 범위를 가리킨다.
         first, after = self._cursor_at(start), self._cursor_at(end)
         first.setKeepPositionOnInsert(True)
@@ -1329,6 +1343,39 @@ class RichTextEdit(QTextEdit):
         # 넣은 것의 높이는 배치가 끝난 뒤에 정해진다(동영상과 슬라이드는 다 되면 커진다).
         QTimer.singleShot(0, self._place_attach_button)
 
+    def _open_attach_menu(self) -> None:
+        """단추 아래에 방식 목록. 동영상과 슬라이드의 상단바에 있는 '첨부 방식' 메뉴와 같은
+        모양이다(지금 방식 앞에 체크)."""
+        from PySide6.QtWidgets import QMenu
+        from . import edit_menu
+        from .theme import ALIGNED_MENU_QSS
+        button, last = self._attach_button, self._attach_last
+        if button is None or last is None:
+            return
+        now = last[0].mode
+        menu = QMenu(button)
+        menu.setAttribute(Qt.WA_NoMouseReplay)
+        menu.setStyleSheet(ALIGNED_MENU_QSS)
+        for mode in self._usable_modes(last[0].modes):
+            act = menu.addAction(i18n_t("attach.mode_" + mode))
+            act.setCheckable(True)
+            act.setChecked(mode == now)
+            if mode != now:
+                act.triggered.connect(lambda _c=False, m=mode: self._switch_attachment(m))
+        edit_menu.run_menu(menu, button.mapToGlobal(QPoint(0, button.height() + 2)))
+        menu.deleteLater()
+
+    def _text_row(self, cursor) -> tuple[float, float, float] | None:
+        """``cursor`` 가 있는 줄의 위, 아래, 글자 기준선(뷰포트 좌표). cursorRect 와 같은
+        줄을 가리키되 반올림하지 않은 값이고, 기준선도 준다."""
+        block = cursor.block()
+        line = block.layout().lineForTextPosition(cursor.positionInBlock())
+        if not line.isValid():
+            return None
+        top = (self.document().documentLayout().blockBoundingRect(block).top()
+               + line.y() - self.verticalScrollBar().value())
+        return top, top + line.height(), top + line.ascent()
+
     def _place_attach_button(self) -> None:
         button = getattr(self, "_attach_button", None)
         last = getattr(self, "_attach_last", None)
@@ -1337,19 +1384,44 @@ class RichTextEdit(QTextEdit):
         from .. import file_insert
         att, _start, end = last
         rect = self.cursorRect(end)
-        button.adjustSize()
-        edge = self.viewport().width() - button.width() - 4
-        if att.mode == file_insert.M_LINK:
-            # 링크와 같은 줄에, 그 줄의 글 뒤에 둔다(자리가 모자라면 오른쪽 끝).
-            line = QTextCursor(end)
-            line.movePosition(QTextCursor.MoveOperation.EndOfLine)
-            x = self.cursorRect(line).right() + 8
-            y = rect.center().y() - button.height() // 2
-        else:
-            x = rect.left()
-            y = max(4, min(rect.bottom() + 4,
-                           self.viewport().height() - button.height() - 4))
-        button.move(max(4, min(x, edge)), y)
+        view = self.viewport()
+        width, height = button.width(), button.height()
+        edge = view.width() - width - _CHIP_MARGIN
+        row = self._text_row(end) if att.mode == file_insert.M_LINK else None
+        if row is None:
+            # 넣은 것 아래에, 그 왼쪽 끝에 맞춘다.
+            button.set_shift(0)
+            button.move(max(_CHIP_MARGIN, min(rect.left(), edge)),
+                        max(_CHIP_MARGIN, min(rect.bottom() + 4,
+                                              view.height() - height - _CHIP_MARGIN)))
+            button.raise_()
+            return
+        top, bottom, baseline = row
+        # 링크와 같은 줄에 둔다. 단추의 가운데를 링크 글자의 가운데(대문자 높이의 절반)에
+        # 맞춘다. 줄 상자의 가운데에 맞추면 글꼴의 위쪽 여백만큼 어긋난다.
+        from .attach_chip import cap_middle
+        font = end.charFormat().font().resolve(self.document().defaultFont())
+        scale = self.devicePixelRatioF()
+        baseline = round(baseline * scale) / scale      # 글자는 화면 픽셀에 맞춰 그려진다
+        mid = baseline - cap_middle(font)
+        y = round(mid - height / 2)
+        line_end = QTextCursor(end)
+        line_end.movePosition(QTextCursor.MoveOperation.EndOfLine)
+        row_end = self.cursorRect(line_end).right()
+        x = row_end + _CHIP_GAP                 # 그 줄의 글이 끝난 뒤
+        if rect.right() + _CHIP_MIN_GAP > edge:
+            # 링크가 줄 끝까지 찼다. 파일 이름을 가리지 않게 줄 바로 아래에, 링크 끝에 맞춰
+            # 둔다. 아래가 화면 밖이면 줄 위에, 위에도 자리가 없으면 줄의 오른쪽 끝에 둔다.
+            below = math.ceil(bottom) + _CHIP_ROW_GAP
+            above = math.floor(top) - height - _CHIP_ROW_GAP
+            if below + height <= view.height() - _CHIP_ROW_GAP:
+                x, y, mid = rect.right() - width, below, below + height / 2
+            elif above >= _CHIP_ROW_GAP:
+                x, y, mid = rect.right() - width, above, above + height / 2
+        # 줄 끝에 자리가 조금 모자라면 간격을 줄여 오른쪽 끝에 붙인다. 링크 뒤로 글이 길게
+        # 이어진 줄에서도 오른쪽 끝에 두어, 넘친 만큼만 글을 가린다.
+        button.set_shift(mid - (y + height / 2))
+        button.move(max(_CHIP_MARGIN, min(x, edge)), y)
         button.raise_()
 
     def _paint_smart(self) -> None:
@@ -1395,7 +1467,14 @@ class RichTextEdit(QTextEdit):
             button.hide()
             button.deleteLater()
         self._attach_button = None
-        self._attach_last = None
+        last, self._attach_last = getattr(self, "_attach_last", None), None
+        if last is not None:
+            # 들고 있던 커서는 여기서 놓지 않고 이벤트 루프로 돌아간 뒤에 놓는다. 이 함수는
+            # contentsChange 에서도 불리는데, 문서를 비우는(clear) 도중에 커서가 사라지면
+            # Qt 가 비운 뒤 되살리는 커서 목록에 죽은 커서가 남아 다음 편집에서 프로그램이
+            # 죽는다.
+            self._attach_dead.append(last)
+            QTimer.singleShot(0, self._attach_dead.clear)
 
     def attach_button(self):
         """지금 떠 있는 '첨부 방식' 단추(시험용)."""
@@ -1422,7 +1501,7 @@ class RichTextEdit(QTextEdit):
         """링크로 걸어 둔 파일을 다른 방식으로 바꾼다(한 번의 되돌리기). ``at`` 은 링크가
         있던 자리다. 그사이 글이 밀렸으면 같은 주소의 첫 링크를 바꾼다."""
         from .. import file_insert
-        path = fl.href_to_path(href)
+        path = fl.reachable_path(fl.href_to_path(href) or "")
         run = self.link_at(at)
         if run is None or run[2] != href:
             block = self.document().begin()
@@ -1810,7 +1889,7 @@ class RichTextEdit(QTextEdit):
             for raw in paths:
                 path = os.path.normpath(raw)
                 try:
-                    is_dir = os.path.isdir(path)
+                    is_dir = os.path.isdir(path) and not fl.is_bundle(path)
                 except OSError:
                     is_dir = False
                 target = fl.mapped_drive_unc(path) or path
@@ -2402,7 +2481,8 @@ class RichTextEdit(QTextEdit):
 
     @staticmethod
     def _block_kind(block, code: int) -> tuple[str, bool]:
-        """간격 규칙에서 보는 줄의 종류 ``(text | list | image, 빈 줄인가)``."""
+        """간격 규칙에서 보는 줄의 종류 ``(text | list | image, 빈 줄인가)``. 위젯은 그림과
+        같이 다룬다. 저장본에서는 그림이라, 다르게 보면 다시 열 때 간격이 달라진다."""
         if code in MARKER_CODES:
             return "list", False
         has_image = has_text = False
@@ -2413,7 +2493,7 @@ class RichTextEdit(QTextEdit):
             if not frag.isValid():
                 continue
             fmt = frag.charFormat()
-            if fmt.isImageFormat():
+            if fmt.isImageFormat() or is_widget_format(fmt):
                 has_image = True
             elif frag.text().replace(LINK_SPACER, "").strip():
                 has_text = True
@@ -2660,6 +2740,11 @@ class RichTextEdit(QTextEdit):
             if img.isNull():
                 return None
             self._full_cache[data_url] = img
+            held = sum(i.sizeInBytes() for i in self._full_cache.values())
+            for old in list(self._full_cache)[:-1]:
+                if held <= _FULL_CACHE_BYTES:
+                    break
+                held -= self._full_cache.pop(old).sizeInBytes()
         self._full_cache_timer.start()
         return img
 
@@ -2676,6 +2761,12 @@ class RichTextEdit(QTextEdit):
         dpr = max(1.0, float(self.devicePixelRatioF()))
         tw = max(1, min(ow, int(round(w * dpr))))
         th = max(1, min(oh, int(round(h * dpr))))
+        # 작은 파일도 펴면 수백 MB 가 되는 그림이 있다. 한 메모가 쓰는 양을 묶는다.
+        used = sum(a * b for url, (a, b) in self._display_res.items() if url != data_url)
+        room = max(_DISPLAY_MIN_PX, min(_DISPLAY_MAX_PX, (_DISPLAY_TOTAL_PX - used) // 2))
+        if tw * th > room:
+            less = math.sqrt(room / (tw * th))
+            tw, th = max(1, int(tw * less)), max(1, int(th * less))
         if self._display_res.get(data_url) == (tw, th):
             return
         full = self._full_image(data_url)
@@ -2924,6 +3015,7 @@ class RichTextEdit(QTextEdit):
         # 표시된 뒤의 resize 에서만 맞춘다.
         if self.isVisible():
             self.fit_images_to_viewport()
+        self._place_attach_button()         # 폭이 바뀌면 줄에 남는 자리도 바뀐다
 
     def tag_spans(self) -> list[tuple[int, int]]:
         """본문의 #태그 자리(문서 위치의 시작, 끝). 글이 바뀔 때만 다시 찾는다."""

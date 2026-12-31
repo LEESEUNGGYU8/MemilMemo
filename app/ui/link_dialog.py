@@ -23,12 +23,14 @@ from .. import file_links as fl
 from .. import i18n
 from . import window_frame
 from .link_icons import link_icon_pixmap
+from .theme import button_order
 
 # 번역 키 검사기가 글자 그대로 적힌 호출만 세므로, 표에 키 이름만 두지 않고
 # 호출을 그대로 적어 둔다.
 _KIND_LABELS = {
     fl.KIND_FOLDER: lambda: i18n.t("link.kind_folder"),
     fl.KIND_WEB: lambda: i18n.t("link.kind_web"),
+    fl.KIND_MAIL: lambda: i18n.t("link.kind_mail"),
     fl.KIND_PDF: lambda: i18n.t("link.kind_pdf"),
     fl.KIND_WORD: lambda: i18n.t("link.kind_word"),
     fl.KIND_HWP: lambda: i18n.t("link.kind_hwp"),
@@ -167,9 +169,8 @@ class LinkDialog(QDialog):
                                else i18n.t("link.btn_insert"))
         self._ok.setDefault(True)
         self._ok.clicked.connect(self._on_accept)
-        # 권하는 단추(먹색)가 먼저, 취소가 맨 끝(DESIGN.md '단추 줄').
-        buttons.addWidget(self._ok)
-        buttons.addWidget(cancel)
+        for button in button_order(self._ok, cancel):
+            buttons.addWidget(button)
         root.addLayout(buttons)
 
         self._network_path: str | None = None
@@ -185,7 +186,10 @@ class LinkDialog(QDialog):
 
     def _start_dir(self) -> str:
         current = self._target_edit.text().strip().strip('"')
-        if fl.is_local_drive(current) or fl.is_unc(current):
+        href = fl.parse_target(current)
+        current = (fl.href_to_path(href) if href else None) or ""
+        if current:
+            current = fl.reachable_path(current)
             folder = current if self._is_dir else os.path.dirname(current)
             if folder:
                 return folder
@@ -206,7 +210,7 @@ class LinkDialog(QDialog):
     def _set_target(self, path: str, *, is_dir: bool) -> None:
         self._is_dir = is_dir
         self._target_edit.blockSignals(True)
-        self._target_edit.setText(path)
+        self._target_edit.setText(fl.shown_path(path))
         self._target_edit.blockSignals(False)
         if not self._text_edit.text().strip():
             href = fl.parse_target(path, is_dir=is_dir)
@@ -225,11 +229,11 @@ class LinkDialog(QDialog):
         raw = self._target_edit.text()
         is_dir = self._is_dir
         stripped = raw.strip().strip('"')
-        if is_dir is None and fl.is_local_drive(stripped):
+        if is_dir is None and fl.is_full_path(stripped) and not fl.is_unc(stripped):
             # 이 PC 의 경로는 바로 확인할 수 있다(네트워크 경로는 느릴 수 있어
             # 여기서 건드리지 않는다).
             try:
-                if os.path.isdir(stripped):
+                if os.path.isdir(stripped) and not fl.is_bundle(stripped):
                     is_dir = True
             except OSError:
                 pass
@@ -255,6 +259,10 @@ class LinkDialog(QDialog):
             self._info_note.setText(i18n.t("link.info_web"))
             self._refit()
             return
+        if kind == fl.KIND_MAIL:
+            self._info_note.setText(i18n.t("link.info_mail"))
+            self._refit()
+            return
         path = fl.href_to_path(href) or ""
         if fl.is_unc(path):
             note = i18n.t("link.info_network")
@@ -262,7 +270,7 @@ class LinkDialog(QDialog):
             network = fl.network_path_for(path)
             if network:
                 self._network_path = network
-                note = i18n.t("link.info_local_shareable", path=network)
+                note = i18n.t("link.info_local_shareable", path=fl.shown_path(network))
                 self._network_btn.show()
             else:
                 note = i18n.t("link.info_local_only")

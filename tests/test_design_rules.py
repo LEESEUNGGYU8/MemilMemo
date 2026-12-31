@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
@@ -47,7 +48,10 @@ def test_update_dialog_puts_the_recommended_button_first(qapp):
             widget = found.itemAt(j).widget()
             if isinstance(widget, QPushButton):
                 order.append(widget)
-    assert order.index(dlg._update_btn) < order.index(dlg._later_btn)
+    # Mac 에서는 권하는 단추가 오른쪽 끝이다(test_mac_support 가 모든 창을 본다).
+    first, last = ((dlg._later_btn, dlg._update_btn) if sys.platform == "darwin"
+                   else (dlg._update_btn, dlg._later_btn))
+    assert order.index(first) < order.index(last)
     assert not dlg._update_btn.property("secondary")
     assert dlg._later_btn.property("secondary")
     dlg.deleteLater()
@@ -154,8 +158,8 @@ def test_link_dialog_puts_the_recommended_button_first(qapp):
     from app.ui.link_dialog import LinkDialog
     dlg = LinkDialog()
     row = _buttons_in(dlg._ok.parentWidget().layout())
-    cancel = row[-1]
-    assert row.index(dlg._ok) < row.index(cancel)
+    main, cancel = row[-2:] if sys.platform != "darwin" else row[:-3:-1]
+    assert main is dlg._ok
     assert cancel.property("secondary") and cancel.minimumWidth() >= 96
     dlg.deleteLater()
 

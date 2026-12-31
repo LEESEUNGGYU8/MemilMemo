@@ -127,6 +127,15 @@ class Omok(WidgetKind):
             return None
         return super()._apply(data, name, op, user, now_ms)
 
+    def after_cut(self, before: dict, data: dict, op: dict, user: str, now_ms: int) -> str:
+        # 내가 둔 뒤 상대가 이어 두었거나 새 판을 시작했으면 이미 적용된 것이다.
+        moves, earlier = data.get("moves") or [], before.get("moves") or []
+        if op.get("op") == "move" and [op.get("x"), op.get("y")] in moves:
+            return "done"
+        if op.get("op") == "new_game" and len(moves) < len(earlier):
+            return "done"
+        return super().after_cut(before, data, op, user, now_ms)
+
     def _texts(self, data: dict) -> list[str]:
         return [data["black"], data["white"]]
 

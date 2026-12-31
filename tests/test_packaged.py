@@ -313,7 +313,7 @@ def test_nothing_to_adopt_on_a_new_pc(places, store):
 @pytest.fixture
 def no_registry(monkeypatch):
     """레지스트리에 쓰려 들면 테스트가 실패한다."""
-    import winreg
+    winreg = pytest.importorskip("winreg")
 
     def refuse(*a, **k):
         raise AssertionError("스토어판이 레지스트리에 쓰려 했다")
@@ -435,6 +435,7 @@ def test_store_edition_does_not_check_github_for_updates(store, monkeypatch):
     assert timers == []
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="설치판의 업데이트는 Windows 전용")
 def test_classic_edition_still_checks_for_updates(qapp, monkeypatch):
     import main
     from PySide6.QtCore import QObject, Signal
@@ -508,6 +509,7 @@ def test_store_settings_say_where_to_change_a_locked_startup_task(
     dlg.deleteLater()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="설치판의 업데이트는 Windows 전용")
 def test_settings_dialog_is_unchanged_in_the_classic_edition(qapp):
     from app.ui.settings_dialog import SettingsDialog
 
@@ -642,6 +644,7 @@ print(json.dumps(report))
 '''
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="스토어판은 Windows 에만 있다")
 def test_whole_app_as_the_store_edition_stays_out_of_appdata(qapp):
     env = dict(os.environ)
     real = env.get("SYNCNOTES_TEST_REAL_APPDATA")
@@ -683,14 +686,25 @@ def _clsids_in_dll_source() -> dict[str, str]:
     return found
 
 
-def test_menu_dll_and_package_manifest_agree_on_the_menu_entries():
+@pytest.fixture
+def msix(monkeypatch):
+    """tools/make_msix.py. 들이면서 바꾸는 모듈 경로는 시험이 끝나면 되돌린다."""
     import importlib.util
-    from xml.etree import ElementTree
-
+    monkeypatch.setattr(sys, "path", list(sys.path))
     path = Path(__file__).resolve().parent.parent / "tools" / "make_msix.py"
     spec = importlib.util.spec_from_file_location("make_msix_for_test", path)
-    msix = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(msix)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _manifest(msix, arch):
+    return msix.manifest_text(arch, identity="Test.App", publisher="CN=Test",
+                              publisher_display="Test & Co")
+
+
+def test_menu_dll_and_package_manifest_agree_on_the_menu_entries(msix):
+    from xml.etree import ElementTree
 
     # DLL 이 아는 클래스와 묶음에 적는 클래스가 같아야 탐색기가 메뉴를 띄운다.
     assert _clsids_in_dll_source() == {
@@ -699,14 +713,42 @@ def test_menu_dll_and_package_manifest_agree_on_the_menu_entries():
     assert len({msix.CLSID_NEW_NOTE, msix.CLSID_LINK_NOTE, msix.CLSID_NEW_FOLDER,
                 msix.CLSID_CLIP_NOTE}) == 4
 
-    text = msix.MANIFEST.format(
-        identity='"Test.App"', publisher='"CN=Test"', version='"1.0.0.0"',
-        publisher_display="Test", languages='    <Resource Language="ko-KR" />',
-        exe=msix.EXE_NAME, task=msix.STARTUP_TASK_ID, alias=msix.ALIAS, port=5555,
-        find_port=5555, menu_dll=msix.MENU_DLL, clsid_new=msix.CLSID_NEW_NOTE,
-        clsid_link=msix.CLSID_LINK_NOTE, clsid_folder=msix.CLSID_NEW_FOLDER,
-        clsid_clip=msix.CLSID_CLIP_NOTE)
-    root = ElementTree.fromstring(text.encode("utf-8"))
+    root = ElementTree.fromstring(_manifest(msix, "x64").encode("utf-8"))
+    # AI 에이전트용 명령 memil: 시작 메뉴에 보이지 않는 둘째 앱이고, 콘솔 프로그램의 실행
+    # 별칭으로 부른다. 설치 스크립트와 빌드 설정도 같은 파일 이름을 쓴다.
+    ns = "{http://schemas.microsoft.com/appx/manifest/foundation/windows10}"
+    uap = "{http://schemas.microsoft.com/appx/manifest/uap/windows10}"
+    uap5 = "{http://schemas.microsoft.com/appx/manifest/uap/windows10/5}"
+    d4 = "{http://schemas.microsoft.com/appx/manifest/desktop/windows10/4}"
+    apps = list(root.iter(ns + "Application"))
+    assert [a.get("Executable") for a in apps] == [msix.EXE_NAME, "memil.exe"]
+    cli = apps[1]
+    assert cli.get(d4 + "SupportsMultipleInstances") == "true"
+    assert cli.find(uap + "VisualElements").get("AppListEntry") == "none"
+    assert apps[0].find(uap + "VisualElements").get("AppListEntry") is None
+    alias = cli.find(f".//{uap5}AppExecutionAlias")
+    assert alias.get(d4 + "Subsystem") == "console"
+    assert [a.get("Alias") for a in alias] == ["memil.exe"]
+    here = Path(__file__).resolve().parent.parent
+    from app.agent import install
+    assert msix.CLI_EXE_NAME == "memil.exe"
+    assert install.EXE_NAME == ("memil.exe" if sys.platform == "win32" else "memil")
+    iss = here / "installer.iss"
+    if iss.exists():                         # 저장소에 올리지 않는 파일이다
+        text_iss = iss.read_text(encoding="utf-8")
+        assert '#define CliExeName   "memil.exe"' in text_iss
+        assert 'Source: "{#SourceDir}\\{#CliExeName}"' in text_iss
+        assert 'Parameters: "--unregister"' in text_iss
+        # AI 앱이 MCP 로 켜 둔 memil 은 앱을 꺼도 남는다. 덮어 깔 때와 제거할 때 끈다.
+        assert 'taskkill /F /IM ""{#CliExeName}""' in text_iss
+        assert "'/C taskkill /F /IM \"{#CliExeName}\"'" in text_iss
+    build = here / "SyncNotes.spec"
+    if build.exists():
+        text_spec = build.read_text(encoding="utf-8")
+        assert "name='memil'" in text_spec and "console=True" in text_spec
+        # 에이전트가 부를 때 명령 창을 띄우지 않는다.
+        assert ">detached</consoleAllocationPolicy>" in text_spec
+        assert "hide_console='hide-early'" in text_spec
     com = "{http://schemas.microsoft.com/appx/manifest/com/windows10}"
     d10 = "{http://schemas.microsoft.com/appx/manifest/desktop/windows10/10}"
     classes = [el.get("Id") for el in root.iter(com + "Class")]
@@ -722,6 +764,68 @@ def test_menu_dll_and_package_manifest_agree_on_the_menu_entries():
                      ("MemilNewNoteFolder", msix.CLSID_NEW_FOLDER)]
 
 
+def test_the_arm64_package_differs_only_in_what_arm_pcs_need(msix):
+    x64, arm = (_manifest(msix, arch).splitlines() for arch in ("x64", "arm64"))
+    changed = [(a, b) for a, b in zip(x64, arm, strict=True) if a != b]
+    assert len(changed) == 2
+    (identity_x64, identity_arm), (family_x64, family_arm) = changed
+    assert 'ProcessorArchitecture="x64"' in identity_x64
+    assert 'ProcessorArchitecture="arm64"' in identity_arm
+    # ARM Windows 10 은 x64 앱을 돌리지 못한다.
+    assert 'MinVersion="10.0.17763.0"' in family_x64
+    assert 'MinVersion="10.0.22000.0"' in family_arm
+
+
+def test_arm_pcs_are_offered_the_arm64_package_first(msix, monkeypatch):
+    """스토어는 돌 수 있는 묶음 가운데 버전이 가장 높은 것을 주고, 같으면 x64 를 앞세운다."""
+    def number(arch):
+        return tuple(map(int, msix.package_version(arch).split(".")))
+    seen = []
+    for version in ("1.3.0", "1.3.1", "1.4.0", "1.4.9", "1.4.10", "2.0.0"):
+        monkeypatch.setattr(msix.config, "APP_VERSION", version)
+        assert msix.package_version() == f"{version}.0"
+        assert number("arm64") > number("x64")
+        assert number("arm64")[3] == 0               # 넷째 자리는 스토어의 것이다
+        seen.append(number("arm64"))
+    assert seen == sorted(set(seen))                 # 다음 버전은 늘 더 높다
+    assert msix.package_path(Path("d/MemilMemo.msix"), "x64").name == "MemilMemo.msix"
+    assert msix.package_path(Path("d/MemilMemo.msix"), "arm64").name == "MemilMemo-arm64.msix"
+
+
+def test_a_wrong_or_old_menu_dll_is_not_packed(msix, monkeypatch, tmp_path):
+    """CPU 가 다르거나 옛 소스로 빌드한 DLL 을 넣으면 메뉴가 조용히 사라진다."""
+    ext = msix.build_shellext
+    arches = {name: arch._replace(folder=tmp_path / name) for name, arch in ext.ARCHES.items()}
+    monkeypatch.setattr(ext, "ARCHES", arches)
+
+    def put(name, machine, stamp):
+        arches[name].folder.mkdir(exist_ok=True)
+        head = b"MZ".ljust(0x3C, b"\0") + (0x40).to_bytes(4, "little")
+        arches[name].dll.write_bytes(head + b"PE\0\0" + machine.to_bytes(2, "little"))
+        arches[name].stamp.write_text(stamp, encoding="ascii")
+
+    assert "없습니다" in ext.problem("arm64")
+    put("arm64", 0x8664, ext.source_hash())
+    assert "arm64 용 DLL 이 아닙니다" in ext.problem("arm64")
+    put("arm64", 0xAA64, "0" * 64)
+    assert "지금 소스로" in ext.problem("arm64")
+    put("arm64", 0xAA64, ext.source_hash())
+    assert ext.problem("arm64") == ""
+    # 하나라도 준비되지 않았으면 묶음을 만들지 않는다.
+    app = tmp_path / "app"
+    app.mkdir()
+    for name in (msix.EXE_NAME, msix.CLI_EXE_NAME):
+        (app / name).write_bytes(b"")
+    out = tmp_path / "out" / "MemilMemo.msix"
+    monkeypatch.setattr(sys, "argv", ["make_msix.py", "--source", str(app), "--work",
+                                      str(tmp_path / "work"), "--out", str(out)])
+    with pytest.raises(SystemExit, match="build_shellext"):
+        msix.main()
+    assert not out.parent.exists() and not (tmp_path / "work").exists()
+
+
+@pytest.mark.skipif(not (Path(__file__).resolve().parent.parent / "SyncNotes.spec").exists(),
+                    reason="저장소에 올리지 않는 파일이다")
 def test_the_build_keeps_every_qt_module_the_app_uses():
     """SyncNotes.spec 의 제외 목록에 앱이 들이는 Qt 모듈이 있으면 빌드본에서만 기능이 죽는다."""
     import re
@@ -740,6 +844,8 @@ def test_the_build_keeps_every_qt_module_the_app_uses():
     assert not used & excluded
 
 
+@pytest.mark.skipif(not (Path(__file__).resolve().parent.parent / "installer.iss").exists(),
+                    reason="저장소에 올리지 않는 파일이다")
 def test_the_installer_removes_what_the_build_no_longer_has():
     """덮어 깔 때 옛 파일이 남지 않게, 빌드에서 뺀 것은 설치 스크립트가 지운다."""
     root = Path(__file__).resolve().parent.parent

@@ -49,6 +49,8 @@ def _parse_args() -> argparse.Namespace:
 
 
 ARGS = _parse_args()
+# 앱이 sys.argv 를 Qt 에 넘긴다. Qt 도 --platform 을 읽으므로 여기 인자는 남기지 않는다.
+del sys.argv[1:]
 PORT = ARGS.port
 OUT = Path(ARGS.out).resolve()
 OUT.mkdir(parents=True, exist_ok=True)

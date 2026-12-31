@@ -96,16 +96,16 @@ def test_a_test_run_never_touches_the_real_network(monkeypatch):
 
 
 def test_sharing_pcs_answer_with_who_and_where(qapp, hosts):
-    a = hosts(lambda: told(OTHER, 5555, "H1", locked=True))
+    a = hosts(lambda: told(OTHER, 5555, "H1", locked=True, bound=True))
     b = hosts(lambda: told("서연", 5601, "H2", took_over_from="H1"))
 
     found = search(qapp, [a, b])
 
     assert found == [
         {"address": "127.0.0.1", "port": 5555, "host": OTHER, "host_id": "H1",
-         "took_over_from": "", "locked": True},
+         "took_over_from": "", "locked": True, "bound": True},
         {"address": "127.0.0.1", "port": 5601, "host": "서연", "host_id": "H2",
-         "took_over_from": "H1", "locked": False},
+         "took_over_from": "H1", "locked": False, "bound": False},
     ]
 
 
@@ -242,7 +242,7 @@ def test_a_takeover_keeps_shared_reminders_notices_and_widgets(tmp_path):
 
 FOUND = [
     {"address": "192.168.10.3", "port": 5555, "host": OTHER, "host_id": "H1",
-     "took_over_from": "", "locked": True},
+     "took_over_from": "", "locked": True, "bound": True},
     {"address": "192.168.10.7", "port": 5601, "host": "서연", "host_id": "H2",
      "took_over_from": "", "locked": False},
 ]
@@ -388,7 +388,7 @@ def test_with_a_password_the_new_address_is_tried_without_asking(guest):
     join(guest)
     lose(guest, mw.FIND_AFTER_FAILS)
 
-    searcher().finished.emit([moved(locked=True)])
+    searcher().finished.emit([moved(locked=True, bound=True)])
 
     assert guest._client.calls == [("follow", "192.168.10.44", 5555)]
     assert guest.asked == []
@@ -398,7 +398,7 @@ def test_with_a_password_the_new_address_is_tried_without_asking(guest):
     saved = json.loads(guest._local.path.read_text(encoding="utf-8"))
     assert saved["last_host_ip"] == "192.168.10.44"
     # 아니던 곳은 다시 찔러 보지 않는다.
-    searcher().finished.emit([moved(locked=True)])
+    searcher().finished.emit([moved(locked=True, bound=True)])
     assert len(guest._client.calls) == 1
 
 

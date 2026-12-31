@@ -29,6 +29,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import desktop_icons, i18n
+from ..mac_keys import is_delete
 from ..settings import (
     VIEW_COMPACT,
     VIEW_DETAILED,
@@ -244,7 +245,7 @@ class NoteIconView(QWidget):
         if key in (Qt.Key_Return, Qt.Key_Enter) and self._selected:
             for nid in list(self._selected):
                 self.activated.emit(nid)
-        elif key == Qt.Key_Delete and self._selected:
+        elif is_delete(key, event.modifiers()) and self._selected:
             self.deleteRequested.emit(list(self._selected))
         elif key == Qt.Key_A and event.modifiers() & Qt.ControlModifier:
             self.select(self.ids())
@@ -431,6 +432,10 @@ class FolderWindow(QWidget):
         self._sync_cards(items)
         self._has_notes = bool(items)
         self._refresh_view()
+
+    def refresh_stamps(self) -> None:
+        for card in self._cards.values():
+            card.refresh_stamp()
 
     def _sync_cards(self, items: list[dict[str, Any]]) -> None:
         wanted = [item["id"] for item in items]

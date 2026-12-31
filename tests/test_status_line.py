@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import time
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -37,6 +38,14 @@ def host(qapp, monkeypatch):
     w.deleteLater()
 
 
+def _until(check, ms: int = 3000) -> bool:
+    """움직임이 끝나기를 기다린다. 바쁜 PC 에서는 정해진 시간보다 늦게 끝난다."""
+    end = time.monotonic() + ms / 1000
+    while not check() and time.monotonic() < end:
+        QTest.qWait(10)
+    return check()
+
+
 def _undo(line: sl.StatusLine) -> QPushButton:
     b = QPushButton("되돌리기", line)
     b.hide()
@@ -50,27 +59,25 @@ def test_message_rises_over_the_list_without_pushing_it(qapp, host):
     line.showMessage("연결이 끊겼습니다.", 3000)
     assert line.currentMessage() == "연결이 끊겼습니다." and line.isVisible()
     assert line.progress() < 1.0                     # 올라오는 중
-    QTest.qWait(sl.ENTER_MS + 120)
     h = line.line_height()
-    assert line.progress() == 1.0
+    assert _until(lambda: line.progress() == 1.0)
     assert line.geometry().getRect() == (0, host.height() - h, host.width(), h)
     assert host.list.geometry() == before            # 목록은 그대로
     line.clearMessage()
     assert line.currentMessage() == "" and line.isVisible()
     assert line._label.text() == "연결이 끊겼습니다."   # 내려가는 동안 글은 남는다
-    QTest.qWait(sl.EXIT_MS + 120)
-    assert not line.isVisible() and line.progress() == 0.0 and line._label.text() == ""
+    assert _until(lambda: not line.isVisible())
+    assert line.progress() == 0.0 and line._label.text() == ""
     assert host.list.geometry() == before
 
 
 def test_timeout_takes_the_line_down_and_a_new_message_turns_it_back(qapp, host):
     line = sl.StatusLine(host)
     line.showMessage("민수님이 접속했습니다.", 150)
-    QTest.qWait(150 + 40)
-    assert line.currentMessage() == ""
+    assert _until(lambda: line.currentMessage() == "")
     line.showMessage("메모를 옮겼습니다.", 3000)     # 내려가던 줄이 다시 올라온다
-    QTest.qWait(sl.ENTER_MS + 120)
-    assert line.progress() == 1.0 and line._label.text() == "메모를 옮겼습니다."
+    assert _until(lambda: line.progress() == 1.0)
+    assert line._label.text() == "메모를 옮겼습니다."
 
 
 def test_without_motion_it_appears_and_leaves_at_once(qapp, host):

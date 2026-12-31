@@ -1,6 +1,43 @@
 """Release notes (English). Translated from ``ko.py``. Format: see ``__init__.py``."""
 
 TEXT = """
+## 1.4.0
+### AI agents
+- Turn on Settings > AI agent and AI agents can read, create, and change your notes.
+- Agents that run commands connect with the memil command, and AI apps that support MCP connect with the MCP settings.
+- You can register MemilMemo's instructions with Claude Code, Codex, and others automatically.
+- You can save a Claude Desktop extension file to connect MemilMemo.
+- You can set what AI agents may do and enter working instructions for them.
+- Changes made by an AI agent are marked "AI" in the edit history.
+- You can be notified when your AI agent changes a note.
+### Convenience
+- "To-dos" in the main window gathers the open to-dos of all your notes so you can check them off in one place.
+- Files kept in a note can also be opened on the other PCs (up to 200 MB).
+- You can set "Always on top" for each note.
+- You can delete all checked items at once from the More menu of a note.
+- You can choose whether others are notified when you create or edit a note.
+- Entering an email address as a link opens a new message in your mail app.
+### Changes
+- "Private" notes now appear only on PCs you have allowed, even if the names are the same.
+- Strengthened the safety checks for opening files and links received from other PCs.
+- Confirmation and notice windows now look like the other windows.
+- The order of "Done" and "Cancel" in widget settings now matches the other windows.
+### Fixes
+- Fixed the app still showing as connected after the connection to the sharing PC was lost because of sleep or an unplugged network cable.
+- Fixed changes that could be lost if you quit the app while disconnected right after saving text or adding a widget.
+- Fixed text that could be lost if another PC changed the note's folder or visibility while the text was being saved.
+- Fixed widgets becoming unusable if the connection was lost right after they were added.
+- Fixed actions in a widget not being applied if the connection was lost right after them.
+- Fixed notes staying "being edited" on other PCs after an earlier version was restored on the sharing PC.
+- Fixed D-day, the calendar, and dates in the list staying on the previous day when the date changed while the app was running.
+- Fixed old formatting that could remain when a formatted note was changed to plain text on another PC.
+- Fixed the space above and below a widget changing when its note was edited.
+- Fixed slow display and typing in notes with long text that has no spaces.
+- Fixed long text in alert cards being cut off at the top and bottom.
+- Fixed the "Attach as" button covering the name of a file attached as a link.
+- Fixed a possible crash when all text was deleted on another PC from a note showing the "Attach as" button.
+- Fixed some features that could stop working from time to time while sharing notes (Store version only).
+
 ## 1.3.0
 ### Videos, slides, and tables
 - You can add a video to a note and play it inside the note or in full screen.

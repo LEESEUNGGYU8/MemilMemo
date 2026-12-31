@@ -12,7 +12,8 @@ Windows 기본 상단바(회색 띠, 작은 제목, 프로그램 아이콘) 대�
 Windows 에서는 창 스타일에 캡션과 두꺼운 테두리를 되돌려 주고(맞춤과 애니메이션이
 살아난다), 그 테두리 자리는 WM_NCCALCSIZE 로 없애며, 가장자리와 최대화 단추는
 WM_NCHITTEST 로 알려 준다. 메시지는 앱 전체의 네이티브 필터 하나가 받아, 등록한
-창의 것만 다룬다. 다른 운영체제와 시험(offscreen)에서는 상단바만 그린다.
+창의 것만 다룬다. macOS 에서는 모서리를 둥글린다(``mac_frame``). 그 밖의 운영체제와
+시험(offscreen)에서는 상단바만 그린다.
 
 상단바의 종류:
 
@@ -20,8 +21,8 @@ WM_NCHITTEST 로 알려 준다. 메시지는 앱 전체의 네이티브 필터 �
   아이콘과 이름, 오른쪽에 최소화, 최대화, 닫기(46x48, 닫기는 빨강).
 * ``DIALOG``: 대화 상자. 높이 52, 본문과 같은 왼쪽 선(20px)에 창 아이콘과 제목,
   닫기는 둥근 단추 하나.
-* ``BARE``: 확인 창. 제목을 그리지 않고 둥근 닫기만(묻는 말이 곧 제목이고, 그 옆에
-  묻는 아이콘이 있다).
+* ``BARE``: 확인 창. 대화 상자와 같은 높이에 둥근 닫기만 있다. 묻는 말이 곧 제목이므로
+  창의 글이 상단바 자리까지 올라온다(여백을 늘리지 않고 바탕도 칠하지 않는다).
 
 창 아이콘과 이름은 같은 크기다(``MARK_SIZE``, ``TITLE_PX``). 메인 창만 조금 크다
 (``TitleBar.set_lead_size``).
@@ -56,9 +57,10 @@ from PySide6.QtWidgets import (
 )
 
 from .. import i18n
+from . import mac_frame, mac_window
 
 WINDOW, DIALOG, BARE = "window", "dialog", "bare"
-HEIGHTS = {WINDOW: 48, DIALOG: 52, BARE: 40}
+HEIGHTS = {WINDOW: 48, DIALOG: 52, BARE: 52}
 MARK_SIZE = 22               # 상단바의 창 아이콘
 TITLE_PX = 15                # 상단바의 창 이름
 _MARK_GAP = 8                # 아이콘과 이름 사이
@@ -391,6 +393,8 @@ class TitleBar(QWidget):
         super().mouseDoubleClickEvent(event)
 
     def paintEvent(self, _event) -> None:
+        if self.kind == BARE:
+            return                          # 아래에 놓인 묻는 말이 보인다
         p = QPainter(self)
         p.fillRect(self.rect(), QColor("#FFFFFF"))
 
@@ -442,20 +446,26 @@ class _Keeper(QObject):
         if obj is not self._window:
             return False
         t = event.type()
-        if t == QEvent.Resize and self._overlay:
+        if t == QEvent.Paint:
+            if mac_frame.active():
+                mac_frame.fill(self._window, event.rect())
+        elif t == QEvent.Resize and self._overlay:
             self._bar.setGeometry(0, 0, self._window.width(), self._bar.height())
             self._bar.raise_()
         elif t == QEvent.WindowIconChange and self._bar._mark is not None:
             self._bar._mark.update()
         elif t in (QEvent.WindowStateChange, QEvent.ActivationChange):
             self._bar.refresh_state()
+            if t == QEvent.WindowStateChange and mac_frame.active():
+                self._attach_native()        # 전체 화면은 각지게, 돌아오면 다시 둥글게
         elif t in (QEvent.Show, QEvent.WinIdChange):
             self._bar.refresh_state()
             self._attach_native()
         return False
 
     def _attach_native(self) -> None:
-        if not _is_windows() or QApplication.platformName() != "windows":
+        mac = mac_frame.active()
+        if not mac and (not _is_windows() or QApplication.platformName() != "windows"):
             return
         handle = self._window.windowHandle()
         if handle is not None and handle is not self._handle:
@@ -466,6 +476,11 @@ class _Keeper(QObject):
         # 창의 지금 핸들(없으면 지금 만든다). 위젯의 winId() 는 옛 값일 수 있다.
         hwnd = int(handle.winId()) if handle is not None else int(self._window.winId())
         if not hwnd:
+            return
+        if mac:
+            mac_frame.round_corners(hwnd, 0 if self._window.isFullScreen() else mac_frame.RADIUS)
+            if not self.resizable():
+                mac_window.fix_size(self._window)
             return
         if hwnd != self._hwnd:
             _native.forget(self._hwnd)
@@ -487,13 +502,15 @@ def install(window: QWidget, kind: str = DIALOG, *, minimize: bool | None = None
         return existing
     big = kind == WINDOW
     window.setWindowFlags(window.windowFlags() | Qt.FramelessWindowHint)
+    if mac_frame.active():
+        mac_frame.prepare(window)
     bar = TitleBar(window, kind,
                    minimize=big if minimize is None else minimize,
                    maximize=big if maximize is None else maximize, mark=mark)
     overlay = not isinstance(window, QMainWindow)
     if overlay:
         lay = window.layout()
-        if lay is not None:
+        if lay is not None and kind != BARE:
             m = lay.contentsMargins()
             lay.setContentsMargins(m.left(), m.top() + bar.height(), m.right(), m.bottom())
         bar.setGeometry(0, 0, max(window.width(), 1), bar.height())

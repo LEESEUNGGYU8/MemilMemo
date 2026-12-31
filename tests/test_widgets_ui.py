@@ -296,7 +296,8 @@ def test_a_host_round_trip_keeps_every_pc_in_step(qapp):
     theirs.close()
 
 
-def test_calendar_editor_moves_months_and_toggles_packs(qapp):
+def test_calendar_editor_moves_months_and_toggles_packs(qapp, monkeypatch):
+    monkeypatch.setattr(cal.holidays, "system_region", lambda: "KR")
     ed, got = _editor("calendar", viewer=OTHER)
     ed.press(*ed.find_hit(local="month", step=1).center())
     assert ed.view["month"] == date(2026, 12, 1) and got == []          # 보는 달은 나만 바뀐다
@@ -319,7 +320,8 @@ def test_calendar_editor_moves_months_and_toggles_packs(qapp):
     ed.close()
 
 
-def test_calendar_keeps_one_height_and_notes_a_missing_table(qapp):
+def test_calendar_keeps_one_height_and_notes_a_missing_table(qapp, monkeypatch):
+    monkeypatch.setattr(cal.holidays, "system_region", lambda: "KR")
     kind = cal.CALENDAR
     data = kind.new_data(ME)
     heights = {kind.measure(data, 300, widgets.Ctx(today=date(2026, m, 1))) for m in (2, 9, 11)}

@@ -9,7 +9,7 @@ from . import packaging
 APP_NAME = "SyncNotes"
 # 앱 버전의 단일 출처. 자동 업데이트가 이 값을 GitHub 릴리스 태그와 비교한다.
 # 메밀메모로 이름을 바꾸면서 1.0.0 부터 다시 센다(SyncNotes 는 1.0.7 까지였다).
-APP_VERSION = "1.3.0"
+APP_VERSION = "1.4.0"
 # 닉네임의 길이 상한. 참여한 PC 마다 이 이름을 적어 두므로 끝없이 길면 안 된다.
 MAX_NICKNAME_LENGTH = 64
 
@@ -174,7 +174,12 @@ def isolated_run() -> bool:
 
     그런 실행은 실제로 쓰고 있는 앱과 섞이면 안 된다. 같은 파이프 이름으로 듣지
     않고(ipc.ipc_name), 작업 표시줄 목록이나 우클릭 메뉴 같은 사용자 환경을 고쳐
-    쓰지 않는다. 알 수 없을 때는 평소 실행으로 본다."""
+    쓰지 않는다. 알 수 없을 때는 평소 실행으로 본다.
+
+    Windows 가 아닌 곳에는 APPDATA 가 없다. 있으면 시험이 정해 준 것이다."""
+    if sys.platform != "win32":
+        return bool(os.environ.get("APPDATA"))
+
     def norm(p: str) -> str:
         return os.path.normcase(os.path.normpath(p))
 
@@ -224,7 +229,10 @@ PACKAGED_DATA_FOLDER = "MemilMemo"
 
 def classic_data_dir() -> Path:
     """설치판의 데이터 폴더. 폴더를 만들지 않는다."""
-    base = os.environ.get("APPDATA") or str(Path.home() / ".config")
+    base = os.environ.get("APPDATA")
+    if not base:
+        base = (Path.home() / "Library" / "Application Support"
+                if sys.platform == "darwin" else Path.home() / ".config")
     return Path(base) / APP_NAME
 
 
@@ -259,6 +267,11 @@ def default_backup_dir() -> Path:
 def default_drafts_path() -> Path:
     """공유 PC 와 끊긴 동안 이 PC 에서 쓴 메모(참여한 PC). 다시 붙으면 올릴지 묻는다."""
     return app_data_dir() / "offline.sqlite3"
+
+
+def default_device_path() -> Path:
+    """이 PC 의 신분증(app/device_id.py). 백업에 넣지 않는다."""
+    return app_data_dir() / "device.json"
 
 
 def default_replica_path() -> Path:

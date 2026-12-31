@@ -2,12 +2,13 @@
 from __future__ import annotations
 
 import os
+import sys
 
 import pytest
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
-from PySide6.QtCore import QMimeData, QUrl  # noqa: E402
+from PySide6.QtCore import QMimeData, QUrl, Qt  # noqa: E402
 from PySide6.QtGui import QTextCursor  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
@@ -149,7 +150,9 @@ def test_a_link_offers_the_modes_of_its_file(qapp, tmp_path):
                   "file://server/share/a.pdf"):
         assert edit.link_modes(other) == []
     edit.media_insert = lambda *_a: None
-    assert edit.link_modes("file://server/share/a.pdf") == ["link", "slides"]
+    # Mac 은 연결하지 않은 공유 폴더의 파일을 읽을 수 없으므로 링크로만 다룬다.
+    assert edit.link_modes("file://server/share/a.pdf") == (
+        [] if sys.platform == "darwin" else ["link", "slides", "file"])
 
 
 def test_a_link_changes_in_place(qapp, tmp_path):
@@ -174,3 +177,181 @@ def test_a_link_changes_in_place(qapp, tmp_path):
     edit.setPlainText("글")
     edit.switch_link(0, href, "text")
     assert edit.toPlainText() == "글"
+
+
+# ── 링크 옆의 '첨부 방식' 단추가 놓이는 자리 ──
+
+def shown_edit(width: int = 600, height: int = 200) -> RichTextEdit:
+    edit = RichTextEdit()
+    edit.media_insert = lambda *_a: None        # 슬라이드로 바꿀 수 있어야 PDF 링크에 단추가 뜬다
+    edit.setAttribute(Qt.WA_DontShowOnScreen)
+    edit.resize(width, height)
+    edit.show()
+    return edit
+
+
+def attach_pdf(edit, tmp_path, name: str = "발표.pdf"):
+    """PDF 를 링크로 첨부하고 (단추의 자리, 링크 끝의 커서 자리, 링크 끝의 커서)를 돌려준다."""
+    pdf = tmp_path / name
+    pdf.write_bytes(b"%PDF-1.4\n")
+    edit.insertFromMimeData(files_mime(pdf))
+    QApplication.processEvents()
+    return chip_and_row(edit, name)
+
+
+def chip_and_row(edit, name: str):
+    run = edit.link_at(edit.toPlainText().index(name[:2]) + 1)
+    end = edit._cursor_at(run[1])
+    return edit.attach_button().geometry(), edit.cursorRect(end), end
+
+
+def narrow_to(edit, viewport_width: int, viewport_height: int | None = None) -> None:
+    """뷰포트가 이 크기가 되게 편집기를 줄인다."""
+    view = edit.viewport()
+    edit.resize(edit.width() - view.width() + viewport_width,
+                edit.height() if viewport_height is None
+                else edit.height() - view.height() + viewport_height)
+    QApplication.processEvents()
+
+
+def test_the_link_button_is_centred_on_the_link_text(qapp, tmp_path):
+    """단추는 링크 끝에서 8px 뒤에 있다. 단추의 가운데는 줄 상자의 가운데가 아니라 링크
+    글자의 가운데(기준선에서 대문자 높이의 절반 위)에 온다."""
+    from app.ui.attach_chip import cap_middle
+    edit = shown_edit()
+    chip, row, end = attach_pdf(edit, tmp_path)
+    assert chip.left() == row.right() + 8
+    line = end.block().layout().lineForTextPosition(end.positionInBlock())
+    font = end.charFormat().font().resolve(edit.document().defaultFont())
+    middle = row.top() + line.ascent() - cap_middle(font)
+    assert abs(chip.top() + chip.height() / 2 - middle) <= 1
+    # 글자가 커도 같다(줄은 높아지고 단추는 그 글자의 가운데에 온다).
+    edit.clear()
+    big = edit.currentCharFormat()
+    big.setFontPointSize(24)
+    edit.setCurrentCharFormat(big)
+    chip, row, end = attach_pdf(edit, tmp_path)
+    line = end.block().layout().lineForTextPosition(end.positionInBlock())
+    font = end.charFormat().font().resolve(edit.document().defaultFont())
+    assert font.pointSizeF() == 24
+    middle = row.top() + line.ascent() - cap_middle(font)
+    assert abs(chip.top() + chip.height() / 2 - middle) <= 1
+    assert row.top() <= chip.top() and chip.bottom() <= row.bottom()       # 줄 밖으로 나가지 않는다
+
+
+def test_the_button_text_is_in_the_middle_of_its_box(qapp):
+    """단추 안의 글자: 위 여백과 아래 여백이 같다(스타일을 입힌 QToolButton 은 글꼴의 위쪽
+    여백만큼 글자가 아래로 내려갔다). 앱의 글꼴로 그려 픽셀을 센다."""
+    from PySide6.QtGui import QFont, QFontDatabase
+    from app import config
+    from app.ui.attach_chip import AttachChip
+    known = set(QFontDatabase.families())
+    font_id = QFontDatabase.addApplicationFont(str(config.FONT_PATH))
+    family = QFontDatabase.applicationFontFamilies(font_id)[0]
+    try:
+        for text, in_line in (("HEH", True), ("첨부 방식", True), ("HEH", False)):
+            chip = AttachChip(text, in_line=in_line)
+            font = QFont(chip.font())
+            font.setFamily(family)
+            chip.setFont(font)
+            image = chip.grab().toImage()
+            scale = image.devicePixelRatio()
+            dark = [y for y in range(image.height())
+                    if any(image.pixelColor(x, y).lightness() < 140
+                           for x in range(int(9 * scale), int(30 * scale)))]
+            above, below = dark[0], image.height() - 1 - dark[-1]
+            assert abs(above - below) <= 1 * scale, (text, above, below)
+    finally:
+        if family not in known:         # 앞선 시험이 등록해 둔 글꼴이면 그대로 둔다
+            QFontDatabase.removeApplicationFont(font_id)
+
+
+def test_the_link_button_does_not_cover_a_name_that_fills_the_row(qapp, tmp_path):
+    """링크가 줄 끝까지 차면 단추는 줄 바로 아래에, 링크 끝에 맞춰 놓인다. 아래가 화면 밖이면
+    줄 위에 놓인다. 폭이 바뀌면 다시 놓인다."""
+    edit = shown_edit()
+    edit.setPlainText("첫 줄\n둘째 줄\n")
+    edit.moveCursor(QTextCursor.End)
+    chip, row, _end = attach_pdf(edit, tmp_path, "회의 자료 정리본.pdf")
+    assert chip.left() == row.right() + 8 and chip.top() < row.bottom()      # 넓을 때는 같은 줄
+    narrow_to(edit, row.right() + 20)
+    chip, row, _end = chip_and_row(edit, "회의 자료 정리본.pdf")
+    assert chip.top() == row.bottom() + 1 + 2 and chip.right() == row.right() - 1
+    narrow_to(edit, row.right() + 20, row.bottom() + 8)
+    chip, row, _end = chip_and_row(edit, "회의 자료 정리본.pdf")
+    assert chip.bottom() + 1 + 2 == row.top() and chip.right() == row.right() - 1
+    narrow_to(edit, 600, 200)
+    chip, row, _end = chip_and_row(edit, "회의 자료 정리본.pdf")
+    assert chip.left() == row.right() + 8 and chip.top() < row.bottom()
+
+
+def test_text_after_the_link_decides_where_the_button_goes(qapp, tmp_path):
+    """링크 뒤에 글이 이어지면 단추는 그 줄의 글이 끝난 뒤에 놓인다. 줄 끝에 자리가 모자라면
+    같은 줄의 오른쪽 끝에 붙는다(넘친 만큼만 글을 가리고, 링크는 가리지 않는다)."""
+    edit = shown_edit()
+    edit.setPlainText("앞글 뒷글이 이어집니다")
+    cursor = edit.textCursor()
+    cursor.setPosition(3)
+    edit.setTextCursor(cursor)
+    chip, row, end = attach_pdf(edit, tmp_path)
+    tail = QTextCursor(end)
+    tail.movePosition(QTextCursor.MoveOperation.EndOfLine)
+    row_end = edit.cursorRect(tail).right()
+    assert row_end > row.right() + 40 and chip.left() == row_end + 8
+    narrow_to(edit, row_end + 8 + chip.width() + 4 - 3)        # 3px 모자란다: 간격이 5px 로 준다
+    chip, row, _end = chip_and_row(edit, "발표.pdf")
+    assert chip.left() == row_end + 5 and chip.top() < row.bottom()
+    narrow_to(edit, row_end + 30)
+    chip, row, _end = chip_and_row(edit, "발표.pdf")
+    assert chip.right() == edit.viewport().width() - 4 - 1 and chip.top() < row.bottom()
+    assert chip.left() > row.right()                # 링크는 가리지 않는다
+
+
+def test_the_button_opens_the_app_menu_under_it(qapp, tmp_path, monkeypatch):
+    """단추를 누르면 그 왼쪽 아래에 방식 목록이 뜬다. 지금 방식에 체크가 있고, 다른 방식을
+    고르면 바뀐다."""
+    from PySide6.QtCore import QPoint
+    from app.ui import edit_menu
+    txt = tmp_path / "회의.txt"
+    txt.write_text("첫 줄", encoding="utf-8")
+    edit = shown_edit()
+    edit.insertFromMimeData(files_mime(txt))
+    button = edit.attach_button()
+    seen = {}
+
+    def run(menu, pos):
+        seen["at"] = pos
+        seen["rows"] = [(a.text(), a.isChecked()) for a in menu.actions()]
+        next(a for a in menu.actions() if a.text() == "링크").trigger()
+
+    monkeypatch.setattr(edit_menu, "run_menu", run)
+    under = button.mapToGlobal(QPoint(0, button.height() + 2))
+    button.click()
+    assert seen["at"] == under
+    assert seen["rows"] == [("글", True), ("링크", False), ("글과 링크", False),
+                            ("파일", False)]
+    assert "첫 줄" not in edit.toPlainText() and "회의.txt" in edit.toPlainText()
+
+
+def test_clearing_the_note_while_the_button_is_up_is_safe(qapp, tmp_path):
+    """단추가 떠 있는 동안 문서가 비워져도(다른 PC 가 본문을 지웠다) 죽지 않는다. 문서를 비우는
+    도중에 들고 있던 커서를 놓으면 Qt 가 죽은 커서를 목록에 되살려 다음 편집에서 죽는다.
+    커서는 이벤트 루프로 돌아간 뒤에 놓는다."""
+    txt = tmp_path / "a.txt"
+    txt.write_text("글", encoding="utf-8")
+    for _round in range(20):
+        edit = RichTextEdit()
+        edit.insertFromMimeData(files_mime(txt))
+        assert edit.attach_button() is not None
+        held = []
+        edit.document().contentsChange.connect(lambda *_a, e=edit: held.append(len(e._attach_dead)))
+        edit.clear()
+        assert edit.attach_button() is None and held and held[0] == 1    # 비우는 도중에는 쥐고 있다
+        cursor = edit.textCursor()
+        for _line in range(30):
+            cursor.insertText("다시 쓴 글")
+            cursor.insertBlock()
+        QApplication.processEvents()
+        assert edit._attach_dead == []
+        edit.deleteLater()
+    QApplication.processEvents()

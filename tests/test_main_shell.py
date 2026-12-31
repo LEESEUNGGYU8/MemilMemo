@@ -100,6 +100,26 @@ def test_my_icon_tip_says_only_the_name_and_whether_i_am_online(window):
     assert window._me_btn.toolTip() == "지우 / 온라인"
 
 
+def test_rows_in_the_rail_never_overlap_in_a_low_window(qapp):
+    box = QWidget()
+    box.resize(300, 700)
+    rail = shell.Rail(box)
+    box.show()
+    for height in (560, 420, 372):              # 372 는 가장 낮은 창(420)의 옆줄
+        rail.resize(shell.RAIL_WIDTH, height)
+        qapp.processEvents()
+        rows = [*rail.places.values(), rail._list_area, rail.trash_button,
+                rail.history_button, rail.settings_button]
+        for above, below in zip(rows, rows[1:]):
+            assert above.geometry().bottom() < below.geometry().top()
+        assert rows[-1].geometry().bottom() < height
+    assert rail.settings_button.height() == shell.RailButton.LOWEST
+    rail.resize(shell.RAIL_WIDTH, 560)
+    qapp.processEvents()
+    assert rail.settings_button.height() == shell.RailButton.HEIGHT
+    box.close()
+
+
 def test_a_folder_in_the_rail_opens_its_menu(window, monkeypatch):
     shown = []
     monkeypatch.setattr(edit_menu, "run_menu",

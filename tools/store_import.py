@@ -2,11 +2,12 @@
 
     python tools/store_import.py etc/store/export/listing-1.2.0.csv etc/store/import-1.3.0 --section 9
 
-글은 etc/store/listing.md 에서, 그림은 etc/store/<언어>/01…10 과 dist/promo 의 대표 그림에서 읽는다.
-설명은 스토어에 있는 글을 유지하고 listing.md 에 새로 생긴 '- ' 줄만 제자리에 더한다. 검색어와 로고는 바꾸지 않는다.
+글은 etc/store/listing.md 에서, 그림은 etc/store/<언어>/01…(열 장까지)과 dist/promo 의 대표 그림에서 읽는다.
+설명은 listing.md 의 글로 바꾸고, 지금 글과 달라지는 줄을 화면에 보인다. 검색어와 로고는 바꾸지 않는다.
 """
 import argparse
 import csv
+import difflib
 import io
 import re
 import shutil
@@ -43,8 +44,24 @@ def fenced(text):
     return re.search(r"```\n(.*?)\n```", text, re.S).group(1).strip()
 
 
+def joined(text, cjk):
+    """문단 안의 줄바꿈을 이어 붙인다(listing.md 는 문단을 여러 줄로 적는다). '- ' 목록과 제목 줄은 그대로다."""
+    made = []
+    for block in re.split(r"\n{2,}", text.replace("**", "").strip()):
+        lines = [line.strip() for line in block.split("\n")]
+        prose = not any(line.startswith("- ") for line in lines)
+        made.append(("" if cjk else " ").join(lines) if prose else "\n".join(lines))
+    return "\n\n".join(made)
+
+
+def changed(before, after_text):
+    """달라지는 줄만 '- ' 와 '+ ' 를 붙여 돌려준다."""
+    lines = difflib.unified_diff(before.replace("\r\n", "\n").split("\n"), after_text.split("\n"), lineterm="", n=0)
+    return [line[0] + " " + line[1:] for line in lines if not line.startswith(("---", "+++", "@@"))]
+
+
 def texts(section):
-    """언어마다 (짧은 설명, 설명의 '- ' 줄, 제품 기능, 정렬 제목, 새로운 기능)."""
+    """언어마다 짧은 설명, 설명, 제품 기능, 정렬 제목, 새로운 기능."""
     full = (ROOT / "etc/store/listing.md").read_text(encoding="utf-8").replace("\r\n", "\n")
     info = full[full.index("\n## 2. "):full.index("\n## 3. ")]
     news = full[full.index(f"\n## {section}. "):]
@@ -53,27 +70,17 @@ def texts(section):
     for column, (title, _) in LANGS.items():
         part = re.split(r"\n### ", after(info, f"### {title}"))[0]
         heads = list(re.finditer(r"^\*\*.+?\*\*.*$", part, re.M))
-        short = part[heads[1].end():heads[2].start()].strip()
-        body = part[heads[2].end():heads[4].start()].strip().split("\n")
+        # 설명 안에도 '**주의사항**' 같은 제목이 있으므로 뒤쪽 제목은 이름으로 찾는다.
+        features = next(head for head in heads if head.group(0).startswith("**제품 기능**"))
+        sort = next(head for head in heads if head.group(0).startswith("**정렬 제목**"))
         made[column] = {
-            "short": short,
-            "bullets": [line for line in body if line.startswith("- ")],
-            "features": fenced(part[heads[4].end():]).split("\n"),
-            "sort": heads[5].group(0).split(": ", 1)[1].strip(),
+            "short": part[heads[1].end():heads[2].start()].strip(),
+            "description": joined(part[heads[2].end():features.start()], column.startswith(("ja", "zh"))),
+            "features": fenced(part[features.end():]).split("\n"),
+            "sort": sort.group(0).split(": ", 1)[1].strip(),
             "news": fenced(after(news, title)),
         }
     return made
-
-
-def merged(current, bullets):
-    """current 에 없는 bullets 를 그 앞 줄 바로 다음에 더한다."""
-    lines = current.split("\n")
-    added = []
-    for before, bullet in zip([None, *bullets], bullets, strict=False):
-        if bullet not in lines:
-            lines.insert(lines.index(before) + 1, bullet)
-            added.append(bullet)
-    return "\n".join(lines), added
 
 
 def main():
@@ -102,8 +109,8 @@ def main():
         def put(name, value, at=at):
             field[name][at] = value
 
-        description, added = merged(field["Description"][at], text["bullets"])
-        put("Description", description)
+        difference = changed(field["Description"][at], text["description"])
+        put("Description", text["description"])
         put("ReleaseNotes", text["news"])
         put("ShortDescription", text["short"])
         put("SortTitle", text["sort"])
@@ -114,6 +121,8 @@ def main():
         for number, shot in enumerate(shots, 1):
             shutil.copy2(shot, images / folder / shot.name)
             put(f"DesktopScreenshot{number}", f"{args.out.name}/images/{folder}/{shot.name}")
+        for number in range(len(shots) + 1, 11):          # 장수가 줄면 남는 자리를 비운다
+            put(f"DesktopScreenshot{number}", "")
         put("PromoImage1920x1080", f"{args.out.name}/images/{hero}")
 
         for name, limit in LIMITS.items():
@@ -121,7 +130,9 @@ def main():
                 raise SystemExit(f"{column} {name}: {len(field[name][at])}자")
         if any(len(line) > FEATURE_LIMIT for line in text["features"]) or len(text["features"]) > FEATURES:
             raise SystemExit(f"{column}: 제품 기능이 한도를 넘음")
-        print(column, "그림", len(shots), "기능", len(text["features"]), "설명에 더한 줄", len(added))
+        print(column, "그림", len(shots), "기능", len(text["features"]), "설명에서 달라지는 줄", len(difference))
+        for line in difference:
+            print("   ", line)
 
     out = io.StringIO(newline="")
     csv.writer(out, lineterminator="\r\n").writerows(rows)

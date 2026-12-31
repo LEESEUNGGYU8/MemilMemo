@@ -173,6 +173,10 @@ def _hresult(error: BaseException) -> int:
     return int(code) & 0xFFFFFFFF
 
 
+# 매크로를 담을 수 없는 형식.
+_NO_MACROS = frozenset(("pptx", "ppsx", "odp"))
+
+
 def _patient(call, cancelled: Callable[[], bool], tries: int = 60):
     """PowerPoint 가 바쁘다고 하면 기다렸다가 다시 부른다."""
     for left in range(tries, 0, -1):
@@ -277,9 +281,13 @@ def ppt_pages(path: Path, ext: str, limit: int, cancelled: Callable[[], bool],
             app = _patient(lambda: comtypes.client.CreateObject(
                 "PowerPoint.Application", dynamic=True), cancelled)
             watch = _Watch(_pid_of(app), ours)
+            blocked = False
             with contextlib.suppress(Exception):
-                security = app.AutomationSecurity
-                app.AutomationSecurity = 3      # 매크로를 실행하지 않는다
+                security = _patient(lambda: app.AutomationSecurity, cancelled)
+                _patient(lambda: setattr(app, "AutomationSecurity", 3), cancelled)
+                blocked = int(_patient(lambda: app.AutomationSecurity, cancelled)) == 3
+            if not blocked and ext not in _NO_MACROS:
+                raise MediaError(E_APP)     # 매크로를 막지 못했다. 받은 파일일 수 있어 열지 않는다
             # 암호를 묻는 창 대신 오류가 나게 틀린 암호를 붙인다. 암호가 없는 파일은
             # 이 값을 쓰지 않는다.
             deck = _patient(lambda: app.Presentations.Open(

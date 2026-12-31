@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 import os
+import sys
 
 import pytest
 
@@ -10,7 +11,7 @@ os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
 from PySide6.QtCore import QCoreApplication  # noqa: E402
 
-from app import config, i18n, ipc, updater  # noqa: E402
+from app import config, i18n, ipc, packaging, updater  # noqa: E402
 
 REPO = "MemilMemo"
 
@@ -107,6 +108,7 @@ def test_installer_name_has_no_version():
 
 # ── 시험 실행 구분 ───────────────────────────────────────────────────────
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 전용")
 def test_isolated_run_compares_appdata_with_the_real_folder(monkeypatch):
     monkeypatch.setattr(config, "_real_appdata", lambda: r"C:\Users\me\AppData\Roaming")
     monkeypatch.setenv("APPDATA", r"C:\Users\me\AppData\Roaming")
@@ -117,12 +119,14 @@ def test_isolated_run_compares_appdata_with_the_real_folder(monkeypatch):
     assert config.isolated_run()
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 전용")
 def test_isolated_run_is_false_when_unknown(monkeypatch):
     monkeypatch.setattr(config, "_real_appdata", lambda: None)
     monkeypatch.setenv("APPDATA", r"C:\Temp\x")
     assert not config.isolated_run()             # 모르면 평소 실행으로 본다
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 전용")
 def test_pipe_name_differs_for_an_isolated_run(monkeypatch):
     monkeypatch.setattr(config, "_real_appdata", lambda: r"C:\Users\me\AppData\Roaming")
     monkeypatch.setenv("APPDATA", r"C:\Users\me\AppData\Roaming")
@@ -136,6 +140,30 @@ def test_pipe_name_differs_for_an_isolated_run(monkeypatch):
     assert a != b                                 # 폴더가 다르면 서로도 섞이지 않는다
     monkeypatch.setenv("APPDATA", r"C:\Temp\a")
     assert ipc.ipc_name() == a                    # 같은 폴더의 두 번째 실행은 같은 이름
+
+
+def test_other_systems_use_their_own_folder_and_isolation(monkeypatch, tmp_path):
+    """Windows 가 아니면 APPDATA 가 없다. 시험이 정해 준 때만 따로 도는 실행이다."""
+    monkeypatch.setattr(config.sys, "platform", "darwin")
+    monkeypatch.setattr(config.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.delenv("APPDATA")
+    assert not config.isolated_run()
+    assert config.classic_data_dir() == (
+        tmp_path / "Library" / "Application Support" / config.APP_NAME)
+    monkeypatch.setenv("APPDATA", str(tmp_path / "x"))
+    assert config.isolated_run()
+    assert config.classic_data_dir() == tmp_path / "x" / config.APP_NAME
+
+
+def test_only_the_windows_installer_edition_updates_itself(monkeypatch):
+    monkeypatch.setattr(packaging.sys, "platform", "win32")
+    monkeypatch.setattr(packaging, "is_packaged", lambda: False)
+    assert packaging.updates_itself()
+    monkeypatch.setattr(packaging, "is_packaged", lambda: True)
+    assert not packaging.updates_itself()
+    monkeypatch.setattr(packaging.sys, "platform", "darwin")
+    monkeypatch.setattr(packaging, "is_packaged", lambda: False)
+    assert not packaging.updates_itself()
 
 
 def test_this_test_run_is_isolated():

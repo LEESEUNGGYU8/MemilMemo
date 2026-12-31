@@ -8,7 +8,7 @@ from PySide6.QtCore import QAbstractNativeEventFilter, QObject, QSize, Qt, Signa
 from PySide6.QtGui import QColor, QPainter, QPen
 from PySide6.QtWidgets import QAbstractButton, QApplication, QWidget
 
-from .. import hotkeys, i18n
+from .. import hotkeys, i18n, mac_keys
 from .theme import COLOR_FOCUS
 
 
@@ -54,6 +54,11 @@ class GlobalKeys(QObject):
             self.keyboard.register = lambda *_a: 0
             self.keyboard.unregister = lambda *_a: None
             self.mouse.apply = lambda _bindings: None
+        elif hotkeys.is_mac():
+            from ..mac.hotkeys import Keyboard
+            carbon = Keyboard(self._on_carbon)
+            self.keyboard.register = carbon.register
+            self.keyboard.unregister = carbon.unregister
         self._from_hook.connect(self.triggered.emit, Qt.QueuedConnection)
         self._filter = _Filter(self)
         self._installed = False
@@ -67,12 +72,20 @@ class GlobalKeys(QObject):
         if self._held:
             return list(self.busy)          # 조합 칸이 받는 중이다. 다 받은 뒤에 건다.
         app = QApplication.instance()
-        if app is not None and not self._installed and hotkeys.is_windows():
-            app.installNativeEventFilter(self._filter)
+        if app is not None and not self._installed and (hotkeys.is_windows()
+                                                        or hotkeys.is_mac()):
+            if hotkeys.is_windows():        # Mac 은 app.mac.hotkeys 가 스스로 받는다
+                app.installNativeEventFilter(self._filter)
             self._installed = True
         self.busy = self.keyboard.apply({a: clean[a]["key"] for a in hotkeys.ACTIONS})
         self.mouse.apply({a: clean[a]["mouse"] for a in hotkeys.ACTIONS})
         return list(self.busy)
+
+    def _on_carbon(self, number: int) -> None:
+        action = self.keyboard.action_for(number)
+        if action is not None:
+            # 운영체제가 부른 자리에서 창을 만들지 않는다. 신호로 넘긴다.
+            self._from_hook.emit(action)
 
     def hold(self) -> None:
         """잠시 내려 둔다(설정의 조합 칸이 받는 동안)."""
@@ -94,7 +107,8 @@ class GlobalKeys(QObject):
         self.mouse.stop()
         app = QApplication.instance()
         if app is not None and self._installed:
-            app.removeNativeEventFilter(self._filter)
+            if hotkeys.is_windows():
+                app.removeNativeEventFilter(self._filter)
             self._installed = False
 
 
@@ -108,6 +122,8 @@ def display(text: str) -> str:
     names = {hotkeys.MOUSE_BACK: i18n.t("hotkey.mouse_back"),
              hotkeys.MOUSE_FORWARD: i18n.t("hotkey.mouse_forward"),
              hotkeys.MOUSE_MIDDLE: i18n.t("hotkey.mouse_middle")}
+    if hotkeys.is_mac():
+        return mac_keys.symbols(combo.mods, names.get(combo.key, combo.key))
     parts = [m for m in hotkeys.MODS if m in combo.mods]
     parts.append(names.get(combo.key, combo.key))
     return "+".join(parts)
@@ -128,6 +144,9 @@ _QT_KEYS = {
 def key_name(key: int, native_vk: int = 0) -> str:
     """Qt 키를 조합 글의 키 이름으로. 한글 자판에서 글자 키가 한글로 오면 가상 키
     번호로 영문 글자를 찾는다."""
+    if hotkeys.is_mac():
+        from ..mac.hotkeys import key_name as by_place
+        return by_place(native_vk) or _QT_KEYS.get(key, "")
     if Qt.Key_A <= key <= Qt.Key_Z:
         return chr(key)
     if Qt.Key_0 <= key <= Qt.Key_9:

@@ -5,6 +5,8 @@
 굵기마다 실제로 굵어지는지, 없는 한자는 같은 글자체의 시스템 글꼴로 가는지."""
 from __future__ import annotations
 
+import sys
+
 import pytest
 from PySide6.QtCore import QRect, Qt
 from PySide6.QtGui import QColor, QFont, QFontDatabase, QFontMetrics, QImage, QPainter
@@ -49,9 +51,9 @@ def test_subset_font_has_its_standard_charset_and_only_the_weights_the_app_uses(
     for c in (ord("A"), ord("é"), 0x3001, 0x3002, 0xFF0C, 0xFF1A, 0x300C, 0x3042):
         assert metrics.inFontUcs4(c), hex(c)
     # 이름 붙은 굵기가 많을수록 등록할 때 메모리가 그만큼 더 든다. Thin 은 축의 기본값이라
-    # 남는다(메모리는 더 들지 않는다).
-    assert QFontDatabase.styles(family) == ["Thin", "Regular", "Medium", "SemiBold", "Bold",
-                                            "ExtraBold"]
+    # 남는다(메모리는 더 들지 않는다). 늘어놓는 차례는 운영체제마다 다르다.
+    assert sorted(QFontDatabase.styles(family)) == sorted(
+        ["Thin", "Regular", "Medium", "SemiBold", "Bold", "ExtraBold"])
 
 
 def _ink(family: str, weight: int) -> int:
@@ -71,31 +73,34 @@ def _ink(family: str, weight: int) -> int:
 def test_every_weight_the_app_uses_is_heavier_than_the_last(qapp, path):
     family = _family(path)
     inks = [_ink(family, w) for w in (400, 500, 600, 700, 800)]
-    assert inks == sorted(inks) and len(set(inks)) == 5
+    # Mac 의 Qt 는 ExtraBold 를 Bold 로 그린다.
+    assert inks == sorted(inks) and len(set(inks)) >= (4 if sys.platform == "darwin" else 5)
 
 
 def test_chinese_screens_register_noto_and_fall_back_to_the_same_script(qapp, han):
     family = han.load_application_fonts("zh-Hans")
     assert family == "Noto Sans SC"
     order = han.fallback_families(family)
-    assert order[:2] == ["Noto Sans SC", "Microsoft YaHei UI"]
+    chinese, korean = han.local_names(["Microsoft YaHei UI", "Malgun Gothic"])
+    assert order[:2] == ["Noto Sans SC", chinese]
     # 맑은 고딕(한국 한자 자형)과 Pretendard(한국식 구두점)는 그 뒤.
-    assert order.index("Microsoft YaHei UI") < order.index("Malgun Gothic")
-    assert order.index("Microsoft YaHei UI") < order.index("Pretendard Variable")
-    assert han.font_stack(family).startswith('"Noto Sans SC", "Microsoft YaHei UI", ')
+    assert order.index(chinese) < order.index(korean)
+    assert order.index(chinese) < order.index("Pretendard Variable")
+    assert han.font_stack(family).startswith(f'"Noto Sans SC", "{chinese}", ')
     assert han.content_font_stack().startswith("'Noto Sans SC', 'Microsoft YaHei UI', ")
 
     assert han.load_application_fonts("zh-Hant") == "Noto Sans TC"
-    assert han.fallback_families("Noto Sans TC")[:2] == ["Noto Sans TC",
-                                                         "Microsoft JhengHei UI"]
+    assert han.fallback_families("Noto Sans TC")[:2] == [
+        "Noto Sans TC", *han.local_names(["Microsoft JhengHei UI"])]
 
 
 def test_other_languages_keep_the_pretendard_stack(qapp, han):
     han.load_application_fonts("zh-Hans")
     family = han.load_application_fonts("ko")
     assert family == "Pretendard Variable"
-    assert han.fallback_families(family) == ["Pretendard Variable", "Pretendard JP Variable",
-                                             "Malgun Gothic", "Meiryo", "Segoe UI"]
+    assert han.fallback_families(family) == [
+        "Pretendard Variable", "Pretendard JP Variable",
+        *han.local_names(["Malgun Gothic", "Meiryo", "Segoe UI"])]
     assert han.content_font_stack() == ("'Pretendard Variable', 'Pretendard JP Variable', "
                                         "'Malgun Gothic', 'Meiryo', sans-serif")
 
@@ -105,7 +110,8 @@ def test_app_font_carries_the_chinese_fallback_only_on_chinese_screens(qapp, han
     try:
         family = han.load_application_fonts("zh-Hant")
         han.apply_theme(qapp, family)
-        assert qapp.font().families()[:2] == ["Noto Sans TC", "Microsoft JhengHei UI"]
+        assert qapp.font().families()[:2] == [
+            "Noto Sans TC", *han.local_names(["Microsoft JhengHei UI"])]
         family = han.load_application_fonts("ko")
         han.apply_theme(qapp, family)
         assert qapp.font().families() == ["Pretendard Variable"]

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import sys
 import time
 
 import pytest
@@ -810,6 +811,7 @@ def test_desktop_calls_do_nothing_without_a_desktop(qapp):
     assert desktop_select.move_by([1], 0, 0) is None
 
 
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows 전용")
 def test_icon_windows_refuse_activation_by_mouse(qapp):
     import ctypes
     from ctypes import wintypes
@@ -1295,11 +1297,12 @@ def test_shift_click_takes_the_icons_in_between(qapp, window):
     a, _b, c, folder = _line_up(win)
     QTest.mouseClick(a, Qt.LeftButton, Qt.NoModifier, QPoint(38, 30))
     QTest.mouseClick(c, Qt.LeftButton, Qt.ShiftModifier, QPoint(38, 30))
-    assert win._icon_ctl.selection.keys() == [note_key("a"), note_key("b"),
-                                              note_key("c")]
+    # 차례는 메모가 온 순서(같은 때에 만든 것끼리는 정해지지 않는다)라 무엇이 들었는지만 본다.
+    assert sorted(win._icon_ctl.selection.keys()) == [note_key("a"), note_key("b"),
+                                                      note_key("c")]
     # 기준(a)은 그대로다. 아래의 폴더까지 누르면 a 와 폴더만 남는다.
     QTest.mouseClick(folder, Qt.LeftButton, Qt.ShiftModifier, QPoint(38, 30))
-    assert win._icon_ctl.selection.keys() == [note_key("a"), folder_key("f1")]
+    assert set(win._icon_ctl.selection.keys()) == {note_key("a"), folder_key("f1")}
 
 
 def test_dragging_memo_icons_moves_the_selected_real_icons_too(qapp, window):

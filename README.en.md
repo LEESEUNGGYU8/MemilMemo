@@ -42,6 +42,14 @@ See the participants, who is editing, and the edit history.
   <img src="docs/images/en/together.png" width="100%" alt="The Participants window, the Edit history window, and a note someone else is editing">
 </p>
 
+### Notes with an AI agent
+
+Ask an AI agent to create and edit notes or set reminders. Connect it under "AI agent" in Settings. Its changes are marked "AI" in the edit history.
+
+<p align="center">
+  <img src="docs/images/en/agent.png" width="100%" alt="A chat with an AI agent, the note it created on request, and the alert card">
+</p>
+
 ### Notices and @mentions
 
 Make any note a notice to see who has read it, and mention participants.
@@ -121,6 +129,9 @@ Choose Small, Medium, or Large, as a list or a grid.
 ### More
 
 - Folders, #tags, private notes, the Find window
+- A list of the open to-dos in all your notes
+- Files kept in notes (up to 200 MB)
+- "Always on top" for each note
 - Use on this PC only, without sharing
 - Notifications for new notes, edits, and notes made public
 - Deleted notes restored from the history

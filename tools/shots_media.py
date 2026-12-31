@@ -1,9 +1,10 @@
 """소개 그림에 넣을 예시 파일과 Excel 모양 창을 그린다.
 
-``shots_readme.py`` 의 sheet, media 장면이 쓴다. 남의 그림이나 실제 화면은 쓰지 않고
-모두 여기서 그린다. 글은 ``demo_content.py`` 의 sheet, video, slides 에 있다.
+``shots_readme.py`` 의 sheet, agent, media 장면이 쓴다. 남의 그림이나 실제 화면은 쓰지 않고
+모두 여기서 그린다. 글은 ``demo_content.py`` 의 sheet, agent, video, slides 에 있다.
 
     sheet_window   견적서를 연 Excel 모양의 창(복사한 셀 범위에 점선 테두리)
+    chat_window    AI 에이전트에 메모를 부탁한 대화 창(특정 제품의 모양이나 로고는 그리지 않는다)
     sheet_html     그 범위를 Excel 이 클립보드에 두는 꼴의 HTML
     write_deck     발표 자료 PDF(표지, 막대 그래프, 차례)
     write_video    포장 안내 영상(한 장면이 이어지는 AVI)
@@ -46,6 +47,16 @@ def _text(p: QPainter, rect: QRectF, text: str, px: int, color: str, *,
     p.drawText(rect, int(align), text)
 
 
+def _window_buttons(p: QPainter, width: float, cy: float, color: str) -> None:
+    """창 오른쪽 위의 최소화, 최대화, 닫기."""
+    p.setPen(QPen(QColor(color), 1.1))
+    p.setBrush(Qt.NoBrush)
+    p.drawLine(QPointF(width - 104, cy + .5), QPointF(width - 94, cy + .5))
+    p.drawRect(QRectF(width - 66.5, cy - 4.5, 9, 9))
+    p.drawLine(QPointF(width - 28, cy - 4.5), QPointF(width - 18, cy + 5.5))
+    p.drawLine(QPointF(width - 18, cy - 4.5), QPointF(width - 28, cy + 5.5))
+
+
 # ── Excel ───────────────────────────────────────────────────────────────
 
 _COLS = (34, 178, 84, 124, 90)          # 행 번호, A, B, C, D
@@ -67,11 +78,7 @@ def sheet_window(sheet: dict) -> QPixmap:
     # 제목 줄과 탭
     p.fillRect(0, 0, width, 64, QColor(GREEN))
     _text(p, QRectF(14, 0, width - 160, 36), sheet["file"], 13, "#FFFFFF", bold=True)
-    p.setPen(QPen(QColor("#FFFFFF"), 1.1))
-    p.drawLine(QPointF(width - 104, 18.5), QPointF(width - 94, 18.5))
-    p.drawRect(QRectF(width - 66.5, 13.5, 9, 9))
-    p.drawLine(QPointF(width - 28, 13.5), QPointF(width - 18, 23.5))
-    p.drawLine(QPointF(width - 18, 13.5), QPointF(width - 28, 23.5))
+    _window_buttons(p, width, 18, "#FFFFFF")
     x = 8.0
     for i, name in enumerate(sheet["ribbon"]):
         f = QFont(QApplication.font())
@@ -229,6 +236,63 @@ def _tools(p: QPainter, cy: float) -> None:
     _text(p, QRectF(394, cy - 10, 22, 20), "%", 14, "#444444", align=CENTER)
     _text(p, QRectF(424, cy - 11, 22, 20), "Σ", 16, GREEN, bold=True, align=CENTER)
     p.restore()
+
+
+# ── AI 에이전트의 대화 창 ───────────────────────────────────────────────
+
+def chat_window(chat: dict, width: int = 420, height: int = 420) -> QPixmap:
+    """메모를 부탁한 말과 그 답이 있는 대화 창."""
+    out = QPixmap(width, height)
+    out.fill(QColor("#FFFFFF"))
+    p = QPainter(out)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setRenderHint(QPainter.TextAntialiasing)
+    p.fillRect(QRectF(0, 0, width, 40), QColor(CHROME))
+    p.setPen(QPen(QColor("#DDDDDD"), 1))
+    p.drawLine(QPointF(0, 40.5), QPointF(width, 40.5))
+    _text(p, QRectF(16, 0, width - 140, 40), chat["app"], 14, "#1F1F1F", bold=True)
+    _window_buttons(p, width, 20, "#444444")
+
+    font = QFont(QApplication.font())
+    font.setPixelSize(16)
+    p.setFont(font)
+    flags = int(Qt.AlignLeft | Qt.AlignTop | Qt.TextWordWrap)
+    pad, room, y = 14, width - 96 - 28, 64.0
+
+    def height_of(text: str, limit: float) -> QRectF:
+        return p.boundingRect(QRectF(0, 0, limit, 1000), flags, text)
+
+    for ask, answer in (("ask", "answer"), ("ask2", "answer2")):
+        # 내가 한 말: 오른쪽의 회색 상자.
+        box = height_of(chat[ask], room)
+        bubble = QRectF(width - 20 - box.width() - 2 * pad - 2, y, box.width() + 2 * pad + 2, box.height() + 22)
+        p.setPen(Qt.NoPen)
+        p.setBrush(QColor("#EFEFEF"))
+        p.drawRoundedRect(bubble, 12, 12)
+        p.setPen(QColor("#1F1F1F"))
+        p.drawText(bubble.adjusted(pad, 11, -pad + 2, 0), flags, chat[ask])
+        y = bubble.bottom() + 20
+        # 답: 상자 없이 왼쪽에.
+        said = height_of(chat[answer], width - 64)
+        p.drawText(QRectF(24, y, width - 64, said.height() + 2), flags, chat[answer])
+        y += said.height() + 26
+    assert y < height - 70, "대화가 입력란에 닿는다"
+
+    field = QRectF(16.5, height - 64.5, width - 33, 48)
+    p.setPen(QPen(QColor("#CFCFCF"), 1))
+    p.setBrush(QColor("#FFFFFF"))
+    p.drawRoundedRect(field, 12, 12)
+    _text(p, field.adjusted(16, 0, -56, 0), chat["input"], 15, "#767676")
+    send = QRectF(field.right() - 40, field.center().y() - 16, 32, 32)
+    p.setPen(Qt.NoPen)
+    p.setBrush(QColor("#1F1F1F"))
+    p.drawRoundedRect(send, 8, 8)
+    p.setPen(QPen(QColor("#FFFFFF"), 1.8, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+    c = send.center()
+    p.drawLine(QPointF(c.x(), c.y() + 6.5), QPointF(c.x(), c.y() - 6))
+    p.drawPolyline([QPointF(c.x() - 5, c.y() - 1), QPointF(c.x(), c.y() - 6), QPointF(c.x() + 5, c.y() - 1)])
+    p.end()
+    return out
 
 
 def sheet_html(sheet: dict) -> str:

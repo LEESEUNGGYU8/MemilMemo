@@ -16,6 +16,8 @@ from PySide6.QtCore import QObject, Signal
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
 from . import config, packaging
+from .agent import pipe
+from .sockets import LocalServer
 
 # 작업 표시줄 목록과 바탕 화면 우클릭 메뉴의 '새 메모'가 실행 파일에 넘기는 표시.
 NEW_NOTE_FLAG = "--new-note"
@@ -186,8 +188,13 @@ def forward_command(command: str, timeout_ms: int = 500,
     답이 끝내 오지 않아도 True 다. 떠 있는 인스턴스가 있는 것은 분명하므로 앱을
     하나 더 켜는 쪽이 더 나쁘다."""
     socket = QLocalSocket()
-    socket.connectToServer(ipc_name())
+    socket.connectToServer(pipe.address(ipc_name()))
     if not socket.waitForConnected(timeout_ms):
+        return False
+    if (sys.platform == "win32"
+            and not pipe.handle_is_mine(int(socket.socketDescriptor()))):
+        # 다른 사용자가 이 이름으로 기다리고 있다. 파일 경로가 든 명령을 넘기지 않는다.
+        socket.abort()
         return False
     _allow_foreground_handoff()
     socket.write((command + "\n").encode("utf-8"))
@@ -209,7 +216,7 @@ class IpcReceiver(QObject):
 
     def __init__(self, parent: QObject | None = None):
         super().__init__(parent)
-        self._server = QLocalServer(self)
+        self._server = LocalServer(self)
         # 같은 Windows 사용자의 프로세스만 이 파이프에 붙을 수 있게 한다.
         self._server.setSocketOptions(QLocalServer.UserAccessOption)
         self._server.newConnection.connect(self._on_new_connection)
@@ -219,10 +226,17 @@ class IpcReceiver(QObject):
         """IPC 이름을 잡아 명령 수신자가 되면 True를 반환한다."""
         name = ipc_name()
         # 이전 프로세스가 비정상 종료하며 남긴 stale 핸들을 정리한 뒤 다시 시도한다.
-        if not self._server.listen(name):
-            QLocalServer.removeServer(name)
-            if not self._server.listen(name):
+        place = pipe.address(name)
+        if not self._server.listen(place):
+            if pipe.taken(name):
                 return False
+            QLocalServer.removeServer(place)
+            if not self._server.listen(place):
+                return False
+        if not pipe.server_is_mine(name):
+            # 다른 사용자가 이 이름을 먼저 잡았다. 그쪽이 정한 권한으로 명령을 받지 않는다.
+            self._server.close()
+            return False
         self._is_owner = True
         return True
 

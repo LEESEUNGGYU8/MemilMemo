@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
 
 from .. import i18n
 from .. import search_text as st
-from . import dwm
+from . import dwm, mac_frame, mac_window
 from .icons import svg_icon
 from .search_entry import HangulPreedit
 from .window_frame import _is_win11
@@ -180,6 +180,9 @@ class QuickFind(QWidget):
         self._card = QFrame(self)
         self._card.setObjectName("QuickFindCard")
         edge = "none" if _is_win11() else "1px solid #EAEAEA"
+        if mac_frame.active():               # 판이 둥근 모서리를 스스로 그린다
+            self.setAttribute(Qt.WA_TranslucentBackground)
+            edge += f"; border-radius: {mac_frame.RADIUS:.0f}px"
         self._card.setStyleSheet(
             f"QFrame#QuickFindCard {{ background: #FFFFFF; border: {edge}; }}")
         outer.addWidget(self._card)
@@ -246,6 +249,8 @@ class QuickFind(QWidget):
         super().showEvent(event)
         if _is_win11():
             dwm.set_popup(int(self.winId()))
+        mac_window.fix_size(self)
+        mac_window.refresh_shadow(self)
 
     def changeEvent(self, event) -> None:
         if event.type() == QEvent.ActivationChange and not self.isActiveWindow() \

@@ -161,7 +161,7 @@ def test_toast_and_message_box_are_plain(qapp, monkeypatch, red_png):
 
     box, _act, _cancel = confirm.build_ask(None, "삭제", text, action="삭제",
                                            detail=text)
-    assert box.textFormat() == Qt.PlainText
+    assert box.head.textFormat() == box.note.textFormat() == Qt.PlainText
     box.show()
     qapp.processEvents()
     assert not _has_red(box)

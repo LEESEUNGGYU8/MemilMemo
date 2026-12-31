@@ -8,9 +8,13 @@
 :data:`SUPPORTED_LANGUAGES` 와 :data:`LANGUAGE_NAMES` 에 추가한다."""
 from __future__ import annotations
 
+import sys
+
 from PySide6.QtCore import QLocale
 
+from . import mac_keys
 from .locales import TABLES
+from .locales.mac import STRINGS as MAC_STRINGS
 
 # 지원 언어(ISO 639-1 코드, 중국어는 BCP 47 의 글자 체계까지). 첫 번째가 기준 언어이자
 # 폴백 대상이다.
@@ -43,7 +47,14 @@ def language_for_locale(locale: QLocale) -> str:
 
 
 def detect_os_language() -> str:
-    return language_for_locale(QLocale.system())
+    system = QLocale.system()
+    if sys.platform == "darwin":
+        # Mac 의 지역 이름은 언어와 지역 설정을 섞은 것이라('en_KR'), 사용자가 정한 언어
+        # 차례에서 첫 번째를 본다.
+        wanted = system.uiLanguages()
+        if wanted:
+            return language_for_locale(QLocale(wanted[0]))
+    return language_for_locale(system)
 
 
 def resolve_language(saved: str | None) -> str:
@@ -62,11 +73,14 @@ def current_language() -> str:
 
 
 def t(key: str, /, **kwargs) -> str:
-    """키가 현재 언어 사전에 없으면 기준 언어로, 그래도 없으면 키 문자열 자체로 폴백."""
+    """키가 현재 언어 사전에 없으면 기준 언어로, 그래도 없으면 키 문자열 자체로 폴백.
+    macOS 에서는 거기에 맞는 글이 있으면 그것을, 단축키는 그 기호로 적는다."""
     table = TABLES.get(_current) or TABLES[DEFAULT_LANGUAGE]
     text = table.get(key)
     if text is None:
         text = TABLES[DEFAULT_LANGUAGE].get(key, key)
+    if sys.platform == "darwin":
+        text = mac_keys.in_text(MAC_STRINGS.get(_current, {}).get(key, text))
     if kwargs:
         try:
             return text.format(**kwargs)
